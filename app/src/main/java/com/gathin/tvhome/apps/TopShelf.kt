@@ -371,7 +371,11 @@ object TopShelfContent {
         val key = "${w}x${h}:$uri"
         val file = cacheFile(File(context.filesDir, "posters"), key)
         cleanLegacyCacheFiles(context)
-        if (file.exists()) {
+        // Covers refresh at 00:00/06:00/12:00/18:00 local time: a file written
+        // before the latest boundary is stale, because the image behind the
+        // same URL may have changed (e.g. a creator swapping a thumbnail).
+        val fresh = file.exists() && file.lastModified() >= posterRefreshBoundary()
+        if (fresh) {
             runCatching {
                 BitmapFactory.decodeFile(
                     file.absolutePath,
@@ -380,23 +384,48 @@ object TopShelfContent {
             }.getOrNull()?.let { return it }
             file.delete()
         }
-        val out = decodePoster(context, uri, w, h) ?: return null
-        runCatching {
-            file.parentFile?.mkdirs()
-            val tmp = File(file.parentFile, file.name + "." + System.nanoTime() + ".tmp")
-            try {
-                java.io.FileOutputStream(tmp).use { fos ->
-                    out.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+        val out = decodePoster(context, uri, w, h)
+        if (out != null) {
+            runCatching {
+                file.parentFile?.mkdirs()
+                val tmp = File(file.parentFile, file.name + "." + System.nanoTime() + ".tmp")
+                try {
+                    java.io.FileOutputStream(tmp).use { fos ->
+                        out.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                    }
+                    synchronized(lock) {
+                        if (!tmp.renameTo(file)) tmp.delete()
+                    }
+                } catch (_: Exception) {
+                    tmp.delete()
                 }
-                synchronized(lock) {
-                    if (!tmp.renameTo(file)) tmp.delete()
-                }
-            } catch (_: Exception) {
-                tmp.delete()
             }
+            trimPosterCache(file.parentFile)
+            return out
         }
-        trimPosterCache(file.parentFile)
-        return out
+        // Download failed: fall back to the stale cached file instead of
+        // showing nothing; its old timestamp is kept so the next display
+        // retries the download.
+        if (file.exists()) {
+            return runCatching {
+                BitmapFactory.decodeFile(
+                    file.absolutePath,
+                    BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 },
+                )
+            }.getOrNull()
+        }
+        return null
+    }
+
+    // Start of the current 6-hour block in local time (00:00, 06:00, 12:00, 18:00).
+    private fun posterRefreshBoundary(): Long {
+        val cal = java.util.Calendar.getInstance()
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        cal.set(java.util.Calendar.HOUR_OF_DAY, (hour / 6) * 6)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
     }
 
     private fun trimPosterCache(dir: File?) {
