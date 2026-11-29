@@ -248,12 +248,13 @@ object Wallpapers {
             WallpaperKind.Video -> videoPicture(id, 384, 216) ?: Gradients.render(Gradients.presets.first(), 384, 216)
             WallpaperKind.Trending -> trendingPicture(384, 216)
                 ?: thumbDrawable(R.drawable.thumb_trending)
-                    ?: transparentPicture(384, 216)
+                ?: transparentPicture(384, 216)
             else -> picture(wp, 384, 216)
         }
         if (b != null) synchronized(thumbs) { if (version == pictureVersion) thumbs[id] = b }
         return b
     }
+
     // Decodes a fixed 384x216 preview drawable (drawable-nodpi, no density scaling).
     private fun thumbDrawable(resId: Int): Bitmap? =
         runCatching { BitmapFactory.decodeResource(app.resources, resId) }.getOrNull()
