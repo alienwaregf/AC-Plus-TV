@@ -29,6 +29,16 @@ data class ShelfCard(
     val intentUri: String?,
     val source: ShelfSource,
     val logoUri: String? = null,
+    // TMDB id when the preview program carries one (AfuseKtV puts it in
+    // internal_provider_id); 0 means unknown and the title is searched.
+    val tmdbId: Int = 0,
+    // movie or tv, when the preview program's channel URI says so
+    // (AfuseKtV: afusektv://channel/local/movie/179); null when unknown.
+    val mediaType: String? = null,
+    // Release year from the preview program's release_date column
+    // (AfuseKtV fills it, e.g. 2025-11-15); 0 when unknown. Used to tell
+    // same-name works apart (三滴血 is both a 2025 and a 2022 film).
+    val releaseYear: Int = 0,
 )
 
 object TopShelfContent {
@@ -48,8 +58,12 @@ object TopShelfContent {
         synchronized(lock) {
             if (legacyCacheCleaned) return
             legacyCacheCleaned = true
-            for (dirName in listOf("appart", "posters")) {
-                File(context.filesDir, dirName).listFiles()?.forEach { f ->
+            // Poster/app-art images moved from filesDir to cacheDir so the
+            // system "Clear cache" button can delete them. Clean both the
+            // new location and the old one (orphaned files left behind by
+            // the move are deleted on the first run after the update).
+            for (dir in listOf(File(context.cacheDir, "appart"), File(context.cacheDir, "posters"), File(context.filesDir, "appart"), File(context.filesDir, "posters"))) {
+                dir.listFiles()?.forEach { f ->
                     if (f.name.matches(Regex("-?\\d+\\.jpg"))) f.delete()
                 }
             }
@@ -159,7 +173,26 @@ object TopShelfContent {
                                 backdropUri = backdrop,
                                 intentUri = column(it, "intent_uri"),
                                 source = if (isWatchNext) ShelfSource.WATCH_NEXT else ShelfSource.PREVIEW,
+                                tmdbId = tmdbIdColumn(it),
+                                mediaType = mediaTypeColumn(it),
+                                releaseYear = releaseYearColumn(it),
                             )
+                            // Diagnostic: dump the raw id fields for AfuseKtV
+                            // programs so we can see where the TMDB id lives.
+                            if (pkg == "com.attempt.afusektv") {
+                                android.util.Log.d(
+                                    "FlowUpNext",
+                                    "afuse row title=$title internal_provider_id=${column(it, "internal_provider_id")} content_id=${column(it, "content_id")} intent_uri=${column(it, "intent_uri")}",
+                                )
+                                // Same-name titles cannot be told apart by
+                                // title alone; check whether AfuseKtV stores
+                                // a year or TMDB id in the description, the
+                                // release date, or the provider-data blob.
+                                android.util.Log.d(
+                                    "FlowUpNext",
+                                    "afuse extra title=$title description=${column(it, "description")} release_date=${column(it, "release_date")} duration=${longColumn(it, "duration", -1L)} provider_data=${blobColumn(it, "internal_provider_data")}",
+                                )
+                            }
                         }
                     }
                 } catch (t: Throwable) {
@@ -175,6 +208,59 @@ object TopShelfContent {
         val i = cursor.getColumnIndex(name)
         if (i < 0 || cursor.isNull(i)) return null
         return cursor.getString(i)
+    }
+
+    // Read a blob column as text when it is text (JSON etc.), otherwise
+    // report its size. Used only for the AfuseKtV diagnostic log.
+    private fun blobColumn(cursor: android.database.Cursor, name: String): String {
+        val i = cursor.getColumnIndex(name)
+        if (i < 0 || cursor.isNull(i)) return "<null>"
+        return runCatching {
+            val bytes = cursor.getBlob(i) ?: return "<null>"
+            val text = String(bytes, Charsets.UTF_8)
+            // Only show it when it looks like text; binary data would be
+            // unreadable noise in the log.
+            val printable = text.count { it.code in 32..126 || it == '\n' || it == '\r' || it == '\t' }
+            if (bytes.isNotEmpty() && printable * 10 >= bytes.size * 9) text.take(600) else "<binary ${bytes.size} bytes>"
+        }.getOrElse { "<unreadable>" }
+    }
+
+    // TMDB id from the preview program, when the provider stores one.
+    // AfuseKtV does NOT put a TMDB id here: internal_provider_id holds
+    // its own channel address (afusektv://channel/local/movie/179), and
+    // content_id the same, so this normally returns 0 and the title is
+    // resolved by exact-name search instead. Only a plain integer counts;
+    // an Emby/Jellyfin item GUID or any other non-numeric id is not a
+    // TMDB id and is ignored.
+    private fun tmdbIdColumn(cursor: android.database.Cursor): Int {
+        for (name in arrayOf("internal_provider_id", "content_id")) {
+            val raw = column(cursor, name)?.trim() ?: continue
+            if (raw.isEmpty() || !raw.all { it.isDigit() }) continue
+            val id = raw.toIntOrNull() ?: continue
+            if (id > 0) return id
+        }
+        return 0
+    }
+
+    // Movie or TV, from the AfuseKtV channel URI in internal_provider_id
+    // (afusektv://channel/local/movie/179 or .../local/tv/3954). Only the
+    // /local/ segment counts; anything else is unknown.
+    private fun mediaTypeColumn(cursor: android.database.Cursor): String? {
+        val raw = column(cursor, "internal_provider_id") ?: return null
+        return when {
+            "/local/movie/" in raw -> "movie"
+            "/local/tv/" in raw -> "tv"
+            else -> null
+        }
+    }
+
+    // Release year from the preview program's release_date column
+    // ("2025-11-15" -> 2025). AfuseKtV fills it; 0 when absent or
+    // unparseable. Used to tell same-name works apart.
+    private fun releaseYearColumn(cursor: android.database.Cursor): Int {
+        val raw = column(cursor, "release_date")?.trim() ?: return 0
+        if (raw.length < 4) return 0
+        return raw.substring(0, 4).toIntOrNull() ?: 0
     }
 
     private fun longColumn(cursor: android.database.Cursor, name: String, default: Long): Long {
@@ -266,7 +352,7 @@ object TopShelfContent {
             if (!it.isRecycled) return it
             artCache.remove(key)
         }
-        val file = cacheFile(File(context.filesDir, "appart"), key)
+        val file = cacheFile(File(context.cacheDir, "appart"), key)
         cleanLegacyCacheFiles(context)
         if (file.exists()) {
             runCatching {
@@ -369,11 +455,14 @@ object TopShelfContent {
 
     fun loadPoster(context: Context, uri: String, w: Int, h: Int): Bitmap? {
         val key = "${w}x${h}:$uri"
-        val file = cacheFile(File(context.filesDir, "posters"), key)
+        // Poster images live in the cache directory (not filesDir) so the
+        // system "Clear cache" button deletes them and they are re-fetched.
+        val file = cacheFile(File(context.cacheDir, "posters"), key)
         cleanLegacyCacheFiles(context)
         // Covers refresh at 00:00/06:00/12:00/18:00 local time: a file written
         // before the latest boundary is stale, because the image behind the
         // same URL may have changed (e.g. a creator swapping a thumbnail).
+        // No size cap on the poster cache.
         val fresh = file.exists() && file.lastModified() >= posterRefreshBoundary()
         if (fresh) {
             runCatching {
@@ -400,7 +489,6 @@ object TopShelfContent {
                     tmp.delete()
                 }
             }
-            trimPosterCache(file.parentFile)
             return out
         }
         // Download failed: fall back to the stale cached file instead of
@@ -426,19 +514,6 @@ object TopShelfContent {
         cal.set(java.util.Calendar.SECOND, 0)
         cal.set(java.util.Calendar.MILLISECOND, 0)
         return cal.timeInMillis
-    }
-
-    private fun trimPosterCache(dir: File?) {
-        if (dir == null) return
-        val maxBytes = 50L * 1024 * 1024
-        val files = dir.listFiles() ?: return
-        var total = files.sumOf { it.length() }
-        if (total <= maxBytes) return
-        for (file in files.sortedBy { it.lastModified() }) {
-            if (total <= maxBytes) break
-            total -= file.length()
-            file.delete()
-        }
     }
 
     // Dock holds at most 6 apps, one backdrop each.
@@ -1035,7 +1110,9 @@ internal object TopShelfLogos {
         s.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
 
     private fun logosDir(context: Context): java.io.File {
-        val dir = java.io.File(context.filesDir, "logos")
+        // Channel logo SVGs live in the cache directory so "Clear cache"
+        // can delete them; they are re-downloaded on demand.
+        val dir = java.io.File(context.cacheDir, "logos")
         dir.mkdirs()
         return dir
     }
