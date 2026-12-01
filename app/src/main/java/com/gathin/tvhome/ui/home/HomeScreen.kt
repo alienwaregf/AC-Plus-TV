@@ -572,7 +572,7 @@ fun HomeScreen(
         LaunchedEffect(previewActive) {
             filmCover.snapTo(0f)
         }
-        val filmMoves = vm.filmFront && overlay == Overlay.None && !vm.screensaverVisible && !pastShelf &&
+        val filmMoves = vm.filmFront && !vm.screenOff && overlay == Overlay.None && !vm.screensaverVisible && !pastShelf &&
             !inGrid && moving == null
         val sourceInput = Wallpapers.sourceInput
             ?: if (previewActive) apps.getOrNull(focusedIndex)?.source?.id else null
