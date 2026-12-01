@@ -81,11 +81,8 @@ data class TmdbItem(
 
 object TmdbTrending {
     private const val TAG = "TmdbTrending"
-    private const val PREFS = "tmdb"
     private const val LAUNCHER_PREFS = "launcher_settings"
     const val KEY_TMDB_KEY = "tmdb_key"
-    private const val KEY_FETCHED_AT = "fetched_at"
-    private const val KEY_ITEMS_JSON = "items_json"
     private const val TTL_MS = 30 * 60_000L
     private const val RETRY_MS = 3 * 60 * 1000L
     private const val MAX_ITEMS = 20
@@ -105,8 +102,41 @@ object TmdbTrending {
         Wallpapers.isTrending() || Wallpapers.screensaver == ScreensaverMode.Trending
 
     private lateinit var app: Context
-    private lateinit var tmdbPrefs: SharedPreferences
     private lateinit var launcherPrefs: SharedPreferences
+    // The trending list cache (items + last fetch time) lives in a JSON
+    // file in the cache directory, not in SharedPreferences, so the system
+    // "Clear cache" button deletes it and the list is re-fetched. The
+    // TMDB API key is a setting, not a cache: it stays in
+    // launcher_settings SharedPreferences and survives a cache clear, so
+    // re-fetching still works after one. The trending images were already
+    // in the cache directory (TrendingImages SimpleCache).
+    private const val CACHE_FILE = "tmdb_trending.json"
+
+    private fun trendingCacheFile(): java.io.File =
+        java.io.File(app.cacheDir, CACHE_FILE)
+
+    private fun readTrendingCache(): JSONObject? = runCatching {
+        JSONObject(trendingCacheFile().readText(Charsets.UTF_8))
+    }.getOrNull()
+
+    private fun writeTrendingCache(fetchedAt: Long?, itemsJson: String?) {
+        runCatching {
+            val root = readTrendingCache() ?: JSONObject()
+            if (fetchedAt != null) root.put("fetched_at", fetchedAt)
+            if (itemsJson != null) root.put("items_json", itemsJson)
+            val file = trendingCacheFile()
+            file.parentFile?.mkdirs()
+            val tmp = java.io.File(file.parentFile, CACHE_FILE + "." + System.nanoTime() + ".tmp")
+            tmp.writeText(root.toString(), Charsets.UTF_8)
+            if (!tmp.renameTo(file)) tmp.delete()
+        }.onFailure { Log.w(TAG, "trending cache unwritable", it) }
+    }
+
+    private fun cachedFetchedAt(): Long =
+        readTrendingCache()?.optLong("fetched_at", 0) ?: 0
+
+    private fun cachedItemsJson(): String? =
+        readTrendingCache()?.optString("items_json", null)?.takeIf { it.isNotEmpty() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
     private var lastAttempt = 0L
@@ -123,13 +153,12 @@ object TmdbTrending {
         started = true
         app = context.applicationContext
         TrendingImages.init(app)
-        tmdbPrefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         launcherPrefs = app.getSharedPreferences(LAUNCHER_PREFS, Context.MODE_PRIVATE)
-        val cached = tmdbPrefs.getString(KEY_ITEMS_JSON, null)
+        val cached = cachedItemsJson()
         if (!cached.isNullOrEmpty()) {
             items = parseItemsJson(cached)
         }
-        if (keySet() && System.currentTimeMillis() - tmdbPrefs.getLong(KEY_FETCHED_AT, 0) >= TTL_MS) {
+        if (keySet() && System.currentTimeMillis() - cachedFetchedAt() >= TTL_MS) {
             refresh()
         } else if (keySet() && items.any { it.logoUrl.isBlank() || !it.providersFetched || !it.trailerChecked }) {
             scope.launch {
@@ -137,7 +166,7 @@ object TmdbTrending {
                 val updated = withContext(Dispatchers.IO) { backfillDetails(original) }
                 if (updated !== original && items == original) {
                     items = updated
-                    tmdbPrefs.edit { putString(KEY_ITEMS_JSON, itemsToJson(updated)) }
+                    writeTrendingCache(null, itemsToJson(updated))
                 }
                 prefetch(items)
             }
@@ -169,7 +198,7 @@ object TmdbTrending {
     fun refreshIfStale() {
         if (!started) return
         val now = System.currentTimeMillis()
-        if (now - tmdbPrefs.getLong(KEY_FETCHED_AT, 0) < TTL_MS) {
+        if (now - cachedFetchedAt() < TTL_MS) {
             refreshRatingsStale(allowOmdb = false)
             return
         }
@@ -233,7 +262,7 @@ object TmdbTrending {
             ratingsFlushJob?.cancel()
             ratingsFlushJob = scope.launch {
                 delay(1000)
-                tmdbPrefs.edit { putString(KEY_ITEMS_JSON, itemsToJson(items)) }
+                writeTrendingCache(null, itemsToJson(items))
             }
         }
     }
@@ -308,10 +337,7 @@ object TmdbTrending {
                 val withImdb = merged.count { it.imdbRating.isNotBlank() }
                 val withRt = merged.count { it.rtPercent >= 0 }
                 Log.i(TAG, "trending refresh done: ${merged.size} items, with IMDb $withImdb, with RT $withRt")
-                tmdbPrefs.edit {
-                    putLong(KEY_FETCHED_AT, System.currentTimeMillis())
-                    putString(KEY_ITEMS_JSON, itemsToJson(merged))
-                }
+                writeTrendingCache(System.currentTimeMillis(), itemsToJson(merged))
                 prefetch(merged)
                 refreshRatingsStale(allowOmdb = fromTick)
             }
@@ -365,9 +391,14 @@ object TmdbTrending {
     private fun tmdbBlocked(): Boolean = tmdbBlockedRaw() || OmdbRatings.tmdbBlockedRaw()
 
     private fun markTmdbBlocked(c: HttpURLConnection) {
-        val retryAfter = c.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: 10
-        tmdbBlockedUntil = System.currentTimeMillis() + retryAfter * 1000
-        Log.w(TAG, "TMDB 429, backing off ${retryAfter}s")
+        markRateLimited(c.getHeaderField("Retry-After"))
+    }
+
+    /** Record a 429 from another TMDB caller (e.g. TmdbAfuseArt): same backoff. */
+    fun markRateLimited(retryAfter: String?) {
+        val seconds = retryAfter?.toLongOrNull()?.coerceIn(1, 60) ?: 10
+        tmdbBlockedUntil = System.currentTimeMillis() + seconds * 1000
+        Log.w(TAG, "TMDB 429, backing off ${seconds}s")
     }
 
     private data class ItemDetails(
@@ -387,7 +418,7 @@ object TmdbTrending {
             } else {
                 "https://api.themoviedb.org/3/movie/${item.id}"
             }
-            val url = "$base?append_to_response=images,watch/providers,videos&include_image_language=zh-CN,zh-SG,zh-HK,zh-TW,zh,en-US,en,null" +
+            val url = "$base?append_to_response=images,watch/providers,videos&include_image_language=zh-CN,zh-SG,zh-HK,zh-TW,en-US,ja-JP" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(key, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 5_000
@@ -492,12 +523,16 @@ object TmdbTrending {
             if (path.isBlank()) continue
             val lang = obj.optString("iso_639_1", "")
             val region = obj.optString("iso_3166_1", "")
+            // Logo language preference, same chain as posters:
+            // zh-CN -> zh-SG -> zh-HK -> zh-TW -> en-US -> ja-JP,
+            // matched exactly. Any other language is skipped.
             val rank = when {
-                lang == "zh" && (region == "CN" || region.isEmpty()) -> 0
+                lang == "zh" && region == "CN" -> 0
                 lang == "zh" && region == "SG" -> 1
                 lang == "zh" && region == "HK" -> 2
                 lang == "zh" && region == "TW" -> 3
-                lang == "en" -> 4
+                lang == "en" && region == "US" -> 4
+                lang == "ja" && region == "JP" -> 5
                 else -> null
             } ?: continue
             if (rank < bestRank) {
