@@ -39,6 +39,7 @@ data class YtVideo(
     val logo: String? = null,
     val handle: String = "",
     val cover: String = "",
+    val isShort: Boolean = false,
 )
 
 object YoutubeSubs {
@@ -206,6 +207,7 @@ object YoutubeSubs {
                 intentUri = "https://www.youtube.com/watch?v=${v.id}",
                 source = ShelfSource.YOUTUBE_SUBS,
                 logoUri = v.logo,
+                isShort = v.isShort,
             )
         }
     }
@@ -374,6 +376,7 @@ object YoutubeSubs {
                 put("logo", video.logo ?: "")
                 put("handle", video.handle)
                 put("cover", video.cover)
+                put("short", video.isShort)
             })
         }
         prefs.edit().apply {
@@ -392,7 +395,7 @@ object YoutubeSubs {
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id", "")
             if (id.isBlank()) continue
-            out += YtVideo(id, obj.optString("title", ""), obj.optString("channel", ""), obj.optLong("published", 0L), obj.optString("logo", "").ifBlank { null }, obj.optString("handle", ""), obj.optString("cover", ""))
+            out += YtVideo(id, obj.optString("title", ""), obj.optString("channel", ""), obj.optLong("published", 0L), obj.optString("logo", "").ifBlank { null }, obj.optString("handle", ""), obj.optString("cover", ""), obj.optBoolean("short", false))
         }
         return out
     }
@@ -543,7 +546,7 @@ object YoutubeSubs {
         val rest = perChannel.flatten().filter { it.id !in pooledIds }.distinctBy { it.id }.sortedByDescending { it.publishedAt }
         val kept = ArrayList<YtVideo>()
         val tried = HashSet<String>()
-        var shortSkipped = 0
+        var shortCount = 0
         var cachedSkipped = 0
         for (video in pooled + rest) {
             if (kept.size >= MAX_ITEMS) break
@@ -555,14 +558,14 @@ object YoutubeSubs {
                 continue
             }
             delay(1500)
-            if (isShort(video.id)) {
-                shortSkipped++
-                continue
-            }
+            // Shorts are no longer filtered out; they are kept and shown
+            // as narrow 9:16 cards instead of the row's 16:9 width.
+            val short = isShort(video.id)
+            if (short) shortCount++
             val cover = if (maxresOk(video.id)) "https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg" else "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"
-            kept += video.copy(cover = cover)
+            kept += video.copy(cover = cover, isShort = short)
         }
-        Log.i(TAG, "youtube checkMaxres: kept ${kept.size}, shorts skipped $shortSkipped, cached skipped $cachedSkipped")
+        Log.i(TAG, "youtube checkMaxres: kept ${kept.size}, shorts $shortCount, cached skipped $cachedSkipped")
         return kept.sortedByDescending { it.publishedAt }
     }
 
@@ -579,14 +582,14 @@ object YoutubeSubs {
                 if (have >= minPerKeyword) break
                 currentCoroutineContext().ensureActive()
                 delay(1500)
-                if (isShort(candidate.id)) continue
+                val short = isShort(candidate.id)
                 val cover = if (maxresOk(candidate.id)) "https://i.ytimg.com/vi/${candidate.id}/maxresdefault.jpg" else "https://i.ytimg.com/vi/${candidate.id}/hqdefault.jpg"
                 if (result.size >= MAX_ITEMS) {
                     val counts = result.groupingBy { it.handle }.eachCount()
                     val victim = result.filter { (counts[it.handle] ?: 0) > minPerKeyword }.minByOrNull { it.publishedAt } ?: break
                     result.remove(victim)
                 }
-                result += candidate.copy(cover = cover)
+                result += candidate.copy(cover = cover, isShort = short)
                 have++
             }
         }

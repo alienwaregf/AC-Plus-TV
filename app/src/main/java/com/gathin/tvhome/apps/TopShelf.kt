@@ -39,6 +39,9 @@ data class ShelfCard(
     // (AfuseKtV fills it, e.g. 2025-11-15); 0 when unknown. Used to tell
     // same-name works apart (三滴血 is both a 2025 and a 2022 film).
     val releaseYear: Int = 0,
+    // YouTube Shorts: the card is 9:16 instead of the row's 16:9 width.
+    // Only YoutubeSubs sets this; every other source leaves it false.
+    val isShort: Boolean = false,
 )
 
 object TopShelfContent {
