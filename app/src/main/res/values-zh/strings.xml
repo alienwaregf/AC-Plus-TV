@@ -15,7 +15,6 @@
     <string name="cc_home_not_default">尚未设为默认桌面</string>
     <string name="cc_setup_title">设为主屏幕</string>
     <string name="cc_self_compile">让 Aerial 更流畅</string>
-    <string name="cc_update_available">有新版本 %s</string>
     <string name="cc_update_title">Aerial %s</string>
     <string name="cc_update_notes">%s 更新内容</string>
     <string name="cc_update_current">这台电视上是 Aerial %s。</string>
@@ -312,7 +311,6 @@
     <string name="slimming_no_brand">⚠️ 暂不支持此品牌</string>
     <string name="slimming_cached">显示 %1$s 拉取的清单</string>
     <string name="slimming_live">上游现拉（%1$s）</string>
-    <string name="slimming_snapshot">内置快照（%1$s）</string>
     <string name="slimming_pick">🧾 选择其他型号</string>
     <string name="slimming_retry">重试</string>
     <string name="slimming_state_installed">已安装</string>
