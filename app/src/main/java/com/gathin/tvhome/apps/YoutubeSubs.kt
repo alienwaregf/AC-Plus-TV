@@ -252,7 +252,7 @@ object YoutubeSubs {
             return
         }
         failed = false
-        val videos = applyChineseTitles(checked)
+        val videos = dropDuplicateShorts(applyChineseTitles(checked))
         diffMutex.withLock {
             if (subs(pkg) != handles) return
             saveVideos(pkg, videos)
@@ -293,7 +293,7 @@ object YoutubeSubs {
             return
         }
         failed = false
-        val final = ensureMinPerKeyword(checked, perKeyword)
+        val final = dropDuplicateShorts(ensureMinPerKeyword(checked, perKeyword))
         diffMutex.withLock {
             if (keywords(pkg) != words) return
             saveVideos(pkg, final, "yt_kw_cards")
@@ -349,7 +349,7 @@ object YoutubeSubs {
                 return
             }
             failed = false
-            saveVideos(pkg, applyChineseTitles(checked))
+            saveVideos(pkg, dropDuplicateShorts(applyChineseTitles(checked)))
             changed()
         }
     }
@@ -539,6 +539,34 @@ object YoutubeSubs {
             if (seen.add(video.id)) selected += video
         }
         return selected.sortedByDescending { it.publishedAt }
+    }
+
+    // A Short is a teaser of the long video when the same author posts both
+    // with the exact same title. Drop the Short, keep the long video.
+    // Author key: the subscribed channel URL in subs mode (one URL per
+    // channel, so a Short can never be dropped because of another channel's
+    // video), the channel display name in keyword mode (handle there is only
+    // "kw:...", the only author signal search results carry).
+    private fun authorKey(video: YtVideo): String =
+        if (video.handle.startsWith("https://www.youtube.com/")) video.handle else video.channel
+
+    private fun dropDuplicateShorts(videos: List<YtVideo>): List<YtVideo> {
+        val longTitles = HashSet<Pair<String, String>>()
+        for (video in videos) {
+            val author = authorKey(video)
+            if (!video.isShort && author.isNotBlank() && video.title.isNotBlank()) {
+                longTitles += author to video.title
+            }
+        }
+        if (longTitles.isEmpty()) return videos
+        val out = videos.filter { video ->
+            val author = authorKey(video)
+            !video.isShort || author.isBlank() || video.title.isBlank() ||
+                (author to video.title) !in longTitles
+        }
+        val dropped = videos.size - out.size
+        if (dropped > 0) Log.i(TAG, "youtube duplicate shorts dropped $dropped")
+        return out
     }
 
     private suspend fun checkMaxres(pooled: List<YtVideo>, perChannel: List<List<YtVideo>>, skipCheck: Set<String> = emptySet()): List<YtVideo> {
