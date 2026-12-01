@@ -15,7 +15,6 @@
     <string name="cc_home_not_default">Not the default home screen</string>
     <string name="cc_setup_title">Make Aerial Your Home Screen</string>
     <string name="cc_self_compile">Make Aerial Smoother</string>
-    <string name="cc_update_available">New Version: %s</string>
     <string name="cc_update_title">Aerial %s</string>
     <string name="cc_update_notes">New in %s</string>
     <string name="cc_update_current">This TV has Aerial %s.</string>
@@ -312,7 +311,6 @@
     <string name="slimming_no_brand">⚠️ This brand is not supported yet</string>
     <string name="slimming_cached">Showing the list fetched on %1$s</string>
     <string name="slimming_live">Live from upstream, %1$s</string>
-    <string name="slimming_snapshot">Built-in snapshot from %1$s</string>
     <string name="slimming_pick">🧾 Choose another model</string>
     <string name="slimming_retry">Retry</string>
     <string name="slimming_state_installed">Installed</string>
