@@ -39,7 +39,7 @@ class TvHomeApp : Application() {
                     TmdbTrending.refreshClockTick()
                 }
                 if (Wallpapers.selectedId == Wallpapers.AUTO) {
-                    launch(Dispatchers.IO) { YoutubeSubs.refreshAllIfStale() }
+                    appScope.launch(Dispatchers.IO) { YoutubeSubs.refreshAllIfStale() }
                 }
             }
         }
@@ -52,8 +52,8 @@ class TvHomeApp : Application() {
                 val next = ((now / BILI_HUYA_TICK_MS) + 1) * BILI_HUYA_TICK_MS
                 delay(next - now)
                 if (Wallpapers.selectedId == Wallpapers.AUTO) {
-                    launch(Dispatchers.IO) { BilibiliSubs.refreshAll() }
-                    launch(Dispatchers.IO) { HuyaSubs.refreshAll() }
+                    appScope.launch(Dispatchers.IO) { BilibiliSubs.refreshAll() }
+                    appScope.launch(Dispatchers.IO) { HuyaSubs.refreshAll() }
                 }
             }
         }

@@ -28,8 +28,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 public final class SystemSlimmingActivity extends ComponentActivity {
     private static final String TAG = "TvHome.SystemSlimming";
@@ -39,7 +37,6 @@ public final class SystemSlimmingActivity extends ComponentActivity {
             "https://api.github.com/repos/" + UPSTREAM_REPO + "/contents/examples";
     private static final String EXAMPLES_RAW =
             "https://raw.githubusercontent.com/" + UPSTREAM_REPO + "/main/examples/";
-    private static final String SNAPSHOT_ASSET = "slimming/debloat-snapshot.zip";
     private static final long MAX_LIST_BYTES = 256 * 1024;
 
     private static final String KEY_FOLDER = "slimming_folder";
@@ -150,11 +147,9 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         });
         new Thread(() -> {
             List<String> useFolders = liveFolders();
-            final boolean githubOk = useFolders != null;
-            if (useFolders == null) useFolders = snapshotFolders();
             final List<String> found = useFolders;
             runOnUiThread(() -> {
-                if (gen != loadGen) { loading = false; return; }
+                if (gen != loadGen) { return; }
                 folders = found;
                 if (folders == null) {
                     ui.setStatusText(getString(R.string.slimming_no_github));
@@ -166,12 +161,6 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                 Match match = matchDevice(folders);
                 if (match.level == Match.HIGH) {
                     loadList(match.folder, true);
-                } else if (!githubOk) {
-                    ui.setStatusText(getString(R.string.slimming_no_github));
-                    ui.setShowRetry(true);
-                    ui.setListText(getString(R.string.slimming_list_none));
-                    ui.setSourceText("");
-                    loading = false;
                 } else {
                     String makerNorm = normalise(Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
                     List<String> makerTokens = tokens(Build.MANUFACTURER);
@@ -202,7 +191,6 @@ public final class SystemSlimmingActivity extends ComponentActivity {
             String today = LocalDate.now().toString();
             String label = folder;
             String tvJson = fetchText(EXAMPLES_RAW + folder + "/tv.json");
-            if (tvJson == null) tvJson = snapshotTvJson(folder);
             if (tvJson != null) {
                 try {
                     JSONObject o = new JSONObject(tvJson);
@@ -227,18 +215,17 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                 date = today;
             } else if (folder.equals(Config.prefs(this).getString(KEY_FOLDER, ""))) {
                 String cached = Config.prefs(this).getString(KEY_LIST, null);
-                if (cached != null) debloat = parseDebloat(cached);
+                if (cached != null) {
+                    Debloat parsed = parseDebloat(cached);
+                    if (!parsed.isEmpty()) debloat = parsed;
+                }
                 source = getString(R.string.slimming_cached,
                         Config.prefs(this).getString(KEY_DATE, ""));
                 date = null;
             } else {
-                byte[] snap = snapshotEntry(folder);
-                if (snap != null) {
-                    debloat = parseDebloat(new String(snap, StandardCharsets.UTF_8));
-                    source = getString(R.string.slimming_snapshot, snapshotDate());
-                } else {
-                    source = null;
-                }
+                // Live fetch failed and this is not the cached folder: nothing to show.
+                // The caller reports the failure (slimming_failed) and offers a retry.
+                source = null;
                 date = null;
             }
             final String useLabel = label;
@@ -249,7 +236,7 @@ public final class SystemSlimmingActivity extends ComponentActivity {
             final String useDate = date;
             final boolean useAutoHigh = autoHigh;
             runOnUiThread(() -> {
-                if (gen != loadGen) { loading = false; return; }
+                if (gen != loadGen) { return; }
                 loading = false;
                 if (useDebloat == null) {
                     ui.setStatusText(getString(R.string.slimming_failed, useFolder));
@@ -400,7 +387,7 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                             adb.shell("pm clear " + pkg);
                             adb.shell("pm disable-user " + pkg);
                         } catch (IOException e) {
-                            failed.add(pkg);
+                            // Judged by the post-state check below, not here: one failure per package.
                         }
                         boolean disabled = false;
                         try {
@@ -479,7 +466,7 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                         try {
                             adb.shell("pm enable " + pkg);
                         } catch (IOException e) {
-                            failed.add(pkg);
+                            // Judged by the post-state check below, not here: one failure per package.
                         }
                         boolean enabled = false;
                         try {
@@ -631,62 +618,6 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         }
     }
 
-    private List<String> snapshotFolders() {
-        List<String> out = new ArrayList<>();
-        try (InputStream in = getAssets().open(SNAPSHOT_ASSET);
-             ZipInputStream zip = new ZipInputStream(in)) {
-            ZipEntry e;
-            while ((e = zip.getNextEntry()) != null) {
-                String name = e.getName();
-                if (name.startsWith("examples/") && name.endsWith("/debloat.txt")) {
-                    out.add(name.substring("examples/".length(), name.length() - "/debloat.txt".length()));
-                }
-            }
-            return out.isEmpty() ? null : out;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private String snapshotTvJson(String folder) {
-        byte[] raw = snapshotEntry(folder, "tv.json");
-        return raw == null ? null : new String(raw, StandardCharsets.UTF_8);
-    }
-
-    private byte[] snapshotEntry(String folder) {
-        return snapshotEntry(folder, "debloat.txt");
-    }
-
-    private byte[] snapshotEntry(String folder, String file) {
-        String want = "examples/" + folder + "/" + file;
-        try (InputStream in = getAssets().open(SNAPSHOT_ASSET);
-             ZipInputStream zip = new ZipInputStream(in)) {
-            ZipEntry e;
-            while ((e = zip.getNextEntry()) != null) {
-                if (want.equals(e.getName())) return readAll(zip);
-            }
-            return null;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private String snapshotDate() {
-        try (InputStream in = getAssets().open(SNAPSHOT_ASSET);
-             ZipInputStream zip = new ZipInputStream(in)) {
-            ZipEntry e;
-            while ((e = zip.getNextEntry()) != null) {
-                if ("snapshot.json".equals(e.getName())) {
-                    String json = new String(readAll(zip), StandardCharsets.UTF_8);
-                    return new JSONObject(json).optString("generated");
-                }
-            }
-            return "";
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
     private static byte[] fetchBytes(String urlStr, long maxBytes) {
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
@@ -724,14 +655,6 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    private static byte[] readAll(InputStream in) throws java.io.IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-        return out.toByteArray();
     }
 
     static final class Debloat {
@@ -893,20 +816,21 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         long last = Config.prefs(ctx).getLong(KEY_SLIMMING_LAST_DAILY, 0);
         if (System.currentTimeMillis() - last < 24L * 60 * 60 * 1000) return;
         new Thread(() -> {
-            refreshSlimmingCache(ctx.getApplicationContext());
-            Config.prefs(ctx).edit()
-                    .putLong(KEY_SLIMMING_LAST_DAILY, System.currentTimeMillis()).apply();
+            if (refreshSlimmingCache(ctx.getApplicationContext())) {
+                Config.prefs(ctx).edit()
+                        .putLong(KEY_SLIMMING_LAST_DAILY, System.currentTimeMillis()).apply();
+            }
         }).start();
     }
 
-    public static void refreshSlimmingCache(Context ctx) {
+    public static boolean refreshSlimmingCache(Context ctx) {
         String folder = Config.prefs(ctx).getString(KEY_FOLDER, null);
-        if (folder == null) return;
+        if (folder == null) return false;
         byte[] live = fetchBytes(EXAMPLES_RAW + folder + "/debloat.txt", MAX_LIST_BYTES);
-        if (live == null) return;
+        if (live == null) return false;
         String liveText = new String(live, StandardCharsets.UTF_8);
         Debloat debloat = parseDebloat(liveText);
-        if (debloat.isEmpty()) return;
+        if (debloat.isEmpty()) return false;
         String label = folder;
         String tvJson = fetchText(EXAMPLES_RAW + folder + "/tv.json");
         if (tvJson != null) {
@@ -926,13 +850,14 @@ public final class SystemSlimmingActivity extends ComponentActivity {
             Debloat cachedDebloat = parseDebloat(cached);
             if (debloat.recommended.equals(cachedDebloat.recommended)
                     && debloat.optional.equals(cachedDebloat.optional)
-                    && label.equals(Config.prefs(ctx).getString(KEY_LABEL, ""))) return;
+                    && label.equals(Config.prefs(ctx).getString(KEY_LABEL, ""))) return true;
         }
         Config.prefs(ctx).edit()
                 .putString(KEY_LIST, liveText)
                 .putString(KEY_DATE, LocalDate.now().toString())
                 .putString(KEY_LABEL, label)
                 .apply();
+        return true;
     }
 
     public static final class Row {
