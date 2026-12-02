@@ -238,6 +238,14 @@ final class Adb implements Closeable {
     }
 
     private static byte[] sign(PrivateKey key, byte[] token) throws IOException {
+        // The token goes into a fixed 256-byte PKCS#1 v1.5 block: 0x00 0x01,
+        // 0xff padding, SHA-1 prefix, then the token. A token longer than
+        // 256 - prefix - 3 leaves no room for the padding, so the separator
+        // below would go negative and the arraycopy would throw. Treat an
+        // overlong token as a failed login instead of building the block.
+        if (token == null || token.length > 256 - SHA1_PREFIX.length - 3) {
+            throw new IOException("ADB token too long: " + (token == null ? 0 : token.length));
+        }
         try {
             byte[] block = new byte[256];
             block[1] = 1;

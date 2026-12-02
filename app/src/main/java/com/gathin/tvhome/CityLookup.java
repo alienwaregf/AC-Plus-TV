@@ -52,6 +52,13 @@ public final class CityLookup {
         return strArrMatchCity;
     }
 
+    /** IP-based location for the default source, same path as the QWeather side: ip138, then ip.cn, matched against the city table. Returns {province, name, lat, lon}, or null. */
+    public static String[] ipLocatedCity(Context context) {
+        String[] name = ipCityName();
+        if (name == null) return null;
+        return matchCity(context, name[0]);
+    }
+
     private static String stemOf(String x) {
         if (x == null) return "";
         String s = x.trim();
@@ -82,13 +89,13 @@ public final class CityLookup {
         try {
             int code = c.getResponseCode();
             if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
-            InputStream in = c.getInputStream();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            int n;
-            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-            in.close();
-            return new String(out.toByteArray(), Charset.forName(charset));
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                return new String(out.toByteArray(), Charset.forName(charset));
+            }
         } finally {
             c.disconnect();
         }

@@ -99,7 +99,7 @@ public final class QWeatherClient {
     }
 
     private static Result fetch(Context context) throws Exception {
-        SharedPreferences prefs = context.getSharedPreferences("launcher_settings", 0);
+        SharedPreferences prefs = Config.prefs(context);
         String key = prefs.getString("weather_qweather_key", "").trim();
         if (key.isEmpty()) {
             return null;
@@ -287,6 +287,10 @@ public final class QWeatherClient {
             int year = Integer.parseInt(isoDateTime.substring(0, 4));
             int month = Integer.parseInt(isoDateTime.substring(5, 7));
             int day = Integer.parseInt(isoDateTime.substring(8, 10));
+            // Validate the date up front: a lenient Calendar would silently
+            // roll month 13 into next January (and day 32 into next month),
+            // so an invalid date must fail here and let the caller fall back.
+            if (month < 1 || month > 12 || day < 1 || day > 31) return -1;
             int hour = Integer.parseInt(isoDateTime.substring(t + 1, t + 3));
             int minute = Integer.parseInt(isoDateTime.substring(t + 4, t + 6));
             int second = 0;
@@ -310,12 +314,17 @@ public final class QWeatherClient {
                 } else if (isoDateTime.length() >= i + 5) {
                     offMinute = Integer.parseInt(isoDateTime.substring(i + 3, i + 5));
                 }
+                if (offHour > 23 || offMinute > 59) return -1;
                 offsetMinutes = offHour * 60 + offMinute;
                 if (sign == '-') offsetMinutes = -offsetMinutes;
             } else {
                 return -1;
             }
             Calendar c = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            // Non-lenient: an out-of-range field (e.g. Feb 30, hour 24) throws
+            // instead of silently rolling into the next day/month, and the
+            // catch below turns it into -1 so the caller falls back.
+            c.setLenient(false);
             c.set(year, month - 1, day, hour, minute, second);
             c.set(Calendar.MILLISECOND, 0);
             return c.getTimeInMillis() - offsetMinutes * 60_000L;
