@@ -541,7 +541,7 @@ private fun PinChoice(onPin: (on: Boolean) -> Unit) {
 private fun WeatherValue() {
     val w = Weather.now
     val place = Weather.place
-    val kind = w?.let {
+    val kind = w?.conditionText?.takeIf { it.isNotEmpty() } ?: w?.let {
         stringResource(
             when (it.kind) {
                 WeatherKind.Clear -> R.string.wx_clear
