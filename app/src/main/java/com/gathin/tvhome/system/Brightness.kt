@@ -11,13 +11,13 @@ object Brightness {
     private const val XIAOMI_BACKLIGHT = "picture_backlight"
 
     /**
-     * Where Xiaomi's own picture panel keeps the level on newer firmware. Redmi G Pro 27U
-     * (MiTV-MFFU1, Android 14, OS3) keeps picture_backlight at 100 and follows only this one, 0–100
-     * (issue #1752: the owner's panel moved it and backLightForNormal, and mirroring Aerial's write
-     * into it moved the backlight). MiTV-MFTR0 has both keys at the same level and follows
-     * picture_backlight, which does not copy itself into this one. So where it exists it is read,
-     * and both are written, as Xiaomi's panel leaves them.
-     */
+    * Where Xiaomi's own picture panel keeps the level on newer firmware. Redmi G Pro 27U
+    * (MiTV-MFFU1, Android 14, OS3) keeps picture_backlight at 100 and follows only this one, 0–100
+    * (issue #1752: the owner's panel moved it and backLightForNormal, and mirroring Aerial's write
+    * into it moved the backlight). MiTV-MFTR0 has both keys at the same level and follows
+    * picture_backlight, which does not copy itself into this one. So where it exists it is read,
+    * and both are written, as Xiaomi's panel leaves them.
+    */
     private const val XIAOMI_PANEL_BACKLIGHT = "xiaomi_picture_backlight"
 
 
@@ -60,6 +60,7 @@ object Brightness {
     fun level(context: Context): Float? = level(context, probeSkyworth = true)
 
     private fun level(context: Context, probeSkyworth: Boolean): Float? {
+        SystemProbe.noteXgimiFirmware(context)
         if (SystemProbe.hidesBrightness(context)) return null
         HisenseLaserPanel.level(context)?.let { return it }
         SystemProbe.xgimiBrightnessLevel()?.let { return it }
@@ -101,6 +102,7 @@ object Brightness {
 
     fun adjust(context: Context, direction: Int): Float? {
         if (SystemProbe.hidesBrightness(context)) return null
+        SystemProbe.noteXgimiFirmware(context)
         HisenseLaserPanel.level(context)?.let { current ->
             val next = HisenseLaserPanel.step(current, direction)
             HisenseLaserPanel.setLevel(context, next)
