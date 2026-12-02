@@ -133,7 +133,7 @@ object Updates {
                     val lines = JSONArray()
                     val raw = api.optString("body").split("\n").map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("|") }
                     val head = raw.indexOfFirst { it.trimStart('#').trim() == "更新日志" }
-                    val shown = if (head < 0) raw else raw.drop(head + 1).takeWhile { !(it.startsWith("##") && !it.startsWith("###")) }
+                    val shown = raw.drop(if (head < 0) 0 else head + 1).takeWhile { !(it.startsWith("##") && !it.startsWith("###")) }
                     shown.map { it.removePrefix("·").trim() }.filter { it.isNotEmpty() }.forEach { lines.put(it) }
                     JSONObject().put("releases", JSONArray().put(JSONObject().put("v", tag).put("en", lines))).toString()
                 }
