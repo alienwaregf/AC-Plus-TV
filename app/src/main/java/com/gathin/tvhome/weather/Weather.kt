@@ -20,8 +20,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
+import javax.net.ssl.SSLException
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -292,10 +294,10 @@ object Weather {
     }
 
     private fun refresh() {
+        job?.cancel()
         if (!AerialSettings.showWeather) return
         if (weatherSource == "qweather") { qweatherRefresh(); return }
         lastAttempt = System.currentTimeMillis()
-        job?.cancel()
         job = scope.launch {
             val reading = withContext(Dispatchers.IO) {
                 runCatching { fetch() }.onFailure { Log.w(TAG, "weather unavailable", it) }.getOrNull()
@@ -343,7 +345,6 @@ object Weather {
                 }
             }
         }
-        if (lat.isNaN() || lon.isNaN()) throw IOException("no coordinates available")
         val json = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto"))
         val current = json.getJSONObject("current")
         val daily = json.optJSONObject("daily")
@@ -359,31 +360,12 @@ object Weather {
 
     private class Guess(val lat: Float, val lon: Float, val city: String?, val cn: Boolean)
 
+    /** Same IP location as the QWeather side: ip138, then ip.cn, matched against the city table. */
     private fun locate(): Guess? {
-        val v4 = runCatching { get("https://ipv4.icanhazip.com").trim() }.getOrNull()
-            ?.takeIf { Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(it) }
-        runCatching {
-            val ip = JSONObject(get(if (v4 != null) "https://ipwho.is/$v4" else "https://ipwho.is/"))
-            if (ip.optBoolean("success", true)) {
-                return Guess(
-                    ip.getDouble("latitude").toFloat(),
-                    ip.getDouble("longitude").toFloat(),
-                    ip.optString("city").ifBlank { null },
-                    ip.optString("country_code").equals("CN", ignoreCase = true),
-                )
-            }
-        }.onFailure { Log.w(TAG, "ipwho.is", it) }
-        runCatching {
-            val ip = JSONObject(get("https://ipinfo.io/json"))
-            val loc = ip.getString("loc").split(',')
-            return Guess(
-                loc[0].toFloat(),
-                loc[1].toFloat(),
-                ip.optString("city").ifBlank { null },
-                ip.optString("country") == "CN",
-            )
-        }.onFailure { Log.w(TAG, "ipinfo.io", it) }
-        return null
+        val entry = CityLookup.ipLocatedCity(app) ?: return null
+        val lat = entry[2].toFloatOrNull() ?: return null
+        val lon = entry[3].toFloatOrNull() ?: return null
+        return Guess(lat, lon, entry[1].ifBlank { null }, true)
     }
 
     private fun correctChosenPlace(lat: Float, lon: Float): Cities.City? {
@@ -440,22 +422,30 @@ object Weather {
         refresh()
     }
 
+    /** WMO weather interpretation codes, as Open-Meteo reports them. */
     private fun kindOf(code: Int): WeatherKind = when (code) {
         0 -> WeatherKind.Clear
-        1 -> WeatherKind.LessCloudy
-        2 -> WeatherKind.PartlyCloudy
+        1, 2 -> WeatherKind.PartlyCloudy
         3 -> WeatherKind.Cloudy
         45, 48 -> WeatherKind.Fog
-        in 51..55 -> WeatherKind.LightRain
-        56, 57, 66, 67 -> WeatherKind.Sleet
         in 71..77, 85, 86 -> WeatherKind.Snow
-        in 80..82 -> WeatherKind.Shower
-        95, 97, 98 -> WeatherKind.Thunder
-        96, 99 -> WeatherKind.Hail
-        else -> WeatherKind.Rain
+        in 95..99 -> WeatherKind.Thunder
+        else -> WeatherKind.Rain // drizzle, rain and showers: 51..67, 80..82
     }
 
-    private fun get(url: String): String = read(url)
+    /**
+     * Android before 7.1 does not trust the Let's Encrypt root these hosts use; they answer the
+     * same over plain HTTP (allowed for them in network_security_config.xml). A handshake that
+     * never answers goes the same way: MiTV-MFTR0 on 1.98 timed out in the TLS handshake to
+     * open-meteo for hours, while a PC on the same network read it in a second (issue #1576, also
+     * #1555 #1487 #1538).
+     */
+    private fun get(url: String): String = try {
+        read(url)
+    } catch (e: IOException) {
+        if (e !is SSLException && e !is SocketTimeoutException) throw e
+        read(url.replaceFirst("https://", "http://"))
+    }
 
     private fun read(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
