@@ -23,6 +23,9 @@ object SystemScreensaver {
     private fun component(context: Context): String =
         runCatching { Settings.Secure.getString(context.contentResolver, COMPONENTS) }.getOrNull().orEmpty()
 
+    private fun hasXiaomi(context: Context): Boolean =
+        runCatching { context.packageManager.getPackageInfo(XIAOMI, 0) }.isSuccess
+
     fun isAerials(context: Context): Boolean =
         dreamsOn(context) && component(context).split(',').firstOrNull() == ComponentName(context, AerialDream::class.java).flattenToString()
 
@@ -32,7 +35,7 @@ object SystemScreensaver {
 
     fun firmwareDelayMs(context: Context): Long? {
         val resolver = context.contentResolver
-        val xiaomi = runCatching { context.packageManager.getPackageInfo(XIAOMI, 0) }.isSuccess
+        val xiaomi = hasXiaomi(context)
         if (xiaomi) {
             val ms = runCatching { Settings.System.getLong(resolver, "screen_saver_timeout") }.getOrNull() ?: return null
             return if (ms > 0) ms else 0
@@ -77,8 +80,7 @@ object SystemScreensaver {
     }
 
     fun startFirmware(context: Context): Boolean {
-        val pm = context.packageManager
-        val xiaomi = runCatching { pm.getPackageInfo(XIAOMI, 0) }.isSuccess
+        val xiaomi = hasXiaomi(context)
         if (xiaomi) {
             val saver = Intent(Intent.ACTION_MAIN).setClassName(XIAOMI, "$XIAOMI.MainActivity")
                 .putExtra("show_saver_list", false)

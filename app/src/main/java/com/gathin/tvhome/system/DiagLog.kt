@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
  * logcat. The last lines are kept in memory and printed by
  *   adb shell dumpsys activity com.gathin.tvhome/.MainActivity
  * and, in a diagnostic build (`./gradlew -Pdiag ...`) or after
- *   adb shell am broadcast -a com.gathin.tvhome.CONFIG -n com.gathin.tvhome/.guard.ConfigReceiver --ez diag true
+ *   adb shell am broadcast -a com.gathin.slimtv.CONFIG -n com.gathin.tvhome/.guard.ConfigReceiver --ez diag true
  * also written to Android/data/com.gathin.tvhome/files/aerial-diag.log, which `adb pull` can fetch.
  */
 object DiagLog {
