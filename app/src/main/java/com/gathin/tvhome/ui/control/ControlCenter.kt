@@ -212,6 +212,8 @@ private fun MainPage(
     var cameFrom by remember { mutableStateOf(first) }
     LaunchedEffect(poll) {
         if (!poll) return@LaunchedEffect
+        // Once as it opens: what is plugged in may have changed since the list was read.
+        vm.refreshSources(again = true)
         while (vm.sources.isEmpty()) {
             vm.refreshSources()
             delay(3000)
