@@ -252,6 +252,7 @@ class MainActivity : ComponentActivity() {
         SourceLooks.init(this)
         AppNames.init(this)
         AerialSettings.init(this)
+        SystemProbe.noteXgimiFirmware(this)
         TileArtFactory.useCanvasDensity(canvasDensity(resources.displayMetrics) * uhd)
         Sounds.init(this)
         val reducedMotion = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -440,7 +441,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             DiagLog.i("$reason: opening ${intent.first}, what the TV starts on")
-            BootOpen.noteOpened(this@MainActivity)
+            BootOpen.noteOpened(this@MainActivity, again)
             openedAppSinceHome = true
             open(intent.second)
             if (again && id != null) nudgeVolumeAfterReopen()
