@@ -248,6 +248,7 @@ fun HomeScreen(
     var heroFocused by remember { mutableStateOf(false) }
     var heroDir by remember { mutableStateOf(0) }
     var heroTimerReset by remember { mutableStateOf(0) }
+    var trailerPlaying by remember { mutableStateOf(false) }
     val focusedIndex = apps.indexOfFirst { it.key == focusedKey }
     val columns = AerialSettings.homeColumns
     val focusedRow = if (pillFocused || focusedIndex < 0) 0 else focusedIndex / columns
@@ -609,6 +610,27 @@ fun HomeScreen(
         LaunchedEffect(shelfAway) { shelfHost.shelf.away(shelfAway) }
         val heroVisible = Wallpapers.selectedId == Wallpapers.TRENDING && TmdbTrending.hasContent &&
             overlay == Overlay.None && !Wallpapers.moves() && moving == null && !inGrid && !previewActive
+        // Composition gate for the hero itself: same as heroVisible but
+        // WITHOUT !inGrid, WITHOUT the overlay check, and WITHOUT
+        // !previewActive. When the user goes to the 2nd/3rd app row,
+        // inGrid turns true and heroVisible drops the HeroRow from the
+        // tree, which destroys the WebView -- coming back then reloads
+        // the trailer from scratch and every later title is slow too.
+        // Same when an overlay (Control Center) opens, and same when a
+        // dock signal source is focused and its live preview shows: the
+        // video must pause in place, not disappear. Keeping it composed
+        // lets the video stay paused and resume on return instead of
+        // reloading. The hero fades out while in the grid / preview
+        // (HeroRow alpha) so the frosted backdrop / live preview shows.
+        val heroComposed = Wallpapers.selectedId == Wallpapers.TRENDING && TmdbTrending.hasContent &&
+            !Wallpapers.moves() && moving == null
+        // Pause the trailer (never destroy it) whenever the hero is not
+        // the thing in front: deep in the app grid, an overlay open, the
+        // app itself in the background (user inside another app), or a
+        // dock signal source focused with its live preview showing.
+        // Closing the overlay / coming back to the desktop resumes it
+        // in place, no re-focus needed.
+        val trailerPaused = inGrid || overlay != Overlay.None || !vm.resumed || previewActive || vm.screensaverVisible
         val shelfHasCards = TopShelfContent.shelfEnabled(appContext) && shelfCardsData &&
             !Wallpapers.moves() && !Wallpapers.isTrending() &&
             overlay == Overlay.None && !vm.screensaverVisible && moving == null && !inGrid
@@ -624,15 +646,36 @@ fun HomeScreen(
             animationSpec = if (reduced) snap() else tween(durationMillis = if (heroFocused) 500 else 450, easing = Motion.Ease),
             label = "hero-dots-shift",
         )
-        LaunchedEffect(heroVisible, heroTimerReset, TmdbTrending.currentIndex, vm.resumed, vm.screensaverVisible) {
-            if (!heroVisible || !vm.resumed || vm.screensaverVisible) return@LaunchedEffect
+        // While a trailer is playing only the logo stays on screen, so the
+        // page dots fade out with the rest of the hero info.
+        val dotsAlpha by animateFloatAsState(
+            targetValue = if (trailerPlaying) 0f else 1f,
+            animationSpec = if (reduced) snap() else tween(durationMillis = 400, easing = Motion.Ease),
+            label = "hero-dots-alpha",
+        )
+        // Advance to the next hero slide. Shared by the 8s auto-advance and
+        // by the trailer-ended callback, so a finished trailer moves on.
+        val advance: () -> Unit = {
+            val count = TmdbTrending.items.size
+            if (count > 0) {
+                heroDir = 1
+                TmdbTrending.currentIndex = (TmdbTrending.currentIndex + 1) % count
+            }
+        }
+        LaunchedEffect(heroVisible, heroTimerReset, TmdbTrending.currentIndex, vm.resumed, vm.screensaverVisible, trailerPlaying, heroFocused) {
+            if (!heroVisible) return@LaunchedEffect
             while (true) {
                 delay(8_000)
-                val count = TmdbTrending.items.size
-                if (count > 0) {
-                    heroDir = 1
-                    TmdbTrending.currentIndex = (TmdbTrending.currentIndex + 1) % count
-                }
+                // Do not cut a trailer short: hold while one is playing.
+                if (trailerPlaying) continue
+                // On the desktop, hold while the user is away in the app grid
+                // below (hero not focused). Off the desktop (in an app, on a
+                // signal source, or behind the screensaver), keep cycling so
+                // coming back lands on the current item instead of always the
+                // first; the trailer itself is not loaded there (HeroRow gates
+                // it on resumed / screensaverVisible).
+                if (!heroFocused && vm.resumed && !vm.screensaverVisible) continue
+                advance()
             }
         }
         LaunchedEffect(TmdbTrending.currentIndex, heroVisible) {
@@ -682,12 +725,6 @@ fun HomeScreen(
                                     TmdbTrending.currentIndex = (TmdbTrending.currentIndex + 1) % count
                                 }
                                 heroTimerReset++
-                                return@onPreviewKeyEvent true
-                            }
-                            NativeKeyEvent.KEYCODE_DPAD_CENTER, NativeKeyEvent.KEYCODE_ENTER,
-                            NativeKeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                                heroTimerReset++
-                                TmdbTrending.playCurrentTrailer(appContext)
                                 return@onPreviewKeyEvent true
                             }
                             else -> return@onPreviewKeyEvent false
@@ -766,7 +803,7 @@ fun HomeScreen(
                     else Wallpapers.backdrop ?: ambientApp?.art?.backdrop,
                 middle = if (Wallpapers.moves()) { {} } else { { ShelfHostView(shelfHost) } },
                 hero = {
-                    if (heroVisible) {
+                    if (heroComposed) {
                         HeroRow(
                             items = TmdbTrending.items,
                             index = TmdbTrending.currentIndex.coerceIn(0, (TmdbTrending.items.size - 1).coerceAtLeast(0)),
@@ -775,6 +812,13 @@ fun HomeScreen(
                             focusRequester = heroRequester,
                             bottomInset = metrics.screenH - metrics.topRowY,
                             modifier = Modifier.fillMaxSize(),
+                            inGrid = inGrid,
+                            previewActive = previewActive,
+                            paused = trailerPaused,
+                            resumed = vm.resumed,
+                            screensaverVisible = vm.screensaverVisible,
+                            onTrailerPlayingChanged = { playing -> trailerPlaying = playing },
+                            onTrailerEnded = { advance() },
                         )
                     }
                 },
@@ -801,7 +845,7 @@ fun HomeScreen(
             if (heroVisible) {
                 val dotIndex = TmdbTrending.currentIndex.coerceIn(0, (TmdbTrending.items.size - 1).coerceAtLeast(0))
                 Row(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = dotsBottomInset + 12.dp + HeroRestLift).offset(y = dotsShift),
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = dotsBottomInset + 12.dp + HeroRestLift).offset(y = dotsShift).graphicsLayer { alpha = dotsAlpha },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     for (i in TmdbTrending.items.indices) {
