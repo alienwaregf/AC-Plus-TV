@@ -11,7 +11,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -29,10 +28,13 @@ import java.net.URLEncoder
 // are never cached, so the per-cycle cap is what stops the retry storm.
 // The search result's own poster/backdrop are the fallback when the
 // details call provides nothing for a side (user, 2026-12-01): they are
-// not a substitute for the details call, only the last resort. Requests run one per second through a single queue
-// shared with the Trending refresh, so even when the AfuseKtV row and
-// Trending refresh on the same :00/:30 tick the combined rate stays
-// around 1/sec, far below TMDB's informal ~40/sec upper limit.
+// not a substitute for the details call, only the last resort. Each of
+// the three request paths paces itself at about 1/sec (this file's
+// prefetch loop, each title's search-then-details spacing, and the
+// Trending refresh/backfill), but they run independently: there is no
+// shared queue, so when all three are active at once the combined rate
+// reaches about 3/sec. That is still far below TMDB's informal ~40/sec
+// upper limit, so no shared queue is needed.
 //
 // Poster: prefer zh-CN, then zh-SG, zh-HK, zh-TW (the same ranking the
 // Trending logo picker uses, via iso_639_1 + iso_3166_1), and pick one at
@@ -115,6 +117,18 @@ object TmdbAfuseArt {
     // storm; it is not a cache and holds nothing past the cycle.
     private const val MAX_ATTEMPTS_PER_CYCLE = 2
     private val attemptsThisCycle = HashMap<String, Int>()
+    // Titles of the last prefetch round. A row re-set with the same
+    // titles (user switched rows and came back) is not a new cycle, so
+    // it must not reset the per-cycle attempt cap; only genuinely new
+    // content starts a new cycle.
+    private var lastPrefetchKeys: Set<String>? = null
+    // Titles whose search found two or more works sharing one exact
+    // title with no unique year match: genuinely ambiguous, so no art
+    // is fetched and the card stays on AfuseKtV's own still. In-memory
+    // only (empty results are not cached); cleared each refresh cycle
+    // so the next cycle re-determines it.
+    private val ambiguous = HashSet<String>()
+    fun isAmbiguous(title: String): Boolean = key(title) in ambiguous
     // Callbacks waiting on a title that is currently being fetched.
     private val waiters = HashMap<String, MutableList<(AfuseArt?) -> Unit>>()
     // The background row prefetch, cancelled when a new row is set.
@@ -130,8 +144,17 @@ object TmdbAfuseArt {
     fun prefetch(titles: List<Quad<String, Int, String?, Int>>) {
         prefetchJob?.cancel()
         if (titles.isEmpty()) return
-        // New refresh cycle: every title gets its attempts back.
-        attemptsThisCycle.clear()
+        // New refresh cycle only when the content actually changed: the
+        // same row re-set (user switched rows and came back) must not
+        // hand every failed title its attempts back, or the 2-attempt
+        // cap is reset on every row switch. Ambiguity is re-determined
+        // with the same cycle.
+        val keys = titles.map { key(it.first) }.toSet()
+        if (keys != lastPrefetchKeys) {
+            attemptsThisCycle.clear()
+            ambiguous.clear()
+            lastPrefetchKeys = keys
+        }
         prefetchJob = scope.launch {
             for ((title, tmdbId, mediaType, releaseYear) in titles) {
                 val k = key(title)
@@ -264,7 +287,9 @@ object TmdbAfuseArt {
         // matches a TMDB title, so resolve the series first and fetch
         // the season poster + the episode still instead.
         parseEpisodeTitle(title)?.let { (series, season, episode) ->
-            return fetchEpisodeArt(apiKey, series, season, episode, releaseYear)
+            val art = fetchEpisodeArt(apiKey, series, season, episode, releaseYear)
+            if (art == null && isAmbiguous(series)) ambiguous.add(key(title))
+            return art
         }
         if (tmdbId > 0) {
             // The id is known: one details call, no search. The media type
@@ -308,7 +333,7 @@ object TmdbAfuseArt {
         val series = m.groupValues[1].trim()
         val season = m.groupValues[2].toIntOrNull() ?: return null
         val episode = m.groupValues[3].toIntOrNull() ?: return null
-        if (series.isBlank() || season < 0 || episode < 1) return null
+        if (series.isBlank() || episode < 1) return null
         return Triple(series, season, episode)
     }
 
@@ -339,23 +364,14 @@ object TmdbAfuseArt {
         // still is that episode's single still_path. Only the still
         // loses its random pick; every other random pick is unchanged.
         val (seasonPoster, still) = fetchSeasonDetails(apiKey, id, season, episode)
-        if (seasonPoster == null && still == null) {
-            delay(1000)
-            if (TmdbTrending.tmdbBlockedRaw()) return null
-            val seriesArt = fetchImages(apiKey, id, "tv")
-            val poster = seriesArt?.posterUrl ?: seriesPosterFallback
-            val backdrop = seriesArt?.backdropUrl ?: seriesBackdropFallback
-            if (poster == null && backdrop == null) return null
-            return AfuseArt(posterUrl = poster, backdropUrl = backdrop)
-        }
         if (seasonPoster == null || still == null) {
             delay(1000)
             if (TmdbTrending.tmdbBlockedRaw()) return null
             val seriesArt = fetchImages(apiKey, id, "tv")
-            return AfuseArt(
-                posterUrl = seasonPoster ?: seriesArt?.posterUrl ?: seriesPosterFallback,
-                backdropUrl = still ?: seriesArt?.backdropUrl ?: seriesBackdropFallback,
-            )
+            val poster = seasonPoster ?: seriesArt?.posterUrl ?: seriesPosterFallback
+            val backdrop = still ?: seriesArt?.backdropUrl ?: seriesBackdropFallback
+            if (poster == null && backdrop == null) return null
+            return AfuseArt(posterUrl = poster, backdropUrl = backdrop)
         }
         return AfuseArt(posterUrl = seasonPoster, backdropUrl = still)
     }
@@ -417,7 +433,7 @@ object TmdbAfuseArt {
 
     private fun searchOneEndpoint(apiKey: String, title: String, endpoint: String, mediaType: String?, releaseYear: Int): Any? {
         return runCatching {
-            val isV4 = apiKey.startsWith("eyJ")
+            val isV4 = TmdbUtil.isV4Key(apiKey)
             // include_adult=true: TMDB search excludes adult titles by
             // default, so titles like 艶母 (TV 74717 "Taboo Charming
             // Mother") would never be found without it. This is the
@@ -448,7 +464,11 @@ object TmdbAfuseArt {
                 // wrong poster. The card falls back to AfuseKtV's own
                 // still, which is at least the right title.
                 val fixedType = if (endpoint == "search/movie") "movie" else if (endpoint == "search/tv") "tv" else null
-                val exact = LinkedHashMap<Int, SearchHit>()
+                // Keyed by type + id: a movie and a TV show can share one
+                // numeric id (search/multi returns both), and keying by id
+                // alone would let the second swallow the first instead of
+                // flagging the title ambiguous.
+                val exact = LinkedHashMap<String, SearchHit>()
                 for (i in 0 until results.length()) {
                     val obj = results.optJSONObject(i) ?: continue
                     val type = fixedType ?: obj.optString("media_type", "")
@@ -460,7 +480,7 @@ object TmdbAfuseArt {
                     if (name.trim().equals(want, ignoreCase = true) || original.trim().equals(want, ignoreCase = true)) {
                         val date = if (type == "tv") obj.optString("first_air_date", "") else obj.optString("release_date", "")
                         val year = date.take(4).toIntOrNull() ?: 0
-                        exact.putIfAbsent(id, SearchHit(id, type, year, obj.optString("poster_path", "").takeIf { it.isNotBlank() }, obj.optString("backdrop_path", "").takeIf { it.isNotBlank() }))
+                        exact.putIfAbsent("$type:$id", SearchHit(id, type, year, obj.optString("poster_path", "").takeIf { it.isNotBlank() }, obj.optString("backdrop_path", "").takeIf { it.isNotBlank() }))
                     }
                 }
                 if (exact.size == 1) {
@@ -478,6 +498,7 @@ object TmdbAfuseArt {
                     } else {
                         Log.d(TAG, "ambiguous TMDB title=$title ids=${exact.keys}")
                     }
+                    ambiguous.add(key(title))
                     return Ambiguous
                 }
                 // No exact match on this endpoint: the caller tries the
@@ -494,7 +515,7 @@ object TmdbAfuseArt {
     // and a language-less backdrop at random.
     private fun fetchImages(apiKey: String, id: Int, mediaType: String): AfuseArt? {
         return runCatching {
-            val isV4 = apiKey.startsWith("eyJ")
+            val isV4 = TmdbUtil.isV4Key(apiKey)
             val base = if (mediaType == "tv") {
                 "https://api.themoviedb.org/3/tv/$id"
             } else {
@@ -540,7 +561,7 @@ object TmdbAfuseArt {
     // the series art.
     private fun fetchSeasonDetails(apiKey: String, seriesId: Int, season: Int, episode: Int): Pair<String?, String?> {
         return runCatching {
-            val isV4 = apiKey.startsWith("eyJ")
+            val isV4 = TmdbUtil.isV4Key(apiKey)
             val url = "https://api.themoviedb.org/3/tv/$seriesId/season/$season?append_to_response=images&include_image_language=zh-CN,zh-SG,zh-HK,zh-TW,en-US,ja-JP" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
@@ -576,19 +597,6 @@ object TmdbAfuseArt {
         }.onFailure { Log.w(TAG, "TMDB season details failed: $seriesId S$season", it) }.getOrNull() ?: (null to null)
     }
 
-    // Poster language preference: zh-CN -> zh-SG -> zh-HK -> zh-TW ->
-    // en-US -> ja-JP, matched exactly (a poster tagged with only the
-    // language and no region does not count as any of these).
-    // Any other language (including other Chinese) is skipped.
-    private fun posterRank(lang: String, region: String): Int? = when {
-        lang == "zh" && region == "CN" -> 0
-        lang == "zh" && region == "SG" -> 1
-        lang == "zh" && region == "HK" -> 2
-        lang == "zh" && region == "TW" -> 3
-        lang == "en" && region == "US" -> 4
-        lang == "ja" && region == "JP" -> 5
-        else -> null
-    }
 
     private fun pickPoster(posters: JSONArray?): String? {
         if (posters == null) return null
@@ -598,7 +606,7 @@ object TmdbAfuseArt {
             val obj = posters.optJSONObject(i) ?: continue
             val path = obj.optString("file_path", "")
             if (path.isBlank()) continue
-            val rank = posterRank(obj.optString("iso_639_1", ""), obj.optString("iso_3166_1", "")) ?: continue
+            val rank = TmdbUtil.posterRank(obj.optString("iso_639_1", ""), obj.optString("iso_3166_1", "")) ?: continue
             if (rank < bestRank) {
                 bestRank = rank
                 pool.clear()

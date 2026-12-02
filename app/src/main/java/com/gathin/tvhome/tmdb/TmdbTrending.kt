@@ -16,11 +16,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.CacheEvictor
-import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.SimpleCache
@@ -32,6 +29,7 @@ import com.gathin.tvhome.apps.YoutubeSubs
 import com.gathin.tvhome.ratings.OmdbRatings
 import com.gathin.tvhome.ratings.Ratings
 import com.gathin.tvhome.wallpaper.ScreensaverMode
+import com.gathin.tvhome.wallpaper.SharedCacheEvictor
 import com.gathin.tvhome.wallpaper.Wallpapers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +75,11 @@ data class TmdbItem(
     val traktRating: Double = -1.0,
     val traktVotes: Int = 0,
     val traktFetchedAt: Long = 0,
+    // Whether backdropUrl is the custom language-less still from the
+    // details call (M8-02) rather than the trending list's own still:
+    // backfillDetails must know which one it is, or it can never tell
+    // a still-backfilled item from one that still needs backfilling.
+    val customBackdrop: Boolean = false,
 )
 
 object TmdbTrending {
@@ -345,7 +348,7 @@ object TmdbTrending {
     }
 
     private suspend fun fetchTrending(key: String): List<TmdbItem> {
-        val isV4 = key.startsWith("eyJ")
+        val isV4 = TmdbUtil.isV4Key(key)
         val url = if (isV4) TRENDING_URL else "$TRENDING_URL&api_key=${URLEncoder.encode(key, "UTF-8")}"
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8_000
@@ -375,6 +378,7 @@ object TmdbTrending {
                 item.copy(
                     logoUrl = details.logo.ifBlank { item.logoUrl },
                     backdropUrl = details.backdrop.ifBlank { item.backdropUrl },
+                    customBackdrop = details.backdrop.isNotBlank(),
                     providerUrls = details.providers ?: item.providerUrls,
                     providersFetched = details.providers != null || item.providersFetched,
                     trailerKey = details.trailerKey,
@@ -412,13 +416,13 @@ object TmdbTrending {
     private fun fetchDetails(key: String, item: TmdbItem): ItemDetails {
         if (tmdbBlocked()) return ItemDetails()
         return runCatching {
-            val isV4 = key.startsWith("eyJ")
+            val isV4 = TmdbUtil.isV4Key(key)
             val base = if (item.mediaType == "tv") {
                 "https://api.themoviedb.org/3/tv/${item.id}"
             } else {
                 "https://api.themoviedb.org/3/movie/${item.id}"
             }
-            val url = "$base?append_to_response=images,watch/providers,videos&include_image_language=zh-CN,zh-SG,zh-HK,zh-TW,en-US,ja-JP" +
+            val url = "$base?append_to_response=images,watch/providers,videos&include_image_language=zh-CN,zh-SG,zh-HK,zh-TW,en-US,ja-JP,null" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(key, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 5_000
@@ -523,18 +527,8 @@ object TmdbTrending {
             if (path.isBlank()) continue
             val lang = obj.optString("iso_639_1", "")
             val region = obj.optString("iso_3166_1", "")
-            // Logo language preference, same chain as posters:
-            // zh-CN -> zh-SG -> zh-HK -> zh-TW -> en-US -> ja-JP,
-            // matched exactly. Any other language is skipped.
-            val rank = when {
-                lang == "zh" && region == "CN" -> 0
-                lang == "zh" && region == "SG" -> 1
-                lang == "zh" && region == "HK" -> 2
-                lang == "zh" && region == "TW" -> 3
-                lang == "en" && region == "US" -> 4
-                lang == "ja" && region == "JP" -> 5
-                else -> null
-            } ?: continue
+            // Logo language preference: same chain as posters (TmdbUtil.posterRank).
+            val rank = TmdbUtil.posterRank(lang, region) ?: continue
             if (rank < bestRank) {
                 bestRank = rank
                 bestPath = path
@@ -585,10 +579,11 @@ object TmdbTrending {
             currentCoroutineContext().ensureActive()
             if (index > 0) delay(1000)
             var cur = item
-            if (cur.logoUrl.isBlank() || !cur.providersFetched || !cur.trailerChecked) {
+            if (cur.logoUrl.isBlank() || !cur.providersFetched || !cur.trailerChecked || !cur.customBackdrop) {
                 val details = fetchDetails(key, cur)
                 if (details.fetched) {
                     var next = cur
+                    if (details.backdrop.isNotBlank()) next = next.copy(backdropUrl = details.backdrop, customBackdrop = true)
                     if (next.logoUrl.isBlank() && details.logo.isNotBlank()) next = next.copy(logoUrl = details.logo)
                     if (!next.providersFetched && details.providers != null) {
                         next = next.copy(providerUrls = details.providers, providersFetched = true)
@@ -649,6 +644,7 @@ object TmdbTrending {
                     put("overview", item.overview)
                     put("vote_average", item.voteAverage)
                     put("backdrop_url", item.backdropUrl)
+                    put("custom_backdrop", item.customBackdrop)
                     put("logo_url", item.logoUrl)
                     put("provider_urls", JSONArray(item.providerUrls))
                     put("providers_fetched", item.providersFetched)
@@ -685,6 +681,7 @@ object TmdbTrending {
                     overview = obj.optString("overview", ""),
                     voteAverage = obj.optDouble("vote_average", 0.0),
                     backdropUrl = obj.optString("backdrop_url", "").replace("/t/p/w1280/", "/t/p/original/"),
+                    customBackdrop = obj.optBoolean("custom_backdrop", false),
                     logoUrl = obj.optString("logo_url", "").replace("/t/p/w500/", "/t/p/original/"),
                     providerUrls = obj.optJSONArray("provider_urls")?.let { arr ->
                         (0 until arr.length()).mapNotNull { j ->
@@ -731,7 +728,7 @@ internal object TrendingImages {
     @Volatile
     private var app: Context? = null
 
-    private val evictor = TrendingEvictor { keepBytes }
+    private val evictor = SharedCacheEvictor { keepBytes }
 
     fun init(context: Context) {
         if (app != null) return
@@ -821,41 +818,6 @@ internal object TrendingImages {
     }
 }
 
-@OptIn(UnstableApi::class)
-private class TrendingEvictor(private val limit: () -> Long) : CacheEvictor {
-    private val spans = java.util.TreeSet<CacheSpan> { a, b ->
-        if (a.lastTouchTimestamp != b.lastTouchTimestamp) a.lastTouchTimestamp.compareTo(b.lastTouchTimestamp) else a.compareTo(b)
-    }
-    private var size = 0L
-
-    override fun requiresCacheSpanTouches() = true
-    override fun onCacheInitialized() = Unit
-
-    override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
-        if (length != C.LENGTH_UNSET.toLong()) evict(cache, length)
-    }
-
-    override fun onSpanAdded(cache: Cache, span: CacheSpan) {
-        spans.add(span)
-        size += span.length
-        evict(cache, 0)
-    }
-
-    override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
-        spans.remove(span)
-        size -= span.length
-    }
-
-    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
-        onSpanRemoved(cache, oldSpan)
-        onSpanAdded(cache, newSpan)
-    }
-
-    fun evict(cache: Cache, required: Long) {
-        val max = limit()
-        while (size + required > max && spans.isNotEmpty()) cache.removeSpan(spans.first())
-    }
-}
 
 internal suspend fun prefetchHeroImages(items: List<TmdbItem>) {
     for (item in items) {
