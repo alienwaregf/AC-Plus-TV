@@ -892,7 +892,6 @@ function applyI18n() {
 const hints = { aerial: t('hint_aerial'), videos: t('hint_videos'), system: t('hint_system') };
 const groups = [
   ['live', t('g_live'), t('g_live_sub')],
-  ['auto', t('g_auto'), ''],
   ['source', t('inputs_h'), '']
 ];
 const ICON = {
@@ -1024,7 +1023,7 @@ function renderWallpapers() {
   $('#heroTitle').textContent = titleOf(state.selected);
   const root = $('#sections'); root.replaceChildren();
   for (const [kind, title, sub] of groups) {
-    let list = state.wallpapers.filter(w => w.kind === kind || (kind === 'live' && (w.kind === 'video' || w.kind === 'trending')));
+    let list = state.wallpapers.filter(w => w.kind === kind || (kind === 'live' && (w.kind === 'video' || w.kind === 'trending' || w.kind === 'auto')));
     if (kind === 'live' && list.filter(w => w.kind === 'video').length < 3 && state.selected !== 'videos:mine') list = list.filter(w => w.id !== 'videos:mine');
     if (!list.length) continue;
     root.appendChild(el('h2', 'big', title));
