@@ -9,7 +9,6 @@ class Follow internal constructor(
     val host: View,
     private val name: String?,
     val omega: Float,
-    val eased: Boolean,
     val apply: (Float) -> Unit,
 ) : Runnable {
 
@@ -76,16 +75,9 @@ class Follow internal constructor(
             val w = omega
             val combined = (w * dist) + vel
             val target = goal
-            val newValue: Float
-            if (eased) {
-                newValue = (dist * decay) + target
-                value = newValue
-                velocity = (-w) * (newValue - target)
-            } else {
-                newValue = ((dist + (combined * dt)) * decay) + target
-                value = newValue
-                velocity = (vel - ((w * combined) * dt)) * decay
-            }
+            val newValue = ((dist + (combined * dt)) * decay) + target
+            value = newValue
+            velocity = (vel - ((w * combined) * dt)) * decay
             if (abs(newValue - target) < 0.5f && abs(velocity) < 20.0f) {
                 value = goal
                 running = false

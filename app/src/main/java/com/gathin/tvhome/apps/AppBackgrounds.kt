@@ -67,7 +67,7 @@ object AppBackgrounds {
             }
             cache[pkg] = Cached(stamp, bmp, frosted)
             while (cache.size > CACHE_MAX) {
-                cache.remove(cache.entries.first().key)
+                recycleCached(cache.remove(cache.entries.first().key))
             }
             return bmp to frosted
         }
@@ -83,8 +83,14 @@ object AppBackgrounds {
 
     fun dropCached(pkg: String) {
         synchronized(cache) {
-            cache.remove(pkg)
+            recycleCached(cache.remove(pkg))
         }
+    }
+
+    private fun recycleCached(cached: Cached?) {
+        if (cached == null) return
+        cached.bitmap.recycle()
+        cached.frosted.recycle()
     }
 
     fun setUrl(context: Context, pkg: String, url: String): Boolean {
@@ -99,8 +105,8 @@ object AppBackgrounds {
         val candidates = if (u.protocol == "http") listOf("https://" + url.substring(7), url) else listOf(url)
         var tmp: File? = null
         return try {
-            tmp = File.createTempFile("appbg", ".bin", context.cacheDir)
-            val tmpFile = tmp ?: return false
+            val tmpFile = File.createTempFile("appbg", ".bin", context.cacheDir)
+            tmp = tmpFile
             var downloaded = false
             for (candidate in candidates) {
                 val ok = runCatching {
@@ -116,7 +122,7 @@ object AppBackgrounds {
                                 val n = c.inputStream.read(buf)
                                 if (n < 0) break
                                 total += n
-                                if (total > MAX_BYTES) return false
+                                if (total > MAX_BYTES) return@runCatching false
                                 out.write(buf, 0, n)
                             }
                         }
@@ -133,7 +139,13 @@ object AppBackgrounds {
             if (!downloaded) return false
             val bmp = Images.decodeCover(tmpFile, MAX_W, MAX_H) ?: return false
             try {
-                fileFor(pkg).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                val outTmp = File.createTempFile("appbg-out", ".jpg", dir)
+                try {
+                    outTmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                    if (!outTmp.renameTo(fileFor(pkg))) return false
+                } finally {
+                    outTmp.delete()
+                }
             } finally {
                 bmp.recycle()
             }

@@ -319,9 +319,7 @@ object AppCatalog {
         val bannerId = ai.banner.takeIf { it != 0 } ?: pi.activities?.firstOrNull { it.bannerResource != 0 }?.bannerResource ?: 0
         val banner = drawable(bannerId)?.takeIf { it.intrinsicWidth >= it.intrinsicHeight * 4 / 3 }
         val recipe = TileRecipes.of(pi.packageName, pm)
-        val drawn = recipe?.glyph?.let { TileArtFactory.glyphTile(recipe.top ?: 0, recipe.bottom ?: 0, it) }
-        val art = drawn ?: if (banner != null && recipe?.useIcon != true) TileArtFactory.fromBanner(banner)
-            else TileArtFactory.fromIcon(drawable(ai.icon) ?: return null, recipe)
+        val art = pickTileArt(recipe, banner) { drawable(ai.icon) } ?: return null
         label to art
     }.getOrNull()
 
@@ -329,6 +327,21 @@ object AppCatalog {
         (if (leanback) densest(pm, info, info.bannerResource) ?: runCatching { info.loadBanner(pm) }.getOrNull() else null)
             ?.takeIf { it.intrinsicWidth >= it.intrinsicHeight * 4 / 3 }
 
+    // The glyph -> banner -> icon decision, shared with archiveArt() (APK files).
+    // The icon comes from the caller because installed apps and APK files
+    // resolve it differently; it is only asked for when neither glyph
+    // nor banner applies. Returns null only when the caller has no icon.
+    private fun pickTileArt(
+        recipe: TileRecipe?,
+        banner: android.graphics.drawable.Drawable?,
+        icon: () -> android.graphics.drawable.Drawable?,
+    ): TileArt? {
+        recipe?.glyph?.let { return TileArtFactory.glyphTile(recipe.top ?: 0, recipe.bottom ?: 0, it) }
+        if (banner != null && recipe?.useIcon != true) return TileArtFactory.fromBanner(banner)
+        return icon()?.let { TileArtFactory.fromIcon(it, recipe) }
+    }
+
+    /** The tile drawn from the app's own art: its recipe's glyph, its banner, or its icon. */
     private fun fromApp(pm: PackageManager, info: ActivityInfo, banner: android.graphics.drawable.Drawable?, recipe: TileRecipe?): TileArt = when {
         recipe?.glyph != null -> TileArtFactory.glyphTile(recipe.top ?: 0, recipe.bottom ?: 0, recipe.glyph)
         banner != null && recipe?.useIcon != true -> TileArtFactory.fromBanner(banner)

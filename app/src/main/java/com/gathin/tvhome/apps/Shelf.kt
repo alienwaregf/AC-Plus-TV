@@ -245,7 +245,11 @@ class Shelf(private val context: Context, actions: ShelfCards.Actions) {
         val pkgNonnull: String = pkg ?: return
         val widthPx = context.resources.displayMetrics.widthPixels
         val heightPx = context.resources.displayMetrics.heightPixels
-        artIo.execute {
+        // The row may have been closed while this was queued: never submit
+        // work to a shut-down executor (it throws RejectedExecutionException).
+        if (artIo.isShutdown) return
+        try {
+            artIo.execute {
             val bitmap = TopShelfContent.appArtBackdrop(context, pkgNonnull, list, widthPx, heightPx)
             view.post {
                 if (bitmap == null) {
@@ -259,6 +263,9 @@ class Shelf(private val context: Context, actions: ShelfCards.Actions) {
                     bitmap.recycle()
                 }
             }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Closed between the isShutdown check and the submit; drop it.
         }
     }
 

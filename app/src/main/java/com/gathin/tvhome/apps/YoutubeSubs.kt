@@ -20,7 +20,6 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -44,7 +43,7 @@ data class YtVideo(
 
 object YoutubeSubs {
     val YOUTUBE_LAUNCH_PKGS = listOf("com.google.android.youtube.tv", "com.amazon.firetv.youtube", "org.smarttube.stable", "org.smarttube.beta")
-    val YOUTUBE_PKGS = YOUTUBE_LAUNCH_PKGS.toSet() + "com.google.android.youtube.tvmusic"
+    val YOUTUBE_PKGS = YOUTUBE_LAUNCH_PKGS.toSet()
     fun firstInstalledLaunchPkg(context: Context): String? {
         val pm = context.packageManager
         for (pkg in YOUTUBE_LAUNCH_PKGS) {
@@ -61,7 +60,6 @@ object YoutubeSubs {
     private const val RSS_MAX = 15
     private const val MAX_KEYWORDS = 10
     private const val KW_MAX = 15
-    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
     var version by mutableIntStateOf(0)
         private set
@@ -69,8 +67,10 @@ object YoutubeSubs {
     private lateinit var app: Context
     private lateinit var prefs: SharedPreferences
     private var started = false
-    private var lastAttempt = 0L
-    private var failed = false
+    // Ordinary failures back off per package + mode (subs/keywords): one
+    // package or mode failing must not block the others. Only 429
+    // rate-limiting (blockedUntil) is shared by everyone.
+    private val failedAt = HashMap<String, Long>()
     @Volatile
     private var blockedUntil = 0L
     private val lock = Any()
@@ -232,26 +232,25 @@ object YoutubeSubs {
         val cached = synchronized(lock) { videosByPkg[pkg] ?: emptyList() }
         if (now - fetchedAt(pkg) < TTL_MS && cached.isNotEmpty()) return
         if (blocked()) return
-        if (failed && now - lastAttempt < RETRY_MS) return
-        lastAttempt = now
+        if (failedRecently(pkg, "subs")) return
         val perChannel = runCatching {
             fetchByRss(handles)
         }.getOrElse {
-            failed = true
+            markFailed(pkg, "subs")
             Log.w(TAG, "youtube subs fetch failed", it)
             return
         }
         val pooled = poolVideos(perChannel)
         if (pooled.isEmpty()) {
-            failed = true
+            markFailed(pkg, "subs")
             return
         }
         val checked = checkMaxres(pooled, perChannel)
         if (checked.isEmpty()) {
-            failed = true
+            markFailed(pkg, "subs")
             return
         }
-        failed = false
+        clearFailed(pkg, "subs")
         val videos = dropDuplicateShorts(applyChineseTitles(checked))
         diffMutex.withLock {
             if (subs(pkg) != handles) return
@@ -273,26 +272,25 @@ object YoutubeSubs {
         val cached = synchronized(lock) { kwVideosByPkg[pkg] ?: emptyList() }
         if (now - fetchedAt(pkg, "yt_kw_cards") < TTL_MS && cached.isNotEmpty()) return
         if (blocked()) return
-        if (failed && now - lastAttempt < RETRY_MS) return
-        lastAttempt = now
+        if (failedRecently(pkg, "keywords")) return
         val perKeyword = runCatching {
             fetchBySearch(words)
         }.getOrElse {
-            failed = true
+            markFailed(pkg, "keywords")
             Log.w(TAG, "youtube keyword fetch failed", it)
             return
         }
         val pooled = poolVideos(perKeyword)
         if (pooled.isEmpty()) {
-            failed = true
+            markFailed(pkg, "keywords")
             return
         }
         val checked = checkMaxres(pooled, perKeyword)
         if (checked.isEmpty()) {
-            failed = true
+            markFailed(pkg, "keywords")
             return
         }
-        failed = false
+        clearFailed(pkg, "keywords")
         val final = dropDuplicateShorts(ensureMinPerKeyword(checked, perKeyword))
         diffMutex.withLock {
             if (keywords(pkg) != words) return
@@ -303,6 +301,7 @@ object YoutubeSubs {
 
     private suspend fun applySubsDiff(pkg: String, newHandles: List<String>) {
         if (!started) return
+        if (blocked()) return
         diffMutex.withLock {
             val cached = synchronized(lock) { videosByPkg[pkg] ?: readVideos(pkg) }
             if (newHandles.isEmpty()) {
@@ -327,28 +326,31 @@ object YoutubeSubs {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "youtube subs incremental fetch failed", e)
-                    failed = true
-                    lastAttempt = System.currentTimeMillis()
+                    markFailed(pkg, "subs")
                     return
                 }
             }
             if (added.isNotEmpty() && fetched.size < added.size) {
                 prefs.edit().putLong("yt_logos_at_", logosAtBefore).apply()
+                // A newly added channel failed to fetch: do not save, so the
+                // cards timestamp is not stamped and refreshIfStale retries
+                // after the 3-minute failure backoff instead of waiting out
+                // the 30-minute TTL with no card for the new channel.
+                markFailed(pkg, "subs")
+                return
             }
             val perChannel = groupKeptByHandle(kept) + fetched
             val pooled = poolVideos(perChannel)
             if (pooled.isEmpty()) {
-                failed = true
-                lastAttempt = System.currentTimeMillis()
+                markFailed(pkg, "subs")
                 return
             }
-            val checked = checkMaxres(pooled, perChannel, kept.map { it.id }.toSet())
+            val checked = checkMaxres(pooled, perChannel)
             if (checked.isEmpty()) {
-                failed = true
-                lastAttempt = System.currentTimeMillis()
+                markFailed(pkg, "subs")
                 return
             }
-            failed = false
+            clearFailed(pkg, "subs")
             saveVideos(pkg, dropDuplicateShorts(applyChineseTitles(checked)))
             changed()
         }
@@ -402,6 +404,19 @@ object YoutubeSubs {
 
     private fun blocked(): Boolean = System.currentTimeMillis() < blockedUntil
 
+    private fun failedRecently(pkg: String, mode: String): Boolean {
+        val at = synchronized(lock) { failedAt["$pkg|$mode"] } ?: return false
+        return System.currentTimeMillis() - at < RETRY_MS
+    }
+
+    private fun markFailed(pkg: String, mode: String) {
+        synchronized(lock) { failedAt["$pkg|$mode"] = System.currentTimeMillis() }
+    }
+
+    private fun clearFailed(pkg: String, mode: String) {
+        synchronized(lock) { failedAt.remove("$pkg|$mode") }
+    }
+
     private fun markBlocked(conn: HttpURLConnection) {
         val retryAfter = conn.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: 10
         blockedUntil = System.currentTimeMillis() + retryAfter * 1000
@@ -437,7 +452,7 @@ object YoutubeSubs {
 
     private fun searchKeyword(kw: String): List<YtVideo>? {
         val q = URLEncoder.encode(kw, "UTF-8")
-        val conn = openGet("https://www.youtube.com/results?search_query=$q&sp=CAI%3D&hl=zh-CN")
+        val conn = HttpUtil.openGet("https://www.youtube.com/results?search_query=$q&sp=CAI%3D&hl=zh-CN")
         try {
             val code = conn.responseCode
             if (code == 429) {
@@ -448,7 +463,7 @@ object YoutubeSubs {
                 Log.w(TAG, "YouTube search HTTP $code")
                 return null
             }
-            val page = conn.inputStream.use { readCapped(it, 2 * 1024 * 1024).decodeToString() }
+            val page = conn.inputStream.use { HttpUtil.readCapped(it, 2 * 1024 * 1024).decodeToString() }
             return parseSearchResults(page, kw)
         } finally {
             conn.disconnect()
@@ -569,31 +584,30 @@ object YoutubeSubs {
         return out
     }
 
-    private suspend fun checkMaxres(pooled: List<YtVideo>, perChannel: List<List<YtVideo>>, skipCheck: Set<String> = emptySet()): List<YtVideo> {
+    private suspend fun checkMaxres(pooled: List<YtVideo>, perChannel: List<List<YtVideo>>): List<YtVideo> {
         val pooledIds = pooled.map { it.id }.toSet()
         val rest = perChannel.flatten().filter { it.id !in pooledIds }.distinctBy { it.id }.sortedByDescending { it.publishedAt }
         val kept = ArrayList<YtVideo>()
         val tried = HashSet<String>()
         var shortCount = 0
-        var cachedSkipped = 0
         for (video in pooled + rest) {
             if (kept.size >= MAX_ITEMS) break
             if (!tried.add(video.id)) continue
             currentCoroutineContext().ensureActive()
-            if (video.id in skipCheck) {
-                cachedSkipped++
-                kept += video
-                continue
-            }
+            // Abort the whole round on rate-limiting instead of storing
+            // wrong conclusions (a Short probed during a 429 looks long).
+            if (blocked()) return emptyList()
             delay(1500)
             // Shorts are no longer filtered out; they are kept and shown
             // as narrow 9:16 cards instead of the row's 16:9 width.
-            val short = isShort(video.id)
+            // Kept old cards are re-probed too, so a stale cover or a
+            // Short/Long flag that changed upstream does not stick.
+            val short = isShort(video.id) ?: return emptyList()
             if (short) shortCount++
-            val cover = if (maxresOk(video.id)) "https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg" else "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"
+            val cover = if (maxresOk(video.id) ?: return emptyList()) "https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg" else "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"
             kept += video.copy(cover = cover, isShort = short)
         }
-        Log.i(TAG, "youtube checkMaxres: kept ${kept.size}, shorts $shortCount, cached skipped $cachedSkipped")
+        Log.i(TAG, "youtube checkMaxres: kept ${kept.size}, shorts $shortCount")
         return kept.sortedByDescending { it.publishedAt }
     }
 
@@ -610,8 +624,8 @@ object YoutubeSubs {
                 if (have >= minPerKeyword) break
                 currentCoroutineContext().ensureActive()
                 delay(1500)
-                val short = isShort(candidate.id)
-                val cover = if (maxresOk(candidate.id)) "https://i.ytimg.com/vi/${candidate.id}/maxresdefault.jpg" else "https://i.ytimg.com/vi/${candidate.id}/hqdefault.jpg"
+                val short = isShort(candidate.id) ?: continue
+                val cover = if (maxresOk(candidate.id) ?: continue) "https://i.ytimg.com/vi/${candidate.id}/maxresdefault.jpg" else "https://i.ytimg.com/vi/${candidate.id}/hqdefault.jpg"
                 if (result.size >= MAX_ITEMS) {
                     val counts = result.groupingBy { it.handle }.eachCount()
                     val victim = result.filter { (counts[it.handle] ?: 0) > minPerKeyword }.minByOrNull { it.publishedAt } ?: break
@@ -647,7 +661,7 @@ object YoutubeSubs {
         return try {
             val channelId = extractChannelId(handle)
             val url = if (channelId != null) "https://www.youtube.com/channel/$channelId/videos?hl=zh-CN" else "https://www.youtube.com/@${handle.substringAfterLast("@")}/videos?hl=zh-CN"
-            val conn = openGet(url)
+            val conn = HttpUtil.openGet(url)
             try {
                 val code = conn.responseCode
                 if (code == 429) {
@@ -655,7 +669,7 @@ object YoutubeSubs {
                     return emptyMap()
                 }
                 if (code !in 200..299) return emptyMap()
-                val page = conn.inputStream.use { readCapped(it, 2 * 1024 * 1024).decodeToString() }
+                val page = conn.inputStream.use { HttpUtil.readCapped(it, 2 * 1024 * 1024).decodeToString() }
                 parseChineseTitles(page)
             } finally {
                 conn.disconnect()
@@ -697,6 +711,8 @@ object YoutubeSubs {
                     'n' -> { out.append('\n'); i += 2 }
                     't' -> { out.append('\t'); i += 2 }
                     'r' -> { out.append('\r'); i += 2 }
+                    'b' -> { out.append('\b'); i += 2 }
+                    'f' -> { out.append('\u000C'); i += 2 }
                     '"' -> { out.append('"'); i += 2 }
                     '\\' -> { out.append('\\'); i += 2 }
                     '/' -> { out.append('/'); i += 2 }
@@ -764,7 +780,7 @@ object YoutubeSubs {
     private fun fetchHandlePage(handle: String): String? {
         val channelId = extractChannelId(handle)
         val url = if (channelId != null) "https://www.youtube.com/channel/$channelId" else "https://www.youtube.com/@${handle.substringAfterLast("@")}"
-        val conn = openGet(url)
+        val conn = HttpUtil.openGet(url)
         try {
             val code = conn.responseCode
             if (code == 429) {
@@ -775,7 +791,7 @@ object YoutubeSubs {
                 Log.w(TAG, "YouTube handle page HTTP $code")
                 return null
             }
-            return conn.inputStream.use { readCapped(it, 2 * 1024 * 1024).decodeToString() }
+            return conn.inputStream.use { HttpUtil.readCapped(it, 2 * 1024 * 1024).decodeToString() }
         } finally {
             conn.disconnect()
         }
@@ -821,7 +837,7 @@ object YoutubeSubs {
 
     private fun fetchRss(handle: String, channelId: String): List<YtVideo>? {
         val url = "https://www.youtube.com/feeds/videos.xml?channel_id=$channelId"
-        val conn = openGet(url)
+        val conn = HttpUtil.openGet(url)
         try {
             val code = conn.responseCode
             if (code == 429) {
@@ -866,6 +882,10 @@ object YoutubeSubs {
             if (event == XmlPullParser.END_DOCUMENT) break
             when (event) {
                 XmlPullParser.START_TAG -> {
+                    // A title split across several TEXT events must be
+                    // accumulated, not overwritten per event: reset here so
+                    // the text of the previous element cannot leak in.
+                    text = ""
                     if (parser.name == "entry") {
                         inEntry = true
                         id = ""
@@ -874,7 +894,8 @@ object YoutubeSubs {
                         published = 0L
                     }
                 }
-                XmlPullParser.TEXT -> text = parser.text
+                XmlPullParser.TEXT -> text += parser.text
+                XmlPullParser.CDSECT -> text += parser.text
                 XmlPullParser.END_TAG -> {
                     if (!inEntry) {
                         when (parser.name) {
@@ -899,7 +920,10 @@ object YoutubeSubs {
         return out to feedTitle.ifBlank { feedAuthor }.ifBlank { null }
     }
 
-    private fun isShort(id: String): Boolean {
+    private fun isShort(id: String): Boolean? {
+        // Rate-limited (or already backing off): unknown, not "not a Short".
+        // Callers abort/skip instead of storing the wrong answer.
+        if (blocked()) return null
         return try {
             val conn = URL("https://www.youtube.com/shorts/$id").openConnection() as HttpURLConnection
             conn.requestMethod = "HEAD"
@@ -909,6 +933,10 @@ object YoutubeSubs {
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36")
             try {
                 val code = conn.responseCode
+                if (code == 429) {
+                    markBlocked(conn)
+                    return null
+                }
                 val short = code == 200
                 if (short) Log.d(TAG, "youtube isShort $id code=$code SHORT") else Log.d(TAG, "youtube isShort $id code=$code not short")
                 short
@@ -921,7 +949,8 @@ object YoutubeSubs {
         }
     }
 
-    private fun maxresOk(id: String): Boolean {
+    private fun maxresOk(id: String): Boolean? {
+        if (blocked()) return null
         return runCatching {
             val conn = URL("https://i.ytimg.com/vi/$id/maxresdefault.jpg").openConnection() as HttpURLConnection
             conn.requestMethod = "HEAD"
@@ -929,40 +958,24 @@ object YoutubeSubs {
             conn.readTimeout = 5_000
             conn.instanceFollowRedirects = true
             try {
-                conn.responseCode == 200
+                val code = conn.responseCode
+                if (code == 429) {
+                    markBlocked(conn)
+                    null
+                } else {
+                    code == 200
+                }
             } finally {
                 conn.disconnect()
             }
-        }.getOrDefault(false)
+        }.getOrNull()
     }
 
-    private fun openGet(url: String): HttpURLConnection {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8_000
-        conn.readTimeout = 8_000
-        conn.instanceFollowRedirects = true
-        conn.setRequestProperty("Accept", "application/json")
-        conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
-        conn.setRequestProperty("User-Agent", UA)
-        return conn
-    }
 
-    private fun readCapped(stream: InputStream, max: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (total < max) {
-            val n = stream.read(buf, 0, minOf(buf.size, max - total))
-            if (n < 0) break
-            out.write(buf, 0, n)
-            total += n
-        }
-        return out.toByteArray()
-    }
 
     private fun parseTime(raw: String): Long {
         if (raw.isBlank()) return 0L
-        val formats = listOf("yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ssXXX")
+        val formats = listOf("yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss.SSSXXX")
         for (pattern in formats) {
             val parsed = runCatching {
                 SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(raw)

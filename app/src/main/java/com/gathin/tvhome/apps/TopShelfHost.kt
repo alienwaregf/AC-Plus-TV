@@ -31,9 +31,7 @@ fun rememberShelfHost(
     val shelf = remember(context) {
         Shelf(context, object : ShelfCards.Actions {
             override fun open(show: ShelfCard, view: View): Boolean {
-                val launchPkg = if (YoutubeSubs.isYoutube(show.pkg)) {
-                    YoutubeSubs.firstInstalledLaunchPkg(context) ?: return false
-                } else show.pkg
+                val launchPkg = show.pkg
                 val detail = TopShelfContent.cardIntent(context, show, launchPkg)
                 if (detail != null && TopShelfContent.launchCard(context, detail, view)) return true
                 val app = TopShelfContent.appLaunchIntent(context, launchPkg) ?: return false

@@ -89,7 +89,6 @@ object SourceLooks {
     }
 
     private fun put(inputId: String, look: SourceLook?) {
-        if (!::app.isInitialized) return
         all = if (look == null || (look.device == null && look.name == null)) all - inputId else all + (inputId to look)
         val json = JSONObject()
         all.forEach { (id, l) -> json.put(id, JSONObject().put("device", l.device?.key ?: "").put("name", l.name ?: "")) }

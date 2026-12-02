@@ -13,11 +13,7 @@ import android.media.tv.TvContract
 import android.os.Build
 import android.view.View
 import com.gathin.tvhome.wallpaper.Images
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 enum class ShelfSource { WATCH_NEXT, PREVIEW, YOUTUBE_SUBS, BILIBILI_POPULAR, HUYA_POPULAR }
 
@@ -29,8 +25,11 @@ data class ShelfCard(
     val intentUri: String?,
     val source: ShelfSource,
     val logoUri: String? = null,
-    // TMDB id when the preview program carries one (AfuseKtV puts it in
-    // internal_provider_id); 0 means unknown and the title is searched.
+    // TMDB id when the preview program carries one; 0 means unknown and
+    // the title is searched. AfuseKtV does NOT carry one here:
+    // internal_provider_id holds its own channel address
+    // (afusektv://channel/local/movie/179), so this is normally 0. Only
+    // a plain integer counts (see tmdbIdColumn).
     val tmdbId: Int = 0,
     // movie or tv, when the preview program's channel URI says so
     // (AfuseKtV: afusektv://channel/local/movie/179); null when unknown.
@@ -65,9 +64,21 @@ object TopShelfContent {
             // system "Clear cache" button can delete them. Clean both the
             // new location and the old one (orphaned files left behind by
             // the move are deleted on the first run after the update).
-            for (dir in listOf(File(context.cacheDir, "appart"), File(context.cacheDir, "posters"), File(context.filesDir, "appart"), File(context.filesDir, "posters"))) {
+            // Legacy names are plain numbers ("123.jpg"); current names are
+            // the SHA-1 of the cache key ("<40 hex>.jpg", see cacheFile()).
+            // SHA-1 files are deleted only from the old filesDir location:
+            // filesDir holds orphans left by the move to cacheDir, while
+            // cacheDir holds the live cache and must keep its SHA-1 files.
+            val legacyName = Regex("-?\\d+\\.jpg")
+            val sha1Name = Regex("[0-9a-f]{40}\\.jpg")
+            for ((dir, deleteSha1) in listOf(
+                File(context.cacheDir, "appart") to false,
+                File(context.cacheDir, "posters") to false,
+                File(context.filesDir, "appart") to true,
+                File(context.filesDir, "posters") to true,
+            )) {
                 dir.listFiles()?.forEach { f ->
-                    if (f.name.matches(Regex("-?\\d+\\.jpg"))) f.delete()
+                    if (f.name.matches(legacyName) || (deleteSha1 && f.name.matches(sha1Name))) f.delete()
                 }
             }
         }
@@ -180,22 +191,6 @@ object TopShelfContent {
                                 mediaType = mediaTypeColumn(it),
                                 releaseYear = releaseYearColumn(it),
                             )
-                            // Diagnostic: dump the raw id fields for AfuseKtV
-                            // programs so we can see where the TMDB id lives.
-                            if (pkg == "com.attempt.afusektv") {
-                                android.util.Log.d(
-                                    "FlowUpNext",
-                                    "afuse row title=$title internal_provider_id=${column(it, "internal_provider_id")} content_id=${column(it, "content_id")} intent_uri=${column(it, "intent_uri")}",
-                                )
-                                // Same-name titles cannot be told apart by
-                                // title alone; check whether AfuseKtV stores
-                                // a year or TMDB id in the description, the
-                                // release date, or the provider-data blob.
-                                android.util.Log.d(
-                                    "FlowUpNext",
-                                    "afuse extra title=$title description=${column(it, "description")} release_date=${column(it, "release_date")} duration=${longColumn(it, "duration", -1L)} provider_data=${blobColumn(it, "internal_provider_data")}",
-                                )
-                            }
                         }
                     }
                 } catch (t: Throwable) {
@@ -213,20 +208,6 @@ object TopShelfContent {
         return cursor.getString(i)
     }
 
-    // Read a blob column as text when it is text (JSON etc.), otherwise
-    // report its size. Used only for the AfuseKtV diagnostic log.
-    private fun blobColumn(cursor: android.database.Cursor, name: String): String {
-        val i = cursor.getColumnIndex(name)
-        if (i < 0 || cursor.isNull(i)) return "<null>"
-        return runCatching {
-            val bytes = cursor.getBlob(i) ?: return "<null>"
-            val text = String(bytes, Charsets.UTF_8)
-            // Only show it when it looks like text; binary data would be
-            // unreadable noise in the log.
-            val printable = text.count { it.code in 32..126 || it == '\n' || it == '\r' || it == '\t' }
-            if (bytes.isNotEmpty() && printable * 10 >= bytes.size * 9) text.take(600) else "<binary ${bytes.size} bytes>"
-        }.getOrElse { "<unreadable>" }
-    }
 
     // TMDB id from the preview program, when the provider stores one.
     // AfuseKtV does NOT put a TMDB id here: internal_provider_id holds
@@ -299,6 +280,9 @@ object TopShelfContent {
             .getBoolean("shelf_app_art", false)
 
     private const val ART_KEEP_MS = 60_000L
+
+    // How long a too-small art URL stays denylisted before it is retried.
+    private const val FEATURED_SMALL_TTL_MS = 7 * 24 * 60 * 60 * 1000L
     private val artCache = object : android.util.LruCache<String, Bitmap>(64 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
@@ -311,6 +295,13 @@ object TopShelfContent {
         if (!appArtEnabled(context) || cards.isEmpty()) return null
         val prefs = context.getSharedPreferences("topshelf", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
+        // featured_small is a denylist of too-small / too-tall art URLs.
+        // It had no expiry: once listed, a URL was never retried even if
+        // the image behind it grew. Clear it every 7 days so a changed
+        // image gets a fresh attempt once a week.
+        if (now - prefs.getLong("featured_small_pruned_at", 0L) > FEATURED_SMALL_TTL_MS) {
+            prefs.edit().remove("featured_small").putLong("featured_small_pruned_at", now).apply()
+        }
         val keepUntil = prefs.getLong("app_art_keep_until_$pkg", 0L)
         val lastIndex = prefs.getInt("app_art_index_$pkg", -1)
         val startIndex = if (now < keepUntil && lastIndex >= 0) lastIndex else (lastIndex + 1) % cards.size
@@ -350,6 +341,23 @@ object TopShelfContent {
         return if (m.matches()) m.group(1) + "._UR" + m.group(2) + "," + m.group(3) + "_.jpg" else url
     }
 
+    // Downsample factor so the decoded bitmap stays at most ~2x the target
+    // on each side (and at most 4x the target area). Full-size decoding of
+    // an 8 MB image costs tens of MB of native memory for pixels that are
+    // scaled away right after; still() and decodePoster() share this.
+    private fun sampleFor(bounds: BitmapFactory.Options, w: Int, h: Int): Int {
+        var sample = 1
+        while (true) {
+            val doubled = sample * 2
+            if (bounds.outWidth / doubled < w || bounds.outHeight / doubled < h) break
+            sample = doubled
+        }
+        while ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample).toLong() > w.toLong() * h.toLong() * 4) {
+            sample *= 2
+        }
+        return sample
+    }
+
     private fun still(context: Context, key: String, w: Int, h: Int): Bitmap? {
         artCache.get(key)?.let {
             if (!it.isRecycled) return it
@@ -378,7 +386,11 @@ object TopShelfContent {
             prefs.edit().putStringSet("featured_small", set).apply()
             return null
         }
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, null) ?: return null
+        val sample = sampleFor(bounds, w, h)
+        val decoded = BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: return null
         val out = Images.cover(decoded, w, h).also { if (it !== decoded) decoded.recycle() }
         runCatching {
             file.parentFile?.mkdirs()
@@ -536,15 +548,7 @@ object TopShelfContent {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            var sample = 1
-            while (true) {
-                val doubled = sample * 2
-                if (bounds.outWidth / doubled < w || bounds.outHeight / doubled < h) break
-                sample = doubled
-            }
-            while ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample).toLong() > w.toLong() * h.toLong() * 4) {
-                sample *= 2
-            }
+            val sample = sampleFor(bounds, w, h)
             val decoded = BitmapFactory.decodeByteArray(
                 bytes, 0, bytes.size,
                 BitmapFactory.Options().apply { inSampleSize = sample },
@@ -574,10 +578,15 @@ object TopShelfContent {
     private fun readBytes(context: Context, uri: String): ByteArray? {
         return runCatching {
             when {
-                uri.startsWith("http://") -> fetchHttp("https://" + uri.substring(7))
+                // Try https first, but fall back to the URL as given: the
+                // rewrite is not a deliberate upgrade (no comment, no
+                // upstream source) and a host that does not serve https
+                // would otherwise never load. A plain-http fetch still
+                // fails when the platform blocks cleartext for that host.
+                uri.startsWith("http://") -> fetchHttp("https://" + uri.substring(7)) ?: fetchHttp(uri)
                 uri.startsWith("https://") -> fetchHttp(uri)
                 else -> context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use {
-                    readCapped(it, MAX_IMAGE_BYTES)
+                    HttpUtil.readCappedStrict(it, MAX_IMAGE_BYTES)
                 }
             }
         }.getOrNull()
@@ -585,33 +594,17 @@ object TopShelfContent {
 
     private fun fetchHttp(uri: String): ByteArray? {
         return runCatching {
-            val conn = URL(uri).openConnection() as HttpURLConnection
+            val conn = HttpUtil.openGet(uri)
             try {
-                conn.connectTimeout = 10_000
-                conn.readTimeout = 30_000
-                conn.instanceFollowRedirects = true
                 conn.connect()
                 if (conn.responseCode !in 200..299) return null
-                conn.inputStream.use { readCapped(it, MAX_IMAGE_BYTES) }
+                conn.inputStream.use { HttpUtil.readCappedStrict(it, MAX_IMAGE_BYTES) }
             } finally {
                 conn.disconnect()
             }
         }.getOrNull()
     }
 
-    private fun readCapped(stream: InputStream, max: Int): ByteArray? {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (total <= max) {
-            val n = stream.read(buf, 0, minOf(buf.size, max + 1 - total))
-            if (n < 0) break
-            out.write(buf, 0, n)
-            total += n
-        }
-        if (total > max) return null
-        return out.toByteArray()
-    }
 
     data class AppArtInputs(
         val label: String,
@@ -870,7 +863,7 @@ object TopShelfContent {
         } else {
             if (stageLum > 0.6f) -15658476 else -1
         }
-        val path = SvgPath.parse(logo.path)
+        val path = androidx.core.graphics.PathParser.createPathFromPathData(logo.path)
         val bounds = android.graphics.RectF()
         path.computeBounds(bounds, true)
         val scale = (0.6f * sizePx) / kotlin.math.max(0.001f, kotlin.math.max(bounds.width(), bounds.height()))
@@ -1131,6 +1124,9 @@ internal object TopShelfLogos {
         }.getOrNull()
     }
 
+    // How long a ".none" (server said 404, no logo) stays before it is retried.
+    private const val NONE_TTL_MS = 7 * 24 * 60 * 60 * 1000L
+
     private val logosExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "FlowShelfLogos")
     }
@@ -1142,7 +1138,17 @@ internal object TopShelfLogos {
                 val dir = logosDir(appContext)
                 val file = java.io.File(dir, "$pkg.svg")
                 val none = java.io.File(dir, "$pkg.none")
-                if (file.exists() || none.exists()) return@runCatching
+                // A cached logo that no longer parses (or whose title no
+                // longer matches the app label) is deleted so the next
+                // prefetch re-downloads it instead of staying stuck on a
+                // broken file forever; a ".none" (no logo on the server)
+                // expires after 7 days so a later-added logo is picked up.
+                if (cachedOwn(appContext, pkg, label) != null) return@runCatching
+                if (file.exists()) file.delete()
+                if (none.exists()) {
+                    if (System.currentTimeMillis() - none.lastModified() < NONE_TTL_MS) return@runCatching
+                    none.delete()
+                }
                 val slug = slugFor(pkg, label)
                 if (slug.isEmpty()) return@runCatching
                 val conn = java.net.URL("https://cdn.simpleicons.org/$slug").openConnection() as java.net.HttpURLConnection

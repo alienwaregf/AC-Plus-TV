@@ -26,7 +26,6 @@ object AppNames {
     fun of(key: String): String? = all[key]
 
     fun rename(key: String, name: String?) {
-        if (!::app.isInitialized) return
         val clean = name?.trim()?.take(MAX_NAME)?.takeIf { it.isNotEmpty() }
         all = if (clean == null) all - key else all + (key to clean)
         val json = JSONObject()

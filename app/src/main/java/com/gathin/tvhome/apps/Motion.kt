@@ -24,8 +24,6 @@ object Motion {
     )
 
 
-    private val EASED: Set<String> = setOf()
-
     private val CUT_IN_PERFORMANCE: Set<String> = setOf(SHELF_SWAP)
 
     private val STEP_TRAVEL: Map<String, FloatArray> = mapOf(
@@ -67,7 +65,7 @@ object Motion {
 
     fun follow(name: String, view: View, onUpdate: (Float) -> Unit): Follow {
         val flowSpec = FLOW[name]
-        return Follow(view, name, flowSpec?.omegaUp ?: 30.0f, EASED.contains(name), onUpdate)
+        return Follow(view, name, flowSpec?.omegaUp ?: 30.0f, onUpdate)
     }
 
     fun step(
@@ -83,7 +81,9 @@ object Motion {
         val travel = STEP_TRAVEL[name]
         if (dir == 0 || travel == null || spec(name) == null) {
             finish(key)
+            finish(key2)
             onIn(0.0f)
+            onOut(from)
         } else {
             progress(name, key, (Dimens.px(context, travel[0]) * dir).toFloat(), 0.0f, onIn, null)
             progress(name, key2, from, (-Dimens.px(context, travel[1]) * dir).toFloat(), onOut, null)
@@ -141,11 +141,13 @@ object Motion {
             }
         }
         val group = view as ViewGroup
-        group.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+        lateinit var attachListener: View.OnAttachStateChangeListener
+        val preDrawListener = object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 if (group.viewTreeObserver.isAlive) {
                     group.viewTreeObserver.removeOnPreDrawListener(this)
                 }
+                group.removeOnAttachStateChangeListener(attachListener)
                 for ((child, old) in children) {
                     if (child.parent === group) {
                         if (child.left.toFloat() != old[3] || child.top.toFloat() != old[4]) {
@@ -166,7 +168,19 @@ object Motion {
                 arrival.seal()
                 return true
             }
-        })
+        }
+        attachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) {
+                group.removeOnAttachStateChangeListener(this)
+                if (group.viewTreeObserver.isAlive) {
+                    group.viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+                }
+                arrival.seal()
+            }
+        }
+        group.viewTreeObserver.addOnPreDrawListener(preDrawListener)
+        group.addOnAttachStateChangeListener(attachListener)
         group.invalidate()
     }
 
@@ -263,13 +277,12 @@ object Motion {
 
     private class Moving private constructor(private val view: View) {
         companion object {
-            var running: Int = 0
-
             fun of(view: View): Moving = Motion.movingViews.getOrPut(view) { Moving(view) }
         }
 
         private val springs: Array<Spring?> = arrayOfNulls(PROPS.size)
         private val arrivals: Array<Arrival?> = arrayOfNulls(PROPS.size)
+        private val superseded: Array<ArrayList<Arrival>?> = arrayOfNulls(PROPS.size)
 
         fun go(index: Int, from: Float, to: Float, spec: Spec, arrival: Arrival) {
             val up = to > from
@@ -289,10 +302,15 @@ object Motion {
             }
             val prevArrival = arrivals[index]
             if (prevArrival != null) {
-                prevArrival.arrived()
-            } else {
-                val wasRunning = running
-                running = wasRunning + 1
+                if (prevArrival === arrival) {
+                    prevArrival.arrived()
+                } else {
+                    // Don't complete the old change yet: its onDone may hide
+                    // the view the new animation is fading in. Defer it until
+                    // this slot settles, then it runs against the new final state.
+                    val deferred = superseded[index] ?: ArrayList<Arrival>().also { superseded[index] = it }
+                    deferred.add(prevArrival)
+                }
             }
             arrivals[index] = arrival
             arrival.add()
@@ -319,8 +337,12 @@ object Motion {
         private fun settled(index: Int) {
             val arrival = arrivals[index] ?: return
             arrivals[index] = null
-            running -= 1
             arrival.arrived()
+            val deferred = superseded[index]
+            if (deferred != null) {
+                superseded[index] = null
+                for (old in deferred) old.arrived()
+            }
         }
     }
 }

@@ -264,6 +264,18 @@ object TileArtFactory {
         return finish(back, fore)
     }
 
+    // One shared "median colour, 60% within 48" rule for a horizontal band of rasterised pixels.
+    private fun bandColor(px: IntArray, n: Int, xs: IntRange, y0: Int, y1: Int): Int? {
+        val cs = ArrayList<Int>()
+        for (y in y0..y1) for (x in xs) cs += px[y * n + x]
+        val median = android.graphics.Color.rgb(
+            cs.map { (it shr 16) and 0xFF }.sorted()[cs.size / 2],
+            cs.map { (it shr 8) and 0xFF }.sorted()[cs.size / 2],
+            cs.map { it and 0xFF }.sorted()[cs.size / 2],
+        )
+        return if (cs.count { distance(it, median) <= 48 } < cs.size * 0.6f) null else median
+    }
+
     private fun plate(icon: Drawable, recipe: TileRecipe?): TileArt? {
         val n = SAMPLE
         val px = raster(icon, n)
@@ -274,22 +286,10 @@ object TileArtFactory {
         var filled = 0
         for (y in t..bt) for (x in l..r) if (solid(px[y * n + x])) filled++
         if (w < n / 2 || kotlin.math.abs(w - h) > w * 0.06f || filled < w * h * 0.9f) return null
-        fun band(fromY: Int, toY: Int): Int? {
-            val xs = (l + w / 6)..(r - w / 6)
-            val rs = ArrayList<Int>(); val gs = ArrayList<Int>(); val bs = ArrayList<Int>()
-            for (y in fromY..toY) for (x in xs) {
-                val c = px[y * n + x]
-                rs += (c shr 16) and 0xFF; gs += (c shr 8) and 0xFF; bs += c and 0xFF
-            }
-            val median = android.graphics.Color.rgb(rs.sorted()[rs.size / 2], gs.sorted()[gs.size / 2], bs.sorted()[bs.size / 2])
-            var near = 0
-            for (y in fromY..toY) for (x in xs) if (distance(px[y * n + x], median) <= 48) near++
-            return if (near < rs.size * 0.6f) null else median
-        }
         val edge = (h * 0.04f).roundToInt()
         val depth = (h * 0.06f).roundToInt()
-        val top = band(t + edge, t + edge + depth) ?: return null
-        val bottom = band(bt - edge - depth, bt - edge) ?: return null
+        val top = bandColor(px, n, (l + w / 6)..(r - w / 6), t + edge, t + edge + depth) ?: return null
+        val bottom = bandColor(px, n, (l + w / 6)..(r - w / 6), bt - edge - depth, bt - edge) ?: return null
         if (distance(top, bottom) > 150) return null
 
         fun logoOnPlate(px: IntArray, n: Int): RectF? {
@@ -410,18 +410,8 @@ object TileArtFactory {
         var filled = 0
         for (y in box.top until box.bottom) for (x in box.left until box.right) if (solid(px[y * n + x])) filled++
         if (filled < w * h * 0.88f) return null
-        fun band(y0: Int, y1: Int): Int? {
-            val cs = ArrayList<Int>()
-            for (y in y0..y1) for (x in box.left + w / 5 until box.right - w / 5) cs += px[y * n + x]
-            val median = android.graphics.Color.rgb(
-                cs.map { (it shr 16) and 0xFF }.sorted()[cs.size / 2],
-                cs.map { (it shr 8) and 0xFF }.sorted()[cs.size / 2],
-                cs.map { it and 0xFF }.sorted()[cs.size / 2],
-            )
-            return if (cs.count { distance(it, median) <= 48 } < cs.size * 0.6f) null else median
-        }
-        val top = band(box.top + h * 2 / 100, box.top + h * 5 / 100) ?: return null
-        val bottom = band(box.bottom - 1 - h * 5 / 100, box.bottom - 1 - h * 2 / 100) ?: return null
+        val top = bandColor(px, n, box.left + w / 5 until box.right - w / 5, box.top + h * 2 / 100, box.top + h * 5 / 100) ?: return null
+        val bottom = bandColor(px, n, box.left + w / 5 until box.right - w / 5, box.bottom - 1 - h * 5 / 100, box.bottom - 1 - h * 2 / 100) ?: return null
         return if (distance(top, bottom) > 260) null else top to bottom
     }
 

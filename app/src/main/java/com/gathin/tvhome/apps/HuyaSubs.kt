@@ -15,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -22,7 +23,6 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -42,12 +42,15 @@ object HuyaSubs {
     val HUYA_PKGS = setOf("com.huya.nftv")
     private const val TAG = "HuyaSubs"
     private const val RETRY_MS = 3 * 60 * 1000L
+    private const val TTL_MS = 30 * 60_000L
     private const val MAX_ITEMS = 30
+    private const val CHECK_BATCH = 10
+    private const val CHECK_GAP_MS = 200L
     private const val LIVELIST_URL = "https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&tagAll=0"
     private const val MAX_PAGES = 3
-    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
     private const val LAUNCHER_PREFS = "launcher_settings"
     private const val KEY_CARDS = "huya_cards"
+    private const val KEY_CARDS_AT = "huya_cards_at"
     private const val WUP_URL = "https://wup.huya.com"
     private const val KEY_GUID = "huya_wup_guid"
 
@@ -89,8 +92,14 @@ object HuyaSubs {
                 put("totalCount", room.totalCount)
             })
         }
-        prefs.edit { putString(KEY_CARDS, arr.toString()) }
+        prefs.edit {
+            putString(KEY_CARDS, arr.toString())
+            putLong(KEY_CARDS_AT, System.currentTimeMillis())
+        }
     }
+
+    private fun fetchedAt(): Long =
+        if (::prefs.isInitialized) prefs.getLong(KEY_CARDS_AT, 0L) else 0L
 
     private fun readRooms(): List<HuyaRoom> {
         if (!::prefs.isInitialized) return emptyList()
@@ -142,6 +151,8 @@ object HuyaSubs {
         if (!started || !isHuya(pkg)) return
         if (!isAnyInstalled()) return
         val now = System.currentTimeMillis()
+        val cached = synchronized(lock) { rooms }
+        if (cached.isNotEmpty() && now - fetchedAt() < TTL_MS) return
         if (failed && now - lastAttempt < RETRY_MS) return
         fetchMutex.withLock {
             val at = System.currentTimeMillis()
@@ -177,7 +188,9 @@ object HuyaSubs {
             page++
         }
         if (final.isEmpty()) {
+            failed = true
             Log.w(TAG, "huya live check filtered all rooms")
+            return
         }
         val sorted = final.sortedByDescending { it.totalCount }.take(MAX_ITEMS)
         failed = false
@@ -190,8 +203,11 @@ object HuyaSubs {
         if (list.isEmpty()) return list
         val live = ArrayList<HuyaRoom>()
         var idx = 0
+        var firstBatch = true
         while (live.size < limit && idx < list.size) {
-            val batch = list.subList(idx, minOf(idx + MAX_ITEMS, list.size))
+            if (!firstBatch) delay(CHECK_GAP_MS)
+            firstBatch = false
+            val batch = list.subList(idx, minOf(idx + CHECK_BATCH, list.size))
             val results = coroutineScope {
                 batch.map { room -> async { room to wupIsLiving(room.uid.toLongOrNull() ?: 0L) } }.awaitAll()
             }
@@ -208,7 +224,7 @@ object HuyaSubs {
             g = UUID.randomUUID().toString()
             if (::prefs.isInitialized) prefs.edit { putString(KEY_GUID, g) }
         }
-        return g ?: UUID.randomUUID().toString()
+        return g!!
     }
 
     private suspend fun wupIsLiving(uid: Long): Boolean {
@@ -222,7 +238,7 @@ object HuyaSubs {
             c.requestMethod = "POST"
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/octet-stream")
-            c.setRequestProperty("User-Agent", UA)
+            c.setRequestProperty("User-Agent", HttpUtil.USER_AGENT)
             c
         } catch (t: Throwable) {
             return true
@@ -231,9 +247,9 @@ object HuyaSubs {
             conn.outputStream.use { it.write(body) }
             val code = conn.responseCode
             if (code !in 200..299) return true
-            val raw = conn.inputStream.use { readCapped(it, 1024 * 1024) }
+            val raw = conn.inputStream.use { HttpUtil.readCapped(it, 1024 * 1024) }
             val data = if (raw.size >= 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
-                GZIPInputStream(raw.inputStream()).use { readCapped(it, 1024 * 1024) }
+                GZIPInputStream(raw.inputStream()).use { HttpUtil.readCapped(it, 1024 * 1024) }
             } else raw
             return parseBIsLiving(data)
         } catch (t: Throwable) {
@@ -246,7 +262,7 @@ object HuyaSubs {
     private fun livingInfoReqBytes(pid: Long): ByteArray {
         val guid = wupGuid()
         val ua = "huya&1.0.0&official&${android.os.Build.VERSION.SDK_INT}"
-        val deviceInfo = android.os.Build.MODEL ?: ""
+        val deviceInfo = android.os.Build.MODEL
         val out = JceOut()
         out.writeStruct(0) {
             writeStruct(0) {
@@ -649,14 +665,14 @@ object HuyaSubs {
 
     private suspend fun fetchLiveListPage(page: Int): List<HuyaRoom> {
         currentCoroutineContext().ensureActive()
-        val conn = openGet("$LIVELIST_URL&page=$page")
+        val conn = HttpUtil.openGet("$LIVELIST_URL&page=$page")
         try {
             val code = conn.responseCode
             if (code !in 200..299) {
                 Log.w(TAG, "Huya livelist HTTP $code")
                 return emptyList()
             }
-            val body = conn.inputStream.use { readCapped(it, 1024 * 1024).decodeToString() }
+            val body = conn.inputStream.use { HttpUtil.readCapped(it, 1024 * 1024).decodeToString() }
             currentCoroutineContext().ensureActive()
             return parseLiveList(body)
         } finally {
@@ -688,30 +704,8 @@ object HuyaSubs {
             val totalCount = obj.optString("totalCount", "").toLongOrNull() ?: 0L
             out += HuyaRoom(roomId, uid, title, nick, cover, face, totalCount)
         }
-        return out.sortedByDescending { it.totalCount }
+        return out
     }
 
-    private fun openGet(url: String): HttpURLConnection {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8_000
-        conn.readTimeout = 8_000
-        conn.instanceFollowRedirects = true
-        conn.setRequestProperty("Accept", "application/json")
-        conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
-        conn.setRequestProperty("User-Agent", UA)
-        return conn
-    }
 
-    private fun readCapped(stream: InputStream, max: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (total < max) {
-            val n = stream.read(buf, 0, minOf(buf.size, max - total))
-            if (n < 0) break
-            out.write(buf, 0, n)
-            total += n
-        }
-        return out.toByteArray()
-    }
 }

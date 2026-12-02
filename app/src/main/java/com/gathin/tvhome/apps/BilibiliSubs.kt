@@ -18,10 +18,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 data class BiliVideo(
     val bvid: String,
@@ -37,12 +33,13 @@ object BilibiliSubs {
     val BILI_PKGS = setOf("com.xiaodianshi.tv.yst", "com.tutu.myblbl")
     private const val TAG = "BilibiliSubs"
     private const val RETRY_MS = 3 * 60 * 1000L
+    private const val TTL_MS = 30 * 60_000L
     private const val MAX_ITEMS = 30
     private const val POPULAR_URL = "https://api.bilibili.com/x/web-interface/popular?ps=30"
     private const val MAX_PAGES = 5
-    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
     private const val LAUNCHER_PREFS = "launcher_settings"
     private const val KEY_CARDS = "bili_cards"
+    private const val KEY_CARDS_AT = "bili_cards_at"
 
     var version by mutableIntStateOf(0)
         private set
@@ -82,8 +79,14 @@ object BilibiliSubs {
                 put("logo", video.logo ?: "")
             })
         }
-        prefs.edit { putString(KEY_CARDS, arr.toString()) }
+        prefs.edit {
+            putString(KEY_CARDS, arr.toString())
+            putLong(KEY_CARDS_AT, System.currentTimeMillis())
+        }
     }
+
+    private fun fetchedAt(): Long =
+        if (::prefs.isInitialized) prefs.getLong(KEY_CARDS_AT, 0L) else 0L
 
     private fun readVideos(): List<BiliVideo> {
         if (!::prefs.isInitialized) return emptyList()
@@ -135,6 +138,8 @@ object BilibiliSubs {
         if (!started || !isBilibili(pkg)) return
         if (!isAnyInstalled()) return
         val now = System.currentTimeMillis()
+        val cached = synchronized(lock) { videos }
+        if (cached.isNotEmpty() && now - fetchedAt() < TTL_MS) return
         if (failed && now - lastAttempt < RETRY_MS) return
         fetchMutex.withLock {
             val at = System.currentTimeMillis()
@@ -175,14 +180,14 @@ object BilibiliSubs {
         var page = 1
         while (out.size < MAX_ITEMS && page <= MAX_PAGES) {
             currentCoroutineContext().ensureActive()
-            val conn = openGet("$POPULAR_URL&pn=$page")
+            val conn = HttpUtil.openGet("$POPULAR_URL&pn=$page")
             try {
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     Log.w(TAG, "Bilibili popular HTTP $code")
                     break
                 }
-                val body = conn.inputStream.use { readCapped(it, 1024 * 1024).decodeToString() }
+                val body = conn.inputStream.use { HttpUtil.readCapped(it, 1024 * 1024).decodeToString() }
                 currentCoroutineContext().ensureActive()
                 val list = parsePopular(body)
                 for (video in list) {
@@ -206,7 +211,6 @@ object BilibiliSubs {
         val out = ArrayList<BiliVideo>()
         for (i in 0 until list.length()) {
             val obj = list.optJSONObject(i) ?: continue
-            if (obj.optInt("copyright", 0) != 3) continue
             val bvid = obj.optString("bvid", "")
             val title = obj.optString("title", "")
             if (bvid.isBlank() || title.isBlank()) continue
@@ -229,27 +233,5 @@ object BilibiliSubs {
         return out
     }
 
-    private fun openGet(url: String): HttpURLConnection {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8_000
-        conn.readTimeout = 8_000
-        conn.instanceFollowRedirects = true
-        conn.setRequestProperty("Accept", "application/json")
-        conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
-        conn.setRequestProperty("User-Agent", UA)
-        return conn
-    }
 
-    private fun readCapped(stream: InputStream, max: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (total < max) {
-            val n = stream.read(buf, 0, minOf(buf.size, max - total))
-            if (n < 0) break
-            out.write(buf, 0, n)
-            total += n
-        }
-        return out.toByteArray()
-    }
 }

@@ -89,6 +89,15 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     private var morphWidths = FloatArray(0)
     private var morphTargets = FloatArray(0)
     private var morphAnim: ValueAnimator? = null
+    // Morph cards whose TMDB title is ambiguous (two or more works share
+    // one exact title, no unique year): no poster is fetched, so the card
+    // stays a 16:9 still with AfuseKtV's own image and title instead of
+    // morphing. Indices into the current row; rebuilt when the row is set.
+    private val morphStatic = HashSet<Int>()
+
+    // A morph card is wide when it is focused or when it is static (its
+    // TMDB title is ambiguous, so it never narrows to a poster).
+    private fun isWideCard(index: Int): Boolean = index == morphAt || index in morphStatic
 
     var shift = 0f
 
@@ -199,18 +208,23 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
 
     // Kick off the TMDB fetch for one morph card's title. When the art
     // arrives the card swaps from its AfuseKtV fallback to the TMDB image.
-    // The preview program already carries the TMDB id when AfuseKtV stores
-    // one, so the search is skipped in that case.
+    // AfuseKtV stores no TMDB id, so this normally resolves by exact-name
+    // search; a plain integer id is used directly only when a provider
+    // actually carries one (see tmdbIdColumn).
     private fun ensureTmdbArt(index: Int) {
         if (!morphRow) return
         if (index < 0 || index >= shows.size) return
         val show = shows[index]
         if (TmdbAfuseArt.cached(show.title) != null) return
-        TmdbAfuseArt.artFor(show.title, show.tmdbId, show.mediaType, show.releaseYear) {
+        TmdbAfuseArt.artFor(show.title, show.tmdbId, show.mediaType, show.releaseYear) { art ->
             if (!morphRow) return@artFor
             val atIndex = shows.indexOfFirst { it.title == show.title }
             if (atIndex < 0 || atIndex >= cards.size) return@artFor
-            refreshTmdbCard(atIndex)
+            if (art == null && TmdbAfuseArt.isAmbiguous(show.title)) {
+                markStaticCard(atIndex)
+            } else {
+                refreshTmdbCard(atIndex)
+            }
         }
     }
 
@@ -221,14 +235,33 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         if (index < 0 || index >= cards.size) return
         val card = cards[index] as FrameLayout
         val imageView = card.getChildAt(0) as ImageView
-        val target = pictureFor(shows[index], index == morphAt) ?: return
+        val target = pictureFor(shows[index], isWideCard(index)) ?: return
         if (imageView.tag == target) return
+        reloadCardImage(index)
+    }
+
+    // The TMDB title turned out ambiguous, so no poster is ever fetched
+    // for this card: pin it wide (16:9) with AfuseKtV's own still and
+    // title instead of morphing. Snaps when nothing is animating; an
+    // in-flight morph carries it to the wide target instead.
+    private fun markStaticCard(index: Int) {
+        if (!morphRow) return
+        if (index < 0 || index >= cards.size) return
+        if (!morphStatic.add(index)) return
+        morphTargets[index] = MORPH_FOCUS_W
+        if (morphAnim == null) {
+            morphWidths[index] = MORPH_FOCUS_W
+            applyMorphWidths()
+            place()
+        }
+        setMorphTitle(index, true)
         reloadCardImage(index)
     }
 
     // A morph card shows its title only while focused (when it is a still);
     // the unfocused poster carries its own title art, so the text and the
-    // scrim behind it are hidden.
+    // scrim behind it are hidden. A static card (ambiguous TMDB title)
+    // always shows its title, because it is always a still.
     private fun setMorphTitle(index: Int, show: Boolean) {
         if (!morphRow) return
         if (index < 0 || index >= cards.size) return
@@ -257,10 +290,18 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     // live widths keeps fast focus moves smooth instead of snapping.
     private fun retargetMorph(focusedIndex: Int) {
         if (!morphRow) return
-        morphAnim?.cancel()
+        // Snapshot the live widths before cancelling: cancel() runs the
+        // old animator's onAnimationEnd synchronously, which snaps
+        // morphWidths to the old targets (and applies them). Nulling
+        // morphAnim first makes that stale onAnimationEnd return early
+        // (it only acts when animation === morphAnim), so the new
+        // animation starts from the widths the cards actually show.
         val start = morphWidths.copyOf()
+        val oldAnim = morphAnim
+        morphAnim = null
+        oldAnim?.cancel()
         for (j in morphTargets.indices) {
-            morphTargets[j] = if (j == focusedIndex) MORPH_FOCUS_W else MORPH_POSTER_W
+            morphTargets[j] = if (j == focusedIndex || j in morphStatic) MORPH_FOCUS_W else MORPH_POSTER_W
         }
         morphAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = MORPH_MS
@@ -355,7 +396,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         val card = cards[index] as FrameLayout
         val imageView = card.getChildAt(0) as ImageView
         asked.remove(imageView)
-        val focused = index == morphAt
+        val focused = isWideCard(index)
         val uri = pictureFor(shows[index], focused) ?: return
         val w = px(if (focused) MORPH_FOCUS_W else MORPH_POSTER_W)
         val h = px(MORPH_POSTER_H)
@@ -363,7 +404,15 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     }
 
     private fun want(i: Int) {
-        val stepPx = px(if (morphRow) MORPH_POSTER_W + MORPH_GAP else cardW() + cardGap())
+        // The load window is counted in cards, so the step must be the
+        // narrowest card in the row: a Shorts card is a third of a
+        // regular card's width, and counting with the regular width
+        // leaves visible Shorts cards past the window unloaded.
+        val stepPx = px(
+            if (morphRow) MORPH_POSTER_W + MORPH_GAP
+            else if (shows.any { it.isShort }) shortW() + cardGap()
+            else cardW() + cardGap()
+        )
         val iCeil = if (width > 0) ceil((width - left()) / stepPx.toFloat()).toInt() else 3
         val winStart = maxOf(0, i - 1)
         val winEnd = minOf(cards.size, i + iCeil + 1)
@@ -376,14 +425,14 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             for (index in cards.indices) {
                 val card = cards[index] as FrameLayout
                 val imageView = card.getChildAt(0) as ImageView
-                val uri = pictureFor(shows[index], index == morphAt)
+                val uri = pictureFor(shows[index], isWideCard(index))
                 if (uri != null && imageView.tag != uri) reloadCardImage(index)
             }
         }
         for (index in winStart until winEnd) {
             val card = cards[index] as FrameLayout
             val imageView = card.getChildAt(0) as ImageView
-            val focused = morphRow && index == morphAt
+            val focused = morphRow && isWideCard(index)
             val uri = pictureFor(shows[index], focused)
             val w = px(if (morphRow) (if (focused) MORPH_FOCUS_W else MORPH_POSTER_W) else wAt(index))
             val h = px(if (morphRow) MORPH_POSTER_H else cardH())
@@ -458,6 +507,19 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         cards.clear()
         asked.clear()
         shows = list
+        // Prune the failure/warm bookkeeping to this row's cards: both
+        // maps only grow otherwise (a failed URI is dropped only if it
+        // later succeeds, warmed entries never), and the row is rebuilt
+        // every refresh. Entries for cards no longer shown are dropped;
+        // a still-visible card keeps its backoff / warm mark.
+        val keepUris = HashSet<String>()
+        for (c in list) {
+            c.imageUri?.let { keepUris.add(it) }
+            c.backdropUri?.let { keepUris.add(it) }
+            c.logoUri?.let { keepUris.add(it) }
+        }
+        posterFailedAt.keys.retainAll(keepUris)
+        warmed.retainAll { it.substringBefore("|") in keepUris }
         morphRow = isMorphList(list)
         // Prefetch the whole morph row's TMDB art in the background so
         // cards far from the focus get their posters too, instead of only
@@ -468,6 +530,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         }
         morphAnim?.cancel()
         morphAnim = null
+        morphStatic.clear()
         morphWidths = FloatArray(list.size)
         morphTargets = FloatArray(list.size)
         at = 0
@@ -497,7 +560,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             val imageView = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
             }
-            val posterUri = pictureFor(show, morphRow && i == morphAt)
+            val posterUri = pictureFor(show, morphRow && isWideCard(i))
             val w = px(wAt(i))
             val h = px(hAt(i))
             val reusedPoster = if (posterUri != null) oldPosters[posterUri]?.firstOrNull() else null
@@ -578,7 +641,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                             // still); the card that lost focus goes back to a
                             // bare poster.
                             if (oldMorph != i) {
-                                setMorphTitle(oldMorph, false)
+                                if (oldMorph !in morphStatic) setMorphTitle(oldMorph, false)
                                 setMorphTitle(i, true)
                                 retargetMorph(i)
                                 reloadCardImage(oldMorph)
@@ -613,7 +676,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                                 if (morphRow && morphAt == lostMorph && findFocus() !in cards) {
                                     val lastMorph = morphAt
                                     morphAt = -1
-                                    setMorphTitle(lastMorph, false)
+                                    if (lastMorph !in morphStatic) setMorphTitle(lastMorph, false)
                                     retargetMorph(-1)
                                     // Re-clamp the scroll to the shrunken
                                     // row: the wide card made the row longer
@@ -656,7 +719,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             cards.add(card)
             // A morph card starts with its title hidden unless it is the
             // restored focus (showing a still); the poster shows no title.
-            if (morphRow) setMorphTitle(i, i == morphAt)
+            if (morphRow) setMorphTitle(i, isWideCard(i))
         }
         for (bitmap in oldPosters.values.flatten() + oldLogos.values.flatten()) {
             if (bitmap !in reused && !bitmap.isRecycled) bitmap.recycle()
