@@ -174,7 +174,6 @@ object AerialSettings {
     }
 
     private fun save(block: SharedPreferences.Editor.() -> Unit) {
-        if (!::app.isInitialized) return
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply(block).apply()
     }
 
