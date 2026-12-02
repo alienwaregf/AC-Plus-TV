@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.core.content.edit
 import com.gathin.tvhome.tmdb.TmdbItem
 import com.gathin.tvhome.tmdb.TmdbTrending
+import com.gathin.tvhome.tmdb.TmdbUtil
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -44,7 +45,7 @@ object OmdbRatings {
     fun fetchImdbId(item: TmdbItem, tmdbKey: String): String? {
         if (tmdbBlockedRaw() || TmdbTrending.tmdbBlockedRaw()) return null
         return runCatching {
-            val isV4 = tmdbKey.startsWith("eyJ")
+            val isV4 = TmdbUtil.isV4Key(tmdbKey)
             val base = if (item.mediaType == "tv") {
                 "https://api.themoviedb.org/3/tv/${item.id}/external_ids"
             } else {
@@ -89,6 +90,10 @@ object OmdbRatings {
     fun fetchRatings(imdbId: String): OmdbFetch {
         val key = key()
         if (key.isEmpty()) return OmdbFetch.Failed
+        // Symmetric with TraktRatings: a blank id never reaches the
+        // network (OMDb would answer "Incorrect IMDb ID.", and the
+        // caller would stamp it as fetched for 30 minutes).
+        if (imdbId.isBlank()) return OmdbFetch.Failed
         return runCatching {
             val url = "$OMDB_URL?apikey=${URLEncoder.encode(key, "UTF-8")}&i=${URLEncoder.encode(imdbId, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
