@@ -664,15 +664,12 @@ fun HomeScreen(
             if (!heroVisible) return@LaunchedEffect
             while (true) {
                 delay(8_000)
-                // Do not cut a trailer short: hold while one is playing.
+                // Do not cut a trailer short: hold only while one is playing.
+                // Otherwise keep cycling, on the desktop even when the user
+                // is down in the app grid, and off the desktop too (the
+                // trailer itself is not loaded there; HeroRow gates it on
+                // resumed / screensaverVisible).
                 if (trailerPlaying) continue
-                // On the desktop, hold while the user is away in the app grid
-                // below (hero not focused). Off the desktop (in an app, on a
-                // signal source, or behind the screensaver), keep cycling so
-                // coming back lands on the current item instead of always the
-                // first; the trailer itself is not loaded there (HeroRow gates
-                // it on resumed / screensaverVisible).
-                if (!heroFocused && vm.resumed && !vm.screensaverVisible) continue
                 advance()
             }
         }
