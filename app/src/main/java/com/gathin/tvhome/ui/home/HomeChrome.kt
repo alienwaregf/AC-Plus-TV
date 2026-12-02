@@ -524,10 +524,10 @@ fun ShelfClock(
                 .capBox(Type.Clock.fontSize),
         )
         Weather.now?.takeIf { AerialSettings.showWeather }?.let { w ->
+            val place = Weather.place?.takeIf { it.length <= 12 }
             if (w.forecast.isEmpty()) {
-                val place = Weather.place?.takeIf { it.length <= 12 }
                 val range = if (w.high != null && w.low != null) stringResource(R.string.weather_high_low, w.high, w.low) else null
-                val detail = listOfNotNull(place, stringResource(kindNameRes(w.kind)), range).joinToString(" · ")
+                val detail = listOfNotNull(place, w.conditionText?.takeIf { it.isNotEmpty() } ?: stringResource(kindNameRes(w.kind)), range).joinToString(" · ")
                 Row(aside.padding(top = 18.dp).capBox(Type.ClockDetail.fontSize), verticalAlignment = Alignment.CenterVertically) {
                     GlyphIcon(glyphFor(w), textColor, 18.dp, Modifier.padding(end = 7.dp))
                     BasicText(
@@ -539,7 +539,6 @@ fun ShelfClock(
                     )
                 }
             } else {
-                val place = Weather.place?.takeIf { it.length <= 12 }
                 val range = if (w.high != null && w.low != null) stringResource(R.string.weather_high_low_qweather, w.high, w.low) else null
                 val aqi = w.aqi?.substringBeforeLast(' ')?.takeIf { it.isNotEmpty() }
                 val name = w.conditionText?.takeIf { it.isNotEmpty() } ?: stringResource(conditionName(w))
@@ -575,7 +574,10 @@ fun ShelfClock(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (w.forecast.isNotEmpty()) Weather.alertTitle?.let { alert ->
+            // The alert is not gated on forecast: the keyed source can return
+            // an alert with no daily forecast, and a cached alert can outlive
+            // its forecast date, so show it whenever one is set.
+            Weather.alertTitle?.let { alert ->
                 Row(aside.padding(top = 10.dp).capBox(Type.ClockDetail.fontSize), verticalAlignment = Alignment.CenterVertically) {
                     GlyphIcon(Glyph.Info, Color(0xFFFFB340), 18.dp, Modifier.padding(end = 7.dp))
                     BasicText(
@@ -648,13 +650,12 @@ fun CornerClock(now: LocalDateTime, modifier: Modifier = Modifier, toSaver: () -
                 alpha = 1f - (toSaver() * 2.5f).coerceIn(0f, 1f)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
+            val place = Weather.place?.takeIf { it.length <= 12 }
             if (w.forecast.isEmpty()) {
                 GlyphIcon(glyphFor(w), dim, 18.dp, aside.padding(start = 16.dp, end = 6.dp))
-                val place = Weather.place?.takeIf { it.length <= 12 }
                 BasicText(listOfNotNull(place, stringResource(R.string.weather_temperature, w.celsius)).joinToString(" "), style = Type.Headline.copy(color = dim, shadow = shadow), modifier = aside)
             } else {
                 BasicText(emojiFor(w), style = Type.Headline.copy(fontSize = 18.sp, shadow = shadow), modifier = aside.padding(start = 16.dp, end = 6.dp))
-                val place = Weather.place?.takeIf { it.length <= 12 }
                 BasicText(listOfNotNull(place, "${w.celsius}°C").joinToString(" "), style = Type.Headline.copy(color = dim, shadow = shadow), modifier = aside)
             }
         }

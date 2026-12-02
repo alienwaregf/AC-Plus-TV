@@ -41,7 +41,11 @@ internal class TrendingSlideState(item: TmdbItem, index: Int, val infoSlidePx: F
     val screenW = Wallpapers.screenW.toFloat()
 
     fun sync(item: TmdbItem, index: Int) {
-        if (displayedIndex == index && item.id == displayedItem.id && item.mediaType == displayedItem.mediaType) {
+        // Same slot, new content: a list refresh can swap in a different
+        // item at this index (same backdrop URL, so advance() never runs).
+        // Match on the index only, or the info below the picture stays on
+        // the old item.
+        if (displayedIndex == index) {
             displayedItem = item
         }
     }

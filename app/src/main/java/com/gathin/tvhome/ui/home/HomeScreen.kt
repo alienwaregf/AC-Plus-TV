@@ -30,14 +30,11 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -83,7 +80,6 @@ import com.gathin.tvhome.Overlay
 import com.gathin.tvhome.WallpaperFocus
 import com.gathin.tvhome.R
 import com.gathin.tvhome.settings.AerialSettings
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import com.gathin.tvhome.apps.AppBackgrounds
@@ -249,6 +245,8 @@ fun HomeScreen(
     var heroDir by remember { mutableStateOf(0) }
     var heroTimerReset by remember { mutableStateOf(0) }
     var trailerPlaying by remember { mutableStateOf(false) }
+    // Trailer playing reuses the live preview's cover, so the dock matches it exactly.
+    val trailerCover by animateFloatAsState(if (trailerPlaying) 1f else 0f, tween(900, easing = Motion.EaseOut), label = "trailer-cover")
     val focusedIndex = apps.indexOfFirst { it.key == focusedKey }
     val columns = AerialSettings.homeColumns
     val focusedRow = if (pillFocused || focusedIndex < 0) 0 else focusedIndex / columns
@@ -828,7 +826,7 @@ fun HomeScreen(
                 scroll = { scroll.value },
                 plateSlide = { dockSlide },
                 collapse = collapsePx,
-                cover = { filmCover.value },
+                cover = { maxOf(filmCover.value, trailerCover) },
                 shadeMoving = sourceInput != null,
                 filmStopped = { filmStopped },
                 toSaver = { toSaver.value },
@@ -844,26 +842,11 @@ fun HomeScreen(
 
             if (heroVisible) {
                 val dotIndex = TmdbTrending.currentIndex.coerceIn(0, (TmdbTrending.items.size - 1).coerceAtLeast(0))
-                Row(
+                HeroDots(
+                    TmdbTrending.items.size,
+                    dotIndex,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = dotsBottomInset + 12.dp + HeroRestLift).offset(y = dotsShift).graphicsLayer { alpha = dotsAlpha },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (i in TmdbTrending.items.indices) {
-                        key(i) {
-                            if (i > 0) Spacer(Modifier.width(5.dp))
-                            val dotAlpha by animateFloatAsState(
-                                targetValue = if (i == dotIndex) 1f else 0.35f,
-                                animationSpec = tween(250),
-                                label = "hero-dot-alpha",
-                            )
-                            Box(
-                                Modifier.size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = dotAlpha)),
-                            )
-                        }
-                    }
-                }
+                )
             }
 
             Box(

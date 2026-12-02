@@ -8,34 +8,17 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
 import android.util.LruCache
-import android.util.Log
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,35 +28,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.gathin.tvhome.R
-import com.gathin.tvhome.ratings.Ratings
 import com.gathin.tvhome.tmdb.TrendingImages
 import com.gathin.tvhome.tmdb.TmdbItem
 import com.gathin.tvhome.ui.theme.LocalReducedMotion
 import com.gathin.tvhome.ui.theme.Motion
-import com.gathin.tvhome.ui.theme.Palette
-import com.gathin.tvhome.ui.theme.Type
 import com.gathin.tvhome.wallpaper.Images
-import java.util.Locale
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal object HeroPosters {
     private const val MAX_BYTES = 2 * (3840 * 2160 * 2 + 320 * 180 * 4)
@@ -223,20 +190,6 @@ internal object ProviderLogos {
     }
 }
 
-private fun formatRating(voteAverage: Double): String =
-    String.format(Locale.US, "%.1f", voteAverage)
-
-@Composable
-private fun RatingIcon(res: Int) {
-    val painter = painterResource(res)
-    val ratio = painter.intrinsicSize.let { if (it.height > 0f) it.width / it.height else 1f }
-    Image(
-        painter = painter,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.height(18.dp).aspectRatio(ratio),
-    )
-}
 
 val HeroRestLift = 24.dp
 
@@ -298,28 +251,8 @@ fun HeroRow(
     }
     val displayedItem = slide.displayedItem
 
-    var titleLogo by remember(displayedItem.logoUrl) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(displayedItem.logoUrl) {
-        if (displayedItem.logoUrl.isBlank()) return@LaunchedEffect
-        val bmp = withContext(Dispatchers.IO) { TitleLogos.load(displayedItem.logoUrl) }
-        if (bmp != null) titleLogo = bmp.asImageBitmap()
-    }
-
-    var providerLogos by remember(displayedItem) { mutableStateOf<List<ImageBitmap>>(emptyList()) }
-    LaunchedEffect(displayedItem) {
-        val urls = displayedItem.providerUrls
-        if (urls.isEmpty()) return@LaunchedEffect
-        val bmps = withContext(Dispatchers.IO) {
-            urls.mapNotNull { ProviderLogos.load(it)?.asImageBitmap() }
-        }
-        providerLogos = bmps
-    }
 
     LaunchedEffect(index, item.backdropUrl) {
-        // Diagnostic: find why the slide flaps (0.1s WebView create/dispose).
-        // If index jumps, it is advance()/currentIndex; if the backdrop
-        // changes at the same index, the items list is being replaced.
-        Log.d("HeroRow", "slide.advance index=$index item=${item.id} ${item.title} backdrop=${item.backdropUrl.takeLast(24)} items=${items.size}")
         slide.advance(items, index, dir)
     }
     // Trailer autoplay: the WebView is created right away so the video
@@ -406,7 +339,6 @@ fun HeroRow(
                     muted = !focused,
                     paused = paused,
                     onPlayingChanged = { playing ->
-                        Log.d("HeroRow", "TrailerPlayer onPlayingChanged playing=$playing")
                         trailerPlaying = playing
                         onTrailerPlayingChanged(playing)
                     },
@@ -417,8 +349,6 @@ fun HeroRow(
                     },
                 )
             }
-            // The video scrim lives inside TrailerPlayer and fades in with
-            // the video itself; before PLAYING the still must not darken.
         }
         Column(
             Modifier.align(Alignment.BottomStart)
@@ -429,131 +359,13 @@ fun HeroRow(
                     alpha = slide.infoAlpha.value
                 },
         ) {
-            // The logo alone survives playback: it shrinks toward its own
-            // bottom-left corner while the rest of the info folds away, so
-            // it lands small in the bottom-left corner of the video.
-            Box(
-                Modifier.graphicsLayer(
-                    scaleX = logoScale,
-                    scaleY = logoScale,
-                    transformOrigin = TransformOrigin(0f, 1f),
-                ),
-            ) {
-                val logo = titleLogo
-                if (logo != null) {
-                    Image(
-                        bitmap = logo,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart,
-                        modifier = Modifier.sizeIn(maxWidth = 390.dp, maxHeight = 135.dp),
-                    )
-                } else {
-                    BasicText(
-                        displayedItem.title,
-                        style = Type.LargeTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            // Everything except the logo goes away while the trailer plays.
-            AnimatedVisibility(
-                visible = !trailerPlaying,
-                enter = fadeIn(tween(400, easing = Motion.Ease)) + expandVertically(tween(400, easing = Motion.Ease)),
-                exit = fadeOut(tween(250, easing = Motion.Ease)) + shrinkVertically(tween(400, easing = Motion.Ease)),
-            ) {
-                Column {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val providers = providerLogos
-                if (providers.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val shown = providers.take(9)
-                        for (bmp in shown) {
-                            val ratio = if (bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else 1f
-                            Image(
-                                bitmap = bmp,
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.height(18.dp).aspectRatio(ratio),
-                            )
-                        }
-                        if (providers.size > shown.size) {
-                            BasicText("+${providers.size - shown.size}", style = Type.Callout)
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                }
-                Box(
-                    Modifier.clip(RoundedCornerShape(6.dp))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    BasicText(
-                        stringResource(if (displayedItem.mediaType == "movie") R.string.hero_movie else R.string.hero_tv),
-                        style = Type.Caption.copy(color = Palette.Label),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                BasicText("·", style = Type.Callout)
-                Spacer(Modifier.width(8.dp))
-                if (displayedItem.year.isNotEmpty()) {
-                    BasicText(displayedItem.year, style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                }
-                RatingIcon(R.drawable.ic_rating_tmdb)
-                Spacer(Modifier.width(4.dp))
-                BasicText(formatRating(displayedItem.voteAverage), style = Type.Callout)
-                val imdb = displayedItem.imdbRating
-                if (imdb.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    RatingIcon(R.drawable.ic_rating_imdb)
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(imdb, style = Type.Callout)
-                }
-                if (displayedItem.rtPercent >= 0) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    RatingIcon(Ratings.rtCriticIcon(displayedItem.rtState, displayedItem.rtPercent))
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(displayedItem.rtPercent.toString() + "%", style = Type.Callout)
-                }
-                if (displayedItem.rtAudiencePercent >= 0) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    RatingIcon(Ratings.rtAudienceIcon(displayedItem.rtAudienceState, displayedItem.rtAudiencePercent))
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(displayedItem.rtAudiencePercent.toString() + "%", style = Type.Callout)
-                }
-                if (displayedItem.traktRating >= 0.0) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    RatingIcon(R.drawable.ic_rating_trakt)
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(formatRating(displayedItem.traktRating), style = Type.Callout)
-                }
-            }
-            if (displayedItem.overview.isNotEmpty() && (focused || overviewAlpha > 0f)) {
-                Spacer(Modifier.height(6.dp))
-                BasicText(
-                    displayedItem.overview,
-                    style = Type.Body.copy(color = Palette.SecondaryLabel),
-                    modifier = Modifier.graphicsLayer { alpha = overviewAlpha },
-                )
-            }
-                }
-            }
+            HeroInfo(
+                item = displayedItem,
+                logoScale = logoScale,
+                infoVisible = !trailerPlaying,
+                overviewAlpha = overviewAlpha,
+                overviewVisible = focused || overviewAlpha > 0f,
+            )
         }
     }
 }

@@ -142,7 +142,6 @@ fun showSlimmingScreen(activity: ComponentActivity, ui: SlimmingUiState, callbac
 
 @Composable
 fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
-    val firstRequester = remember { FocusRequester() }
     val pickRequester = remember { FocusRequester() }
     val disableRequester = remember { FocusRequester() }
     val restoreRequester = remember { FocusRequester() }
@@ -155,7 +154,6 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
         } else false
     }
     var pickerWasOpen by remember { mutableStateOf(false) }
-    val firstRow = ui.recommended.firstOrNull() ?: ui.optional.firstOrNull()
     val pairCount = maxOf(ui.recommended.size, ui.optional.size)
 
     LaunchedEffect(ui.showPicker) {
@@ -264,7 +262,7 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
                     SlimmingChoice(ui.dailyText, onClick = { cb.onDailyToggle() }, modifier = Modifier.weight(1f), onKey = scrollTop, enabled = !ui.busy && ui.adbAuthorized == true)
                 }
             if (ui.showRetry) {
-                SlimmingChoice(stringResource(R.string.slimming_retry), onClick = { cb.onRetry() }, modifier = Modifier.suppressBringIntoView())
+                SlimmingChoice(stringResource(R.string.slimming_retry), onClick = { cb.onRetry() }, modifier = Modifier.suppressBringIntoView(), enabled = !ui.busy)
             }
             if (ui.recommended.isNotEmpty() || ui.optional.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -291,12 +289,12 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Box(Modifier.weight(1f)) {
                             ui.recommended.getOrNull(i)?.let { row ->
-                                SlimmingRow(row, if (row === firstRow) firstRequester else null, onClick = { cb.onRow(row.pkg) }, enabled = !ui.busy && ui.adbAuthorized == true)
+                                SlimmingRow(row, onClick = { cb.onRow(row.pkg) }, enabled = !ui.busy && ui.adbAuthorized == true)
                             }
                         }
                         Box(Modifier.weight(1f)) {
                             ui.optional.getOrNull(i)?.let { row ->
-                                SlimmingRow(row, if (row === firstRow) firstRequester else null, onClick = { cb.onRow(row.pkg) }, enabled = !ui.busy && ui.adbAuthorized == true)
+                                SlimmingRow(row, onClick = { cb.onRow(row.pkg) }, enabled = !ui.busy && ui.adbAuthorized == true)
                             }
                         }
                     }
@@ -331,7 +329,7 @@ private fun SlimmingChoice(
     onKey: ((KeyEvent) -> Boolean)? = null,
     enabled: Boolean = true,
 ) {
-    Pressable(onClick = { if (enabled) onClick() }, modifier = modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.5f }, focusRequester = focusRequester, focusedScale = if (enabled) 1.03f else 1f, onKey = onKey) { state ->
+    Pressable(onClick = { if (enabled) onClick() }, modifier = modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.5f }, enabled = enabled, focusRequester = focusRequester, focusedScale = if (enabled) 1.03f else 1f, onKey = onKey) { state ->
         val bg by animateColorAsState(
             if (state.focused) Palette.Focus else Palette.Fill,
             tween(140, easing = Motion.EaseOut),
@@ -357,14 +355,13 @@ private fun SlimmingChoice(
 @Composable
 private fun SlimmingRow(
     row: SystemSlimmingActivity.Row,
-    focusRequester: FocusRequester?,
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
     Pressable(
         onClick = { if (enabled) onClick() },
         modifier = Modifier.fillMaxWidth(),
-        focusRequester = focusRequester,
+        enabled = enabled,
         focusedScale = if (enabled) 1.03f else 1f,
     ) { state ->
         val bg by animateColorAsState(

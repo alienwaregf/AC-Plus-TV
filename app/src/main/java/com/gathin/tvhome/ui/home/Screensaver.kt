@@ -14,51 +14,34 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import com.gathin.tvhome.MainActivity
-import com.gathin.tvhome.R
 import com.gathin.tvhome.system.SystemScreensaver
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -72,14 +55,12 @@ import com.gathin.tvhome.system.DiagLog
 import com.gathin.tvhome.ui.components.Dissolve
 import com.gathin.tvhome.ui.components.diagLayer
 import com.gathin.tvhome.ui.theme.Motion
-import com.gathin.tvhome.ui.theme.Palette
 import com.gathin.tvhome.ui.theme.Type
 import com.gathin.tvhome.wallpaper.AerialStream
 import com.gathin.tvhome.wallpaper.Aerial
 import com.gathin.tvhome.wallpaper.AerialSet
 import androidx.compose.runtime.mutableStateListOf
 import com.gathin.tvhome.settings.AerialSettings
-import com.gathin.tvhome.ratings.Ratings
 import com.gathin.tvhome.tmdb.TmdbTrending
 import com.gathin.tvhome.wallpaper.AerialFormats
 import com.gathin.tvhome.wallpaper.AerialQuality
@@ -89,13 +70,10 @@ import com.gathin.tvhome.wallpaper.Wallpapers
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -546,18 +524,6 @@ private fun ClockSaver(apps: List<AppEntry>, now: LocalDateTime, plain: Boolean 
 private data class Scene(val light: ImageBitmap?, val x: Float, val y: Float)
 
 @Composable
-private fun SaverRatingIcon(res: Int) {
-    val painter = painterResource(res)
-    val ratio = painter.intrinsicSize.let { if (it.height > 0f) it.width / it.height else 1f }
-    Image(
-        painter = painter,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.height(18.dp).aspectRatio(ratio),
-    )
-}
-
-@Composable
 private fun TrendingSaver(now: LocalDateTime, skips: ScreensaverSkips) {
     val context = LocalContext.current
     val steps = skips.steps
@@ -607,21 +573,6 @@ private fun TrendingSaver(now: LocalDateTime, skips: ScreensaverSkips) {
         slide.advance(items, index, saverDir)
     }
     val displayedItem = slide.displayedItem
-    var titleLogo by remember(displayedItem.logoUrl) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(displayedItem.logoUrl) {
-        if (displayedItem.logoUrl.isBlank()) return@LaunchedEffect
-        val bmp = withContext(Dispatchers.IO) { TitleLogos.load(displayedItem.logoUrl) }
-        if (bmp != null) titleLogo = bmp.asImageBitmap()
-    }
-    var providerLogos by remember(displayedItem) { mutableStateOf<List<ImageBitmap>>(emptyList()) }
-    LaunchedEffect(displayedItem) {
-        val urls = displayedItem.providerUrls
-        if (urls.isEmpty()) return@LaunchedEffect
-        val bmps = withContext(Dispatchers.IO) {
-            urls.mapNotNull { ProviderLogos.load(it)?.asImageBitmap() }
-        }
-        providerLogos = bmps
-    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         TrendingSlideImages(slide)
         val drift = saverDrift(now)
@@ -634,133 +585,12 @@ private fun TrendingSaver(now: LocalDateTime, skips: ScreensaverSkips) {
                     alpha = slide.infoAlpha.value
                 },
         ) {
-            val logo = titleLogo
-            if (logo != null) {
-                Image(
-                    bitmap = logo,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart,
-                    modifier = Modifier.sizeIn(maxWidth = 390.dp, maxHeight = 135.dp),
-                )
-            } else {
-                BasicText(
-                    displayedItem.title,
-                    style = Type.LargeTitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val providers = providerLogos
-                if (providers.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val shown = providers.take(9)
-                        for (bmp in shown) {
-                            val ratio = if (bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else 1f
-                            Image(
-                                bitmap = bmp,
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.height(18.dp).aspectRatio(ratio),
-                            )
-                        }
-                        if (providers.size > shown.size) {
-                            BasicText("+${providers.size - shown.size}", style = Type.Callout)
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                }
-                Box(
-                    Modifier.clip(RoundedCornerShape(6.dp))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    BasicText(
-                        stringResource(if (displayedItem.mediaType == "movie") R.string.hero_movie else R.string.hero_tv),
-                        style = Type.Caption.copy(color = Palette.Label),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                BasicText("·", style = Type.Callout)
-                Spacer(Modifier.width(8.dp))
-                if (displayedItem.year.isNotEmpty()) {
-                    BasicText(displayedItem.year, style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                }
-                SaverRatingIcon(R.drawable.ic_rating_tmdb)
-                Spacer(Modifier.width(4.dp))
-                BasicText(String.format(Locale.US, "%.1f", displayedItem.voteAverage), style = Type.Callout)
-                val imdb = displayedItem.imdbRating
-                if (imdb.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    SaverRatingIcon(R.drawable.ic_rating_imdb)
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(imdb, style = Type.Callout)
-                }
-                if (displayedItem.rtPercent >= 0) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    SaverRatingIcon(Ratings.rtCriticIcon(displayedItem.rtState, displayedItem.rtPercent))
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(displayedItem.rtPercent.toString() + "%", style = Type.Callout)
-                }
-                if (displayedItem.rtAudiencePercent >= 0) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    SaverRatingIcon(Ratings.rtAudienceIcon(displayedItem.rtAudienceState, displayedItem.rtAudiencePercent))
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(displayedItem.rtAudiencePercent.toString() + "%", style = Type.Callout)
-                }
-                if (displayedItem.traktRating >= 0.0) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText("·", style = Type.Callout)
-                    Spacer(Modifier.width(8.dp))
-                    SaverRatingIcon(R.drawable.ic_rating_trakt)
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(String.format(Locale.US, "%.1f", displayedItem.traktRating), style = Type.Callout)
-                }
-            }
-            if (displayedItem.overview.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                BasicText(
-                    displayedItem.overview,
-                    style = Type.Body.copy(color = Palette.SecondaryLabel),
-                )
-                Spacer(Modifier.height(6.dp))
-                BasicText(
-                    stringResource(R.string.trailer_hint),
-                    style = Type.Callout.copy(color = Palette.Label),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                for (i in items.indices) {
-                    key(i) {
-                        if (i > 0) Spacer(Modifier.width(5.dp))
-                        val dotAlpha by animateFloatAsState(
-                            targetValue = if (i == TmdbTrending.currentIndex.coerceIn(items.indices)) 1f else 0.35f,
-                            animationSpec = tween(250),
-                            label = "saver-dot-alpha",
-                        )
-                        Box(
-                            Modifier.size(5.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = dotAlpha)),
-                        )
-                    }
-                }
-            }
+            HeroInfo(
+                item = displayedItem,
+                showTrailerHint = true,
+                dotsTotal = items.size,
+                dotsIndex = index,
+            )
         }
         Labels(caption = null, now = now, showTime = true, shade = false)
     }

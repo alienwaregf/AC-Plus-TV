@@ -12,7 +12,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -148,10 +147,10 @@ internal fun TrailerPlayer(
     onPlayingChanged: (Boolean) -> Unit = {},
     onEnded: () -> Unit = {},
 ) {
-    // Visible immediately: the PLAYING-gated fade-in never fired in practice
-    // (player reported PLAYING for minutes while the user saw only stills),
-    // so the WebView was stuck at alpha 0. A brief black flash while the
-    // video loads beats an invisible trailer. Keep `playing` for logging.
+    // The WebView stays invisible until the video has actually started
+    // (hasPlayed), then fades in over 900ms. Before PLAYING the still
+    // underneath stays on screen, so a failed load never flashes black
+    // over it. Keep `playing` for logging.
     var playing by remember { mutableStateOf(false) }
     // Latches on the first PLAYING: the still stays on screen until the
     // video has actually started, then the video fades in over it. Unlike
@@ -169,6 +168,9 @@ internal fun TrailerPlayer(
     val latestPlayingChanged = rememberUpdatedState(onPlayingChanged)
     val latestEnded = rememberUpdatedState(onEnded)
     val latestMuted = rememberUpdatedState(muted)
+    // The dispose log below runs once and would otherwise read the `playing`
+    // value captured at first composition (always false).
+    val latestPlaying = rememberUpdatedState(playing)
     // The player is only mute-toggleable once its JS object exists. Focus
     // changes before that are covered by the playerVars mute above; later
     // ones go through evaluateJavascript below.
@@ -197,16 +199,12 @@ internal fun TrailerPlayer(
     }
     DisposableEffect(Unit) {
         onDispose {
-            Log.d(TAG, "dispose key=$trailerKey playing=$playing")
+            Log.d(TAG, "dispose key=$trailerKey playing=${latestPlaying.value}")
             holder.view?.stopLoading()
             holder.view?.destroy()
             holder.view = null
         }
     }
-    // The scrim lives inside the fade, so it only appears once the video is
-    // actually playing. Before that the still must not darken: the still
-    // already has its own baked-in scrims, and a second dark layer on top
-    // of it while the trailer loads just looks like a broken load.
     // The still underneath stays visible until the video has actually
     // started (hasPlayed): the WebView loads invisibly behind it, then
     // fades in the moment PLAYING fires, so there is no black flash and
@@ -291,7 +289,16 @@ internal fun TrailerPlayer(
                                     latestEnded.value()
                                 }
                             },
-                            onErrorAction = { code -> Log.d(TAG, "bridge onError code=$code") },
+                            onErrorAction = { code ->
+                                Log.d(TAG, "bridge onError code=$code")
+                                // An error mid-play must clear `playing` like
+                                // pause/end do, or the hero rotation stalls
+                                // and the dock stays in its trailer state.
+                                if (playing) {
+                                    playing = false
+                                    latestPlayingChanged.value(false)
+                                }
+                            },
                             onReadyAction = {
                                 playerReady = true
                             },
