@@ -8,10 +8,16 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
 import android.util.LruCache
+import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -32,6 +39,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +51,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -240,6 +249,36 @@ fun HeroRow(
     focusRequester: FocusRequester,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
+    // True once the user is in the app grid (2nd row and below): the hero
+    // has scrolled away, so the trailer pauses there. On the 1st app row
+    // (dock) it stays false and the trailer keeps playing, only muted.
+    inGrid: Boolean = false,
+    // True while a dock signal source is focused and its live preview is
+    // showing: the hero fades out so the preview shows through, and the
+    // trailer pauses in place (via `paused`). The WebView stays composed,
+    // so coming back up resumes instead of reloading.
+    previewActive: Boolean = false,
+    // True whenever the trailer must pause in place without being
+    // destroyed: in the grid, an overlay (Control Center) open, or the
+    // app in the background (user inside another app). Closing the
+    // overlay / returning to the desktop resumes it, no re-focus needed.
+    paused: Boolean = false,
+    // True while the app is on the desktop (resumed). The trailer WebView
+    // only follows a new slide while resumed. Off the desktop (another
+    // app, or a signal source) the WebView stays as it is, paused in
+    // place, and never tries to load a video in the background. Returning
+    // to the desktop lets it catch up to the current slide.
+    resumed: Boolean = true,
+    // True while the screensaver is showing. The trailer WebView only
+    // follows a new slide while the screensaver is off. During the
+    // screensaver the slide may still advance (8s timer), but the WebView
+    // is left alone -- paused in place -- so it never tries to load a
+    // video behind the screensaver. Dismissing the screensaver lets it
+    // catch up to the current slide; if the slide did not change, the
+    // paused video simply resumes in place.
+    screensaverVisible: Boolean = false,
+    onTrailerPlayingChanged: (Boolean) -> Unit = {},
+    onTrailerEnded: () -> Unit = {},
 ) {
     if (items.isEmpty()) return
     val item = items[index.coerceIn(items.indices)]
@@ -277,8 +316,58 @@ fun HeroRow(
     }
 
     LaunchedEffect(index, item.backdropUrl) {
+        // Diagnostic: find why the slide flaps (0.1s WebView create/dispose).
+        // If index jumps, it is advance()/currentIndex; if the backdrop
+        // changes at the same index, the items list is being replaced.
+        Log.d("HeroRow", "slide.advance index=$index item=${item.id} ${item.title} backdrop=${item.backdropUrl.takeLast(24)} items=${items.size}")
         slide.advance(items, index, dir)
     }
+    // Trailer autoplay: the WebView is created right away so the video
+    // loads in the background, but the still stays on screen until the
+    // video has actually started (TrailerPlayer fades in on PLAYING) --
+    // no fixed delay guessing how long loading takes. Changing slide /
+    // key restarts this and hides the video.
+    var showTrailer by remember { mutableStateOf(false) }
+    var trailerPlaying by remember { mutableStateOf(false) }
+    // The key the WebView is actually showing. It only follows the current
+    // slide while the app is on the desktop (resumed) and the screensaver
+    // is off. Off the desktop, or behind the screensaver, the slide may
+    // change (8s timer), but the WebView is left alone -- paused in
+    // place -- so it never tries to load a video in the background.
+    // Returning to the desktop / dismissing the screensaver lets it catch
+    // up to the current slide; if the slide did not change, the paused
+    // video simply resumes in place.
+    var activeTrailerKey by remember { mutableStateOf("") }
+    LaunchedEffect(displayedItem.mediaType, displayedItem.id, displayedItem.trailerKey, resumed, screensaverVisible) {
+        if (!resumed || screensaverVisible) return@LaunchedEffect
+        if (displayedItem.trailerKey.isBlank()) {
+            if (activeTrailerKey.isNotBlank()) {
+                activeTrailerKey = ""
+                showTrailer = false
+                if (trailerPlaying) {
+                    trailerPlaying = false
+                    onTrailerPlayingChanged(false)
+                }
+            }
+            return@LaunchedEffect
+        }
+        if (activeTrailerKey == displayedItem.trailerKey && showTrailer) return@LaunchedEffect
+        showTrailer = false
+        if (trailerPlaying) {
+            trailerPlaying = false
+            onTrailerPlayingChanged(false)
+        }
+        activeTrailerKey = displayedItem.trailerKey
+        showTrailer = true
+    }
+    // While the trailer is actually playing, only the logo stays: it shrinks
+    // toward the bottom-left corner and everything else (ratings, synopsis,
+    // hint) fades and folds away. When the trailer ends it all comes back.
+    val logoScale by animateFloatAsState(
+        targetValue = if (trailerPlaying) 0.5f else 1f,
+        animationSpec = if (reduced) snap() else tween(durationMillis = 450, easing = Motion.Ease),
+        label = "hero-logo-scale",
+    )
     val infoShift by animateDpAsState(
         targetValue = if (focused) bottomInset - 4.dp + HeroRestLift else 0.dp,
         animationSpec = if (reduced) snap() else tween(durationMillis = if (focused) 500 else 450, easing = Motion.Ease),
@@ -294,8 +383,43 @@ fun HeroRow(
         label = "hero-overview-alpha",
     )
 
-    Box(modifier.fillMaxWidth().clipToBounds().focusRequester(focusRequester).focusable()) {
+    // While the user is deep in the app grid, the hero fades out so the
+    // frosted backdrop behind it shows (the original frosted-glass look
+    // in the grid). Same while a dock signal source preview is showing,
+    // so the live preview shows through. The WebView stays composed
+    // underneath, paused, so coming back up resumes the video instead
+    // of reloading it.
+    val heroAlpha by animateFloatAsState(
+        targetValue = if (inGrid || previewActive) 0f else 1f,
+        animationSpec = tween(durationMillis = 300),
+        label = "hero-alpha",
+    )
+    Box(modifier.fillMaxWidth().clipToBounds().focusRequester(focusRequester).focusable().graphicsLayer { alpha = heroAlpha }) {
         TrendingSlideImages(slide)
+        if (showTrailer && activeTrailerKey.isNotBlank()) {
+            key(activeTrailerKey) {
+                TrailerPlayer(
+                    trailerKey = activeTrailerKey,
+                    modifier = Modifier.fillMaxSize(),
+                    // Focused hero plays with sound; 1st app row (dock)
+                    // keeps playing, muted; grid / overlay / background pauses.
+                    muted = !focused,
+                    paused = paused,
+                    onPlayingChanged = { playing ->
+                        Log.d("HeroRow", "TrailerPlayer onPlayingChanged playing=$playing")
+                        trailerPlaying = playing
+                        onTrailerPlayingChanged(playing)
+                    },
+                    onEnded = {
+                        trailerPlaying = false
+                        onTrailerPlayingChanged(false)
+                        onTrailerEnded()
+                    },
+                )
+            }
+            // The video scrim lives inside TrailerPlayer and fades in with
+            // the video itself; before PLAYING the still must not darken.
+        }
         Column(
             Modifier.align(Alignment.BottomStart)
                 .padding(start = 45.dp, end = 160.dp, bottom = bottomInset + 28.dp + HeroRestLift)
@@ -305,23 +429,41 @@ fun HeroRow(
                     alpha = slide.infoAlpha.value
                 },
         ) {
-            val logo = titleLogo
-            if (logo != null) {
-                Image(
-                    bitmap = logo,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart,
-                    modifier = Modifier.sizeIn(maxWidth = 390.dp, maxHeight = 135.dp),
-                )
-            } else {
-                BasicText(
-                    displayedItem.title,
-                    style = Type.LargeTitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // The logo alone survives playback: it shrinks toward its own
+            // bottom-left corner while the rest of the info folds away, so
+            // it lands small in the bottom-left corner of the video.
+            Box(
+                Modifier.graphicsLayer(
+                    scaleX = logoScale,
+                    scaleY = logoScale,
+                    transformOrigin = TransformOrigin(0f, 1f),
+                ),
+            ) {
+                val logo = titleLogo
+                if (logo != null) {
+                    Image(
+                        bitmap = logo,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier.sizeIn(maxWidth = 390.dp, maxHeight = 135.dp),
+                    )
+                } else {
+                    BasicText(
+                        displayedItem.title,
+                        style = Type.LargeTitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            // Everything except the logo goes away while the trailer plays.
+            AnimatedVisibility(
+                visible = !trailerPlaying,
+                enter = fadeIn(tween(400, easing = Motion.Ease)) + expandVertically(tween(400, easing = Motion.Ease)),
+                exit = fadeOut(tween(250, easing = Motion.Ease)) + shrinkVertically(tween(400, easing = Motion.Ease)),
+            ) {
+                Column {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val providers = providerLogos
@@ -409,12 +551,8 @@ fun HeroRow(
                     style = Type.Body.copy(color = Palette.SecondaryLabel),
                     modifier = Modifier.graphicsLayer { alpha = overviewAlpha },
                 )
-                Spacer(Modifier.height(6.dp))
-                BasicText(
-                    stringResource(R.string.trailer_hint),
-                    style = Type.Callout.copy(color = Palette.Label),
-                    modifier = Modifier.graphicsLayer { alpha = overviewAlpha },
-                )
+            }
+                }
             }
         }
     }
