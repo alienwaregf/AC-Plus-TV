@@ -668,8 +668,7 @@ object GuardSetup {
         }.getOrNull()
         if (resolved?.activityInfo?.packageName == context.packageName) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
-        val bootId = runCatching { java.io.File("/proc/sys/kernel/random/boot_id").readText().trim() }
-            .getOrNull()?.takeIf { it.isNotEmpty() } ?: return
+        val bootId = BootOpen.BOOT_ID ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_JMGO_KEY_REBIND_BOOT, null) == bootId) return
         // Marked first: the switch below unbinds the guard, and the next one must not repeat it.

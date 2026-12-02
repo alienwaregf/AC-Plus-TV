@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Options set from a computer over ADB, e.g.
- *   adb shell am broadcast -a com.gathin.tvhome.CONFIG -n com.gathin.tvhome/.guard.ConfigReceiver --ez keep_adb true
+ *   adb shell am broadcast -a com.gathin.slimtv.CONFIG -n com.gathin.tvhome/.guard.ConfigReceiver --ez keep_adb true
  *   ... --ez own_screensaver true   (keep Aerial as the system screensaver; see GuardSetup)
  *   ... --ez guard_off_in_standby true  (Home Guard leaves at screen off, back at screen on;
  *                                   for TVs that do not wake with it enabled, issue #371)
