@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -78,7 +80,11 @@ import com.gathin.tvhome.apps.SourceLooks
 import com.gathin.tvhome.HomeViewModel
 import com.gathin.tvhome.Overlay
 import com.gathin.tvhome.WallpaperFocus
+import com.gathin.tvhome.WEATHER_TILE_KEY
 import com.gathin.tvhome.R
+import com.gathin.tvhome.ui.weather.WeatherPage
+import com.gathin.tvhome.ui.weather.WeatherShelf
+import com.gathin.tvhome.weather.Weather
 import com.gathin.tvhome.settings.AerialSettings
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
@@ -333,6 +339,13 @@ fun HomeScreen(
         val app = if (cards.isEmpty() && (focusBg != null || AppBackgrounds.has(key))) null
             else shelfHost.shelfAppFor(appContext, key)
         shelfHost.shelf.focus(app, focusedIndex)
+    }
+    // The shelf preview reads the shared page cache; if it is empty (fresh
+    // start, no refresh yet), load through the same shared path the page
+    // uses — throttled to the same 10-minute window, so focusing the tile
+    // can never add a fetch.
+    LaunchedEffect(focusedKey, isDockApp) {
+        if (isDockApp && focusedKey == WEATHER_TILE_KEY) Weather.refreshPage()
     }
     LaunchedEffect(BilibiliSubs.version) {
         val key = focusedKey
@@ -632,6 +645,33 @@ fun HomeScreen(
         val shelfHasCards = TopShelfContent.shelfEnabled(appContext) && shelfCardsData &&
             !Wallpapers.moves() && !Wallpapers.isTrending() &&
             overlay == Overlay.None && !vm.screensaverVisible && moving == null && !inGrid
+        // Top Shelf weather preview: the weather tile has no Top Shelf cards,
+        // so the area above the Dock would stay empty. Show the top half of
+        // the weather page there instead (user decision 2026-12-03) — same
+        // data, same components, no new fetch path. The shelf owns the area
+        // only while the tile is focused; anything else focused (or an
+        // overlay, the screensaver, a move, the grid, a moving wallpaper, a
+        // trending wallpaper, Top Shelf off, no data) leaves the old
+        // behaviour alone.
+        val shelfData = Weather.pageData
+        val weatherShelfVisible = TopShelfContent.shelfEnabled(appContext) &&
+            isDockApp && focusedKey == WEATHER_TILE_KEY &&
+            !Wallpapers.moves() && !Wallpapers.isTrending() &&
+            overlay == Overlay.None && !vm.screensaverVisible && moving == null && !inGrid &&
+            shelfData != null
+        // Focus graph for the weather shelf (same counts as the page's own
+        // requesters, recreated only when the counts change): the shelf's
+        // day/hour cards are focusable like the page's, and the tile's "up"
+        // points at the first shelf hour card.
+        val shelfDayCount = shelfData?.days?.size ?: 0
+        val shelfHourCount = shelfData?.hours?.size ?: 0
+        val shelfDayRequesters = remember(shelfDayCount) { List(shelfDayCount) { FocusRequester() } }
+        val shelfHourRequesters = remember(shelfHourCount) { List(shelfHourCount) { FocusRequester() } }
+        // Last Shelf hour card that had focus (user 2026-12-04): the
+        // status capsule's DOWN returns here first, instead of jumping
+        // straight to the Dock app. Updated by WeatherShelf via
+        // onFocusedHourChange; defaults to hour 0 (the entry point).
+        var shelfLastHour by remember { mutableStateOf(0) }
         val shelfUp = shelfHasCards
         val dockSlide by animateFloatAsState(
             targetValue = if (heroFocused) with(density) { (metrics.screenH - metrics.topRowY + 30.dp).toPx() } else 0f,
@@ -664,6 +704,7 @@ fun HomeScreen(
             if (!heroVisible) return@LaunchedEffect
             while (true) {
                 delay(8_000)
+                Log.d("HeroTimer", "tick playing=$trailerPlaying index=${TmdbTrending.currentIndex}")
                 // Do not cut a trailer short: hold only while one is playing.
                 // Otherwise keep cycling, on the desktop even when the user
                 // is down in the app grid, and off the desktop too (the
@@ -796,7 +837,29 @@ fun HomeScreen(
             HomeBackground(
                 backdrop = if (isDockApp && !shelfCardsData) focusBgShown ?: (Wallpapers.backdrop ?: ambientApp?.art?.backdrop)
                     else Wallpapers.backdrop ?: ambientApp?.art?.backdrop,
-                middle = if (Wallpapers.moves()) { {} } else { { ShelfHostView(shelfHost) } },
+                middle = if (Wallpapers.moves()) { {} } else { {
+                    ShelfHostView(shelfHost)
+                    if (weatherShelfVisible) {
+                        shelfData?.let { data ->
+                            WeatherShelf(
+                                data = data,
+                                onOpen = { vm.overlay = Overlay.Weather },
+                                downRequester = requester(WEATHER_TILE_KEY),
+                                // No own background in Top Shelf mode (user
+                                // decision 2026-12-04): the shelf is
+                                // transparent, the focused app's own
+                                // background shows through. The content
+                                // still stays above the Dock, via
+                                // bottomInset.
+                                modifier = Modifier.fillMaxSize(),
+                                dayRequesters = shelfDayRequesters,
+                                hourRequesters = shelfHourRequesters,
+                                bottomInset = metrics.screenH - metrics.topRowY,
+                                onFocusedHourChange = { shelfLastHour = it },
+                            )
+                        }
+                    }
+                } },
                 hero = {
                     if (heroComposed) {
                         HeroRow(
@@ -812,7 +875,10 @@ fun HomeScreen(
                             paused = trailerPaused,
                             resumed = vm.resumed,
                             screensaverVisible = vm.screensaverVisible,
-                            onTrailerPlayingChanged = { playing -> trailerPlaying = playing },
+                            onTrailerPlayingChanged = { playing ->
+                                Log.d("HeroTimer", "trailerPlaying=$playing")
+                                trailerPlaying = playing
+                            },
                             onTrailerEnded = { advance() },
                         )
                     }
@@ -852,7 +918,7 @@ fun HomeScreen(
                     .offset { IntOffset(0, (-scroll.value + dockSlide).roundToInt()) },
             ) {
                 val clockRight = AerialSettings.clockRight
-                if (AerialSettings.largeClock && !shelfUp && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
+                if (AerialSettings.largeClock && !shelfUp && !weatherShelfVisible && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
                     ShelfClock(
                         now = now,
                         alignEnd = clockRight,
@@ -869,7 +935,7 @@ fun HomeScreen(
                         saving = vm.screensaverVisible,
                         away = carrying,
                     )
-                } else if (!clockRight && !shelfUp && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
+                } else if (!clockRight && !shelfUp && !weatherShelfVisible && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
                     CornerClock(
                         now = now,
                         modifier = Modifier
@@ -904,6 +970,10 @@ fun HomeScreen(
                             width = metrics.tileW,
                             height = metrics.tileH,
                             focusRequester = requester(app.key),
+                            // Up from the weather tile enters the shelf's
+                            // hour cards (hour 0), not the panel as a
+                            // whole; other tiles keep the default.
+                            upRequester = if (app.key == WEATHER_TILE_KEY && weatherShelfVisible) shelfHourRequesters.getOrNull(0) else null,
                             enabled = gridEnabled,
                             moving = moving == app.key,
                             opacity = { 1f - saverFade() },
@@ -915,12 +985,16 @@ fun HomeScreen(
                             onClick = { bounds ->
                                 val mover = moving
                                 if (mover == null) {
-                                    val folder = app.folder
-                                    if (folder == null) onLaunch(app, bounds)
+                                    // The weather tile opens the built-in page, not an app.
+                                    if (app.key == WEATHER_TILE_KEY) vm.overlay = Overlay.Weather
                                     else {
-                                        focusAfterOverlay = app.key
-                                        indexAfterOverlay = index
-                                        vm.overlay = Overlay.Folder(folder.id)
+                                        val folder = app.folder
+                                        if (folder == null) onLaunch(app, bounds)
+                                        else {
+                                            focusAfterOverlay = app.key
+                                            indexAfterOverlay = index
+                                            vm.overlay = Overlay.Folder(folder.id)
+                                        }
                                     }
                                 }
                                 else if (mover == app.key) vm.endMove()
@@ -930,6 +1004,8 @@ fun HomeScreen(
                                 }
                             },
                             onLongPress = { bounds ->
+                                // The weather tile gets the same menu as a real app;
+                                // the rows that need a real package are hidden in AppMenu.
                                 if (moving == null) {
                                     focusAfterOverlay = app.key
                                     indexAfterOverlay = index
@@ -947,6 +1023,7 @@ fun HomeScreen(
                                         compositingStrategy = CompositingStrategy.ModulateAlpha
                                     } else Modifier,
                                 ),
+                            rowStart = index % columns == 0,
                             rowEnd = index % columns == columns - 1 || index == apps.lastIndex,
                             showName = plate == null || index >= columns * metrics.shelfRows || plateNames,
                             nameOnPlate = plate != null && index < columns * metrics.shelfRows,
@@ -966,7 +1043,7 @@ fun HomeScreen(
                 .graphicsLayer { alpha = if (overlay is Overlay.ControlCenter) 0f else 1f },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!AerialSettings.largeClock && AerialSettings.clockRight && !shelfUp && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
+            if (!AerialSettings.largeClock && AerialSettings.clockRight && !shelfUp && !weatherShelfVisible && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
                 CornerClock(
                     now = now,
                     modifier = Modifier
@@ -993,12 +1070,28 @@ fun HomeScreen(
                         if (key != null && apps.indexOfFirst { it.key == key } in 0 until columns) down = requester(key)
                     }
                     .onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && heroVisible &&
+                        if (e.type == KeyEventType.KeyDown &&
                             e.nativeKeyEvent.keyCode == NativeKeyEvent.KEYCODE_DPAD_DOWN
                         ) {
-                            heroTimerReset++
-                            heroFocused = true
-                            true
+                            // Weather shelf (user 2026-12-04): DOWN from
+                            // the capsule first returns to the hour card
+                            // we came UP from — not straight to the Dock
+                            // app. A second DOWN (from the hour card)
+                            // then reaches the app via the hour card's
+                            // own down = downRequester. Focus only,
+                            // never launching anything.
+                            if (weatherShelfVisible && shelfHourRequesters.isNotEmpty()) {
+                                val idx = shelfLastHour.coerceIn(0, shelfHourRequesters.size - 1)
+                                shelfHourRequesters[idx].requestFocus()
+                                return@onPreviewKeyEvent true
+                            }
+                            if (heroVisible) {
+                                heroTimerReset++
+                                heroFocused = true
+                                true
+                            } else {
+                                false
+                            }
                         } else {
                             false
                         }
@@ -1076,6 +1169,16 @@ fun HomeScreen(
             focus = (overlay as? Overlay.ControlCenter)?.focus ?: ControlCenterFocus.Default,
         )
 
+        WeatherPage(
+            visible = overlay is Overlay.Weather,
+            // Opened full-screen page: it covers the Dock (user decision
+            // 2026-12-03), so only a small bottom margin is needed. The
+            // Top Shelf "Dock visible" rule is a separate path (HeroRow
+            // bottomInset, line 810) and is untouched here.
+            dockAvoidDp = 8.dp,
+            onDismiss = { vm.overlay = Overlay.None },
+        )
+
         FolderView(
             name = openFolder?.let { id -> apps.firstOrNull { it.folder?.id == id }?.label },
             apps = openFolder?.let { vm.folderApps[it] }.orEmpty(),
@@ -1085,7 +1188,12 @@ fun HomeScreen(
             tileH = metrics.tileH,
             gap = metrics.gap,
             columns = columns,
-            onLaunch = onLaunch,
+            // A tap on the weather tile inside a folder opens the page, just
+            // like a tap on the grid; launching it as an app would fail.
+            onLaunch = { app, bounds ->
+                if (app.key == WEATHER_TILE_KEY) vm.overlay = Overlay.Weather
+                else onLaunch(app, bounds)
+            },
             onLongPress = { app, bounds -> vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero, inFolder = openFolder) },
             movingKey = moving,
             onMove = { key, target -> vm.moveInFolder(key, target) },
