@@ -41,6 +41,7 @@ import com.gathin.tvhome.ui.theme.LocalReducedMotion
 import com.gathin.tvhome.ui.theme.Motion
 import com.gathin.tvhome.wallpaper.Images
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 internal object HeroPosters {
     private const val MAX_BYTES = 2 * (3840 * 2160 * 2 + 320 * 180 * 4)
@@ -255,11 +256,11 @@ fun HeroRow(
     LaunchedEffect(index, item.backdropUrl) {
         slide.advance(items, index, dir)
     }
-    // Trailer autoplay: the WebView is created right away so the video
-    // loads in the background, but the still stays on screen until the
-    // video has actually started (TrailerPlayer fades in on PLAYING) --
-    // no fixed delay guessing how long loading takes. Changing slide /
-    // key restarts this and hides the video.
+    // Trailer autoplay: the WebView is created once the user has sat on
+    // one slide for two full seconds, so rapid left/right presses never
+    // create a WebView at all. Until then the still stays on screen (the
+    // held trailer, if any, is paused and hidden). Once the video has
+    // actually started, TrailerPlayer fades in on PLAYING.
     var showTrailer by remember { mutableStateOf(false) }
     var trailerPlaying by remember { mutableStateOf(false) }
     // The key the WebView is actually showing. It only follows the current
@@ -271,20 +272,45 @@ fun HeroRow(
     // up to the current slide; if the slide did not change, the paused
     // video simply resumes in place.
     var activeTrailerKey by remember { mutableStateOf("") }
+    // True while waiting out the 2s settle after a slide change. The held
+    // trailer stays composed, paused and hidden, until the user has sat
+    // on one slide for two full seconds: every slide change restarts this
+    // effect and the delay with it, so rapid presses never reach a new
+    // attempt, however long they go on. The held trailer is only swapped
+    // out the moment a settled slide actually tries to play -- never on
+    // a timer alone -- so pressing back to the held slide resumes it in
+    // place instead of reloading it.
+    var settling by remember { mutableStateOf(false) }
     LaunchedEffect(displayedItem.mediaType, displayedItem.id, displayedItem.trailerKey, resumed, screensaverVisible) {
         if (!resumed || screensaverVisible) return@LaunchedEffect
+        // Back on the slide whose trailer is still held: stop waiting and
+        // resume it in place -- no reload, no new attempt.
+        if (activeTrailerKey == displayedItem.trailerKey && showTrailer) {
+            settling = false
+            return@LaunchedEffect
+        }
         if (displayedItem.trailerKey.isBlank()) {
-            if (activeTrailerKey.isNotBlank()) {
-                activeTrailerKey = ""
-                showTrailer = false
-                if (trailerPlaying) {
-                    trailerPlaying = false
-                    onTrailerPlayingChanged(false)
-                }
+            // No trailer on this slide: hold the current one, paused and
+            // hidden, until the user settles here, and only then drop it.
+            // A quick press onward (or back) inside the two seconds leaves
+            // the held trailer untouched.
+            if (activeTrailerKey.isBlank()) return@LaunchedEffect
+            settling = true
+            delay(2000)
+            activeTrailerKey = ""
+            showTrailer = false
+            settling = false
+            if (trailerPlaying) {
+                trailerPlaying = false
+                onTrailerPlayingChanged(false)
             }
             return@LaunchedEffect
         }
-        if (activeTrailerKey == displayedItem.trailerKey && showTrailer) return@LaunchedEffect
+        settling = true
+        delay(2000)
+        // Reaching here means the user has sat on this slide for two full
+        // seconds: the effect (and this delay) restarts on every slide
+        // change, so no new attempt has happened until now.
         showTrailer = false
         if (trailerPlaying) {
             trailerPlaying = false
@@ -292,6 +318,7 @@ fun HeroRow(
         }
         activeTrailerKey = displayedItem.trailerKey
         showTrailer = true
+        settling = false
     }
     // While the trailer is actually playing, only the logo stays: it shrinks
     // toward the bottom-left corner and everything else (ratings, synopsis,
@@ -333,11 +360,16 @@ fun HeroRow(
             key(activeTrailerKey) {
                 TrailerPlayer(
                     trailerKey = activeTrailerKey,
-                    modifier = Modifier.fillMaxSize(),
+                    // While settling, the held trailer stays composed but
+                    // hidden, so the new slide's still shows through; it
+                    // is paused in place (see `paused` below) and resumes
+                    // if the user presses back to this slide.
+                    modifier = Modifier.fillMaxSize()
+                        .graphicsLayer { alpha = if (settling) 0f else 1f },
                     // Focused hero plays with sound; 1st app row (dock)
                     // keeps playing, muted; grid / overlay / background pauses.
                     muted = !focused,
-                    paused = paused,
+                    paused = paused || settling,
                     onPlayingChanged = { playing ->
                         trailerPlaying = playing
                         onTrailerPlayingChanged(playing)
