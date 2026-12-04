@@ -3,6 +3,9 @@ package com.gathin.tvhome.apps
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -22,10 +25,19 @@ object AppBackgrounds {
 
     private lateinit var prefs: SharedPreferences
 
+    private lateinit var appContext: Context
+
+    /** Packages with a restore already running, so a missing file is fetched once. */
+    private val restoring = mutableSetOf<String>()
+
     fun init(context: Context) {
         if (::dir.isInitialized) return
-        dir = File(context.filesDir, "app-backgrounds").apply { mkdirs() }
+        appContext = context.applicationContext
+        dir = File(context.cacheDir, "app-backgrounds").apply { mkdirs() }
         prefs = context.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE)
+        // A cleared cache leaves the URLs in preferences but no files: fetch
+        // the missing ones back now, so the backgrounds are back by themselves.
+        restoreMissing()
     }
 
     private fun fileFor(pkg: String) = File(dir, "$pkg.jpg")
@@ -50,7 +62,13 @@ object AppBackgrounds {
             val hit = cache[pkg]
             if (hit != null && hit.stamp == stamp) return hit.bitmap to hit.frosted
         }
-        val bmp = load(pkg, w, h) ?: return null
+        val bmp = load(pkg, w, h) ?: run {
+            // The file is gone (a cleared cache) but its URL is still set:
+            // fetch it again instead of leaving the background blank until
+            // the URL is entered again by hand.
+            url(pkg).takeIf { it.isNotBlank() }?.let { restore(pkg, it) }
+            return null
+        }
         val frosted = Images.frost(bmp)
         val fresh = stamp(pkg)
         synchronized(cache) {
@@ -99,6 +117,17 @@ object AppBackgrounds {
             clear(pkg)
             return true
         }
+        if (!downloadToFile(context, pkg, url)) return false
+        prefs.edit().putString("app_bg_url_$pkg", url).apply()
+        dropCached(pkg)
+        return true
+    }
+
+    /**
+     * Downloads [url] and stores it as [pkg]'s background. Writes no
+     * preference: setUrl does that, restoreMissing relies on it being there.
+     */
+    private fun downloadToFile(context: Context, pkg: String, url: String): Boolean {
         val u = runCatching { URL(url) }.getOrNull() ?: return false
         if (u.protocol != "http" && u.protocol != "https") return false
         // User-entered http address: try https first, fall back to the address as entered.
@@ -149,14 +178,47 @@ object AppBackgrounds {
             } finally {
                 bmp.recycle()
             }
-            prefs.edit().putString("app_bg_url_$pkg", url).apply()
-            dropCached(pkg)
             true
         } catch (_: Exception) {
             false
         } finally {
             tmp?.delete()
         }
+    }
+
+    /**
+     * Fetches back every background whose file is gone but whose URL is still
+     * in preferences — a cleared cache, for one. The file is only the URL's
+     * download, so it comes back by itself and is never entered again by hand.
+     * A background cleared on purpose stays cleared: clear() removes its URL.
+     */
+    private fun restoreMissing() {
+        if (!::prefs.isInitialized) return
+        prefs.all.keys.filter { it.startsWith("app_bg_url_") }.forEach { key ->
+            val pkg = key.removePrefix("app_bg_url_")
+            val url = prefs.getString(key, "").orEmpty()
+            if (url.isNotBlank() && !fileFor(pkg).exists()) restore(pkg, url)
+        }
+    }
+
+    /** Fetches [pkg]'s background back from [url], once at a time, off the main thread. */
+    private fun restore(pkg: String, url: String) {
+        if (!::appContext.isInitialized) return
+        val fresh = synchronized(restoring) { restoring.add(pkg) }
+        if (!fresh) return
+        Thread {
+            try {
+                if (downloadToFile(appContext, pkg, url)) {
+                    dropCached(pkg)
+                    // The new file redraws Home, on the main thread.
+                    Handler(Looper.getMainLooper()).post { changed() }
+                } else {
+                    Log.w("AerialAppBg", "could not fetch $pkg back from $url")
+                }
+            } finally {
+                synchronized(restoring) { restoring -= pkg }
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     fun clear(pkg: String) {
