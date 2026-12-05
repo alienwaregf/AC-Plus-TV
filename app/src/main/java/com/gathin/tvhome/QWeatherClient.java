@@ -13,8 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Calendar;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONObject;
 import org.json.JSONArray;
@@ -37,7 +39,98 @@ public final class QWeatherClient {
 
         public final String aqi;
 
+        // Raw QWeather condition code for the current conditions (PNG icon lookup).
+        public final String nowCode;
+        // Daytime condition codes, one per day.
+        public final String[] dailyCode;
+        // Forecast dates ("yyyy-MM-dd"), one per day, "" when missing.
+        public final String[] dailyDate;
+        // Sunrise/sunset ("HH:mm" local time), one per day, "" when missing.
+        public final String[] sunrise;
+        public final String[] sunset;
+        // Daytime precipitation (mm) and wind speed (m/s), one per day, NaN when missing.
+        public final double[] dailyPrecipMm;
+        public final double[] dailyWindMs;
+        // Daytime wind direction compass (e.g. "ne"), one per day, "" when missing.
+        public final String[] dailyWindDir;
+        // Hourly forecast, up to 24 entries; empty when the hourly call failed.
+        public final long[] hourlyTimeMs;
+        public final int[] hourlyTempC;
+        public final String[] hourlyCode;
+        // Hourly condition text (QWeather original, e.g. "多云"), one per
+        // hour, "" when missing — the detail line shows it after the time.
+        public final String[] hourlyText;
+        public final double[] hourlyPrecipMm;
+        public final double[] hourlyWindMs;
+
+        // Current conditions, from /weather/v1/current (already fetched,
+        // only temperature / condition / day were kept).
+        public final double feelsLikeC; // NaN when missing
+        public final double humidity; // 0-1, NaN when missing
+        public final double pressureHpa; // NaN when missing
+        public final double visibilityKm; // NaN when missing
+        public final double dewPointC; // NaN when missing
+        public final double cloudCover; // 0-1, NaN when missing
+        public final double uvIndexNow; // NaN when missing
+        public final String windDirNow;
+        public final double windMsNow; // NaN when missing
+        public final double windGustMs; // NaN when missing
+        // Air quality, from /airquality/v1/current (already fetched, only
+        // the combined "空气良 54" text was kept).
+        public final String aqiValue;
+        public final String aqiCategory;
+        public final double pm25; // ug/m3, NaN when missing
+        public final double pm10;
+        public final double o3;
+        public final double no2;
+        public final double so2;
+        public final double co; // mg/m3, NaN when missing
+        public final String primaryPollutant;
+        // Daily extras, from /weather/v1/daily (already fetched, not kept).
+        public final double[] dailyUvMax; // NaN when missing
+        public final String[] dailyMoonrise; // "HH:mm", "" when missing
+        public final String[] dailyMoonset;
+        public final String[] dailyMoonPhase; // e.g. "full-moon", "" when missing
+        public final String[] dailyNightCode;
+        public final String[] dailyNightText;
+        public final double[] dailyPrecipProb; // 0-1, NaN when missing
+        // Hourly extras, from /weather/v1/hourly (already fetched, not kept).
+        public final int[] hourlyFeelsLikeC; // Integer.MIN_VALUE when missing
+        public final double[] hourlyPop; // 0-1, NaN when missing
+        public final String[] hourlyWindDir;
+        // Life indices, from /v7/indices/1d type=0 (new sixth request,
+        // same host and key). Empty when the call failed.
+        public final String[] indexTypes;
+        public final String[] indexNames;
+        public final String[] indexCategories;
+        public final String[] indexTexts;
+
         Result(String str, double d, String str2, Integer high, Integer low, String alert, int[] dailyMin, int[] dailyMax, String[] dailyDay, String[] textDay, boolean day, String aqi, String nowText) {
+            this(str, d, str2, high, low, alert, dailyMin, dailyMax, dailyDay, textDay, day, aqi, nowText, "",
+                    new String[0], new String[0], new String[0], new String[0],
+                    new double[0], new double[0], new String[0],
+                    new long[0], new int[0], new String[0], new String[0], new double[0], new double[0],
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
+                    Double.NaN, Double.NaN, "", Double.NaN, Double.NaN,
+                    "", "", Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, "",
+                    new double[0], new String[0], new String[0], new String[0],
+                    new String[0], new String[0], new double[0],
+                    new int[0], new double[0], new String[0],
+                    new String[0], new String[0], new String[0], new String[0]);
+        }
+
+        Result(String str, double d, String str2, Integer high, Integer low, String alert, int[] dailyMin, int[] dailyMax, String[] dailyDay, String[] textDay, boolean day, String aqi, String nowText,
+               String nowCode, String[] dailyCode, String[] dailyDate, String[] sunrise, String[] sunset,
+               double[] dailyPrecipMm, double[] dailyWindMs, String[] dailyWindDir,
+               long[] hourlyTimeMs, int[] hourlyTempC, String[] hourlyCode, String[] hourlyText, double[] hourlyPrecipMm, double[] hourlyWindMs,
+               double feelsLikeC, double humidity, double pressureHpa, double visibilityKm, double dewPointC,
+               double cloudCover, double uvIndexNow, String windDirNow, double windMsNow, double windGustMs,
+               String aqiValue, String aqiCategory, double pm25, double pm10, double o3, double no2, double so2, double co,
+               String primaryPollutant,
+               double[] dailyUvMax, String[] dailyMoonrise, String[] dailyMoonset, String[] dailyMoonPhase,
+               String[] dailyNightCode, String[] dailyNightText, double[] dailyPrecipProb,
+               int[] hourlyFeelsLikeC, double[] hourlyPop, String[] hourlyWindDir,
+               String[] indexTypes, String[] indexNames, String[] indexCategories, String[] indexTexts) {
             this.city = str;
             this.temperatureC = d;
             this.skycon = str2;
@@ -51,9 +144,61 @@ public final class QWeatherClient {
             this.dailySkyconDay = dailyDay;
             this.dailyTextDay = textDay;
             this.nowText = nowText;
+            this.nowCode = nowCode;
+            this.dailyCode = dailyCode;
+            this.dailyDate = dailyDate;
+            this.sunrise = sunrise;
+            this.sunset = sunset;
+            this.dailyPrecipMm = dailyPrecipMm;
+            this.dailyWindMs = dailyWindMs;
+            this.dailyWindDir = dailyWindDir;
+            this.hourlyTimeMs = hourlyTimeMs;
+            this.hourlyTempC = hourlyTempC;
+            this.hourlyCode = hourlyCode;
+            this.hourlyText = hourlyText;
+            this.hourlyPrecipMm = hourlyPrecipMm;
+            this.hourlyWindMs = hourlyWindMs;
+            this.feelsLikeC = feelsLikeC;
+            this.humidity = humidity;
+            this.pressureHpa = pressureHpa;
+            this.visibilityKm = visibilityKm;
+            this.dewPointC = dewPointC;
+            this.cloudCover = cloudCover;
+            this.uvIndexNow = uvIndexNow;
+            this.windDirNow = windDirNow;
+            this.windMsNow = windMsNow;
+            this.windGustMs = windGustMs;
+            this.aqiValue = aqiValue;
+            this.aqiCategory = aqiCategory;
+            this.pm25 = pm25;
+            this.pm10 = pm10;
+            this.o3 = o3;
+            this.no2 = no2;
+            this.so2 = so2;
+            this.co = co;
+            this.primaryPollutant = primaryPollutant;
+            this.dailyUvMax = dailyUvMax;
+            this.dailyMoonrise = dailyMoonrise;
+            this.dailyMoonset = dailyMoonset;
+            this.dailyMoonPhase = dailyMoonPhase;
+            this.dailyNightCode = dailyNightCode;
+            this.dailyNightText = dailyNightText;
+            this.dailyPrecipProb = dailyPrecipProb;
+            this.hourlyFeelsLikeC = hourlyFeelsLikeC;
+            this.hourlyPop = hourlyPop;
+            this.hourlyWindDir = hourlyWindDir;
+            this.indexTypes = indexTypes;
+            this.indexNames = indexNames;
+            this.indexCategories = indexCategories;
+            this.indexTexts = indexTexts;
         }
     }
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    // Parallel-fetch pool (user 2026-12-06 perf fix): the six QWeather
+    // calls in fetch() are independent, so they run together here instead
+    // of one after another. One load at a time (see the in-flight guard
+    // in Weather.kt), so six threads is the most this pool ever needs.
+    private static final ExecutorService FETCH_POOL = Executors.newFixedThreadPool(6);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicLong LOAD_SEQ = new AtomicLong();
 
@@ -98,13 +243,38 @@ public final class QWeatherClient {
         return new String[]{"", place, String.valueOf(lat), String.valueOf(lon)};
     }
 
+    // Await one parallel fetchJson call. Mandatory: a failure is rethrown
+    // so the whole fetch fails, exactly as a direct fetchJson call did.
+    private static JSONObject awaitMandatory(Future<JSONObject> future) throws Exception {
+        try {
+            return future.get();
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            throw new Exception(cause);
+        }
+    }
+
+    // Await one parallel fetchJson call. Optional: a failure leaves that
+    // section null, exactly as the old per-call try/catch did.
+    private static JSONObject awaitOptional(Future<JSONObject> future) {
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (Exception unused) {
+            return null;
+        }
+    }
+
     private static Result fetch(Context context) throws Exception {
         SharedPreferences prefs = Config.prefs(context);
-        String key = prefs.getString("weather_qweather_key", "").trim();
+        final String key = prefs.getString("weather_qweather_key", "").trim();
         if (key.isEmpty()) {
             return null;
         }
-        String host = prefs.getString("weather_qweather_host", "").trim();
+        final String host = prefs.getString("weather_qweather_host", "").trim();
         if (host.isEmpty() || host.contains("/")) {
             return null;
         }
@@ -115,22 +285,62 @@ public final class QWeatherClient {
         if (city == null) {
             return null;
         }
-        String lat = String.format(Locale.US, "%.2f", Double.parseDouble(city[2]));
-        String lon = String.format(Locale.US, "%.2f", Double.parseDouble(city[3]));
-        JSONObject daily = fetchJson(host, key, "/weather/v1/daily/" + lat + "/" + lon + "?days=4&localTime=true&lang=zh-hans");
-        JSONObject current = fetchJson(host, key, "/weather/v1/current/" + lat + "/" + lon + "?localTime=true&lang=zh-hans");
-        JSONObject warning = null;
-        try {
-            warning = fetchJson(host, key, "/weatheralert/v1/current/" + lat + "/" + lon + "?localTime=true&lang=zh-hans");
-        } catch (Exception unused) {
-            warning = null;
-        }
-        JSONObject air = null;
-        try {
-            air = fetchJson(host, key, "/airquality/v1/current/" + lat + "/" + lon + "?lang=zh-hans");
-        } catch (Exception unused) {
-            air = null;
-        }
+        final String lat = String.format(Locale.US, "%.2f", Double.parseDouble(city[2]));
+        final String lon = String.format(Locale.US, "%.2f", Double.parseDouble(city[3]));
+        // Parallel fetch (user 2026-12-06 perf fix): the six calls below
+        // used to run one after another, so the total wait was the sum of
+        // all six round trips. They are independent — same host, key and
+        // location, different paths — so submit them together and wait for
+        // the slowest one. daily + current stay mandatory: a failure fails
+        // the whole fetch, as before. warning / air / hourly / indices
+        // stay optional: a failure leaves that section null, as before.
+        // fetchJson itself is untouched.
+        final String lang = Locale.getDefault().getLanguage().equals("zh") ? "zh-hans" : "en";
+        Future<JSONObject> dailyFuture = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
+            @Override
+            public JSONObject call() throws Exception {
+                return fetchJson(host, key, "/weather/v1/daily/" + lat + "/" + lon + "?days=7&localTime=true&lang=zh-hans");
+            }
+        });
+        Future<JSONObject> currentFuture = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
+            @Override
+            public JSONObject call() throws Exception {
+                return fetchJson(host, key, "/weather/v1/current/" + lat + "/" + lon + "?localTime=true&lang=zh-hans");
+            }
+        });
+        Future<JSONObject> warningFuture = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
+            @Override
+            public JSONObject call() throws Exception {
+                return fetchJson(host, key, "/weatheralert/v1/current/" + lat + "/" + lon + "?localTime=true&lang=zh-hans");
+            }
+        });
+        Future<JSONObject> airFuture = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
+            @Override
+            public JSONObject call() throws Exception {
+                return fetchJson(host, key, "/airquality/v1/current/" + lat + "/" + lon + "?lang=zh-hans");
+            }
+        });
+        Future<JSONObject> hourlyFuture = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
+            @Override
+            public JSONObject call() throws Exception {
+                return fetchJson(host, key, "/weather/v1/hourly/" + lat + "/" + lon + "?hours=24&localTime=true&lang=zh-hans");
+            }
+        });
+        Future<JSONObject> indicesFuture = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
+            @Override
+            public JSONObject call() throws Exception {
+                return fetchJson(host, key, "/v7/indices/1d?type=0&location=" + lon + "," + lat + "&lang=" + lang);
+            }
+        });
+        JSONObject daily = awaitMandatory(dailyFuture);
+        JSONObject current = awaitMandatory(currentFuture);
+        JSONObject warning = awaitOptional(warningFuture);
+        JSONObject air = awaitOptional(airFuture);
+        JSONObject hourly = awaitOptional(hourlyFuture);
+        // Life indices are a v7 endpoint (there is no v1 indices API); same
+        // host and key, location is "lon,lat". type=0 returns all 16 index
+        // types in one call. A failure here only hides the indices section.
+        JSONObject indices = awaitOptional(indicesFuture);
 
         JSONArray days = daily.optJSONArray("days");
         if (days == null || days.length() == 0) {
@@ -145,6 +355,24 @@ public final class QWeatherClient {
         String nowCode = codeOf(current.optJSONObject("condition"));
         String nowText = textOf(current.optJSONObject("condition"));
         String skycon = skyconFor(nowCode, isDay);
+        // Current extras the API already returns (docs: /weather/v1/current).
+        double feelsLike = valueOf(current.optJSONObject("feelsLike"));
+        double humidity = current.optDouble("humidity", Double.NaN);
+        double pressure = valueOf(current.optJSONObject("pressure"));
+        // v1 returns visibility in meters (docs: /resource/unit); Result.visibilityKm is km.
+        double visibility = valueOf(current.optJSONObject("visibility")) / 1000.0;
+        double dewPoint = valueOf(current.optJSONObject("dewPoint"));
+        double cloudCover = current.optDouble("cloudCover", Double.NaN);
+        double uvNow = current.optDouble("uvIndex", Double.NaN);
+        String windDirNow = "";
+        double windMsNow = Double.NaN;
+        double windGustMs = valueOf(current.optJSONObject("windGust"));
+        JSONObject nowWind = current.optJSONObject("wind");
+        if (nowWind != null) {
+            windMsNow = valueOf(nowWind.optJSONObject("speed"));
+            JSONObject wdir = nowWind.optJSONObject("direction");
+            if (wdir != null) windDirNow = wdir.optString("compass", "").trim();
+        }
         if (Double.isNaN(temp)) {
             return null;
         }
@@ -156,24 +384,213 @@ public final class QWeatherClient {
         if (!Double.isNaN(max)) high = (int) Math.round(max);
         if (!Double.isNaN(min)) low = (int) Math.round(min);
 
-        int[] dailyMin = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
-        int[] dailyMax = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
-        String[] dailyDay = new String[]{"", "", "", ""};
-        String[] textDay = new String[]{"", "", "", ""};
-        for (int i = 0; i < 4 && i < days.length(); i++) {
+        int[] dailyMin = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        int[] dailyMax = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        String[] dailyDay = new String[]{"", "", "", "", "", "", ""};
+        String[] textDay = new String[]{"", "", "", "", "", "", ""};
+        String[] dailyCode = new String[]{"", "", "", "", "", "", ""};
+        String[] dailyDate = new String[]{"", "", "", "", "", "", ""};
+        String[] sunrise = new String[]{"", "", "", "", "", "", ""};
+        String[] sunset = new String[]{"", "", "", "", "", "", ""};
+        double[] dailyPrecipMm = new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        double[] dailyWindMs = new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        String[] dailyWindDir = new String[]{"", "", "", "", "", "", ""};
+        double[] dailyUvMax = new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        String[] dailyMoonrise = new String[]{"", "", "", "", "", "", ""};
+        String[] dailyMoonset = new String[]{"", "", "", "", "", "", ""};
+        String[] dailyMoonPhase = new String[]{"", "", "", "", "", "", ""};
+        String[] dailyNightCode = new String[]{"", "", "", "", "", "", ""};
+        String[] dailyNightText = new String[]{"", "", "", "", "", "", ""};
+        double[] dailyPrecipProb = new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        for (int i = 0; i < 7 && i < days.length(); i++) {
             JSONObject day = days.optJSONObject(i);
             if (day == null) continue;
             JSONObject dayPart = day.optJSONObject("daytime");
             dailyDay[i] = skyconFor(codeOf(dayPart == null ? null : dayPart.optJSONObject("condition")), true);
             textDay[i] = textOf(dayPart == null ? null : dayPart.optJSONObject("condition"));
+            dailyCode[i] = codeOf(dayPart == null ? null : dayPart.optJSONObject("condition"));
+            String start = day.optString("forecastStartTime", "");
+            if (start.length() >= 10) dailyDate[i] = start.substring(0, 10);
+            JSONObject astro = day.optJSONObject("astro");
+            if (astro != null) {
+                sunrise[i] = hhmmOf(minutesOf(astro.optString("sunrise", "")));
+                sunset[i] = hhmmOf(minutesOf(astro.optString("sunset", "")));
+                dailyMoonrise[i] = hhmmOf(minutesOf(astro.optString("moonrise", "")));
+                dailyMoonset[i] = hhmmOf(minutesOf(astro.optString("moonset", "")));
+                dailyMoonPhase[i] = astro.optString("moonPhase", "").trim();
+            }
+            dailyUvMax[i] = day.optDouble("uvIndexMax", Double.NaN);
+            JSONObject nightPart = day.optJSONObject("nighttime");
+            if (nightPart != null) {
+                dailyNightCode[i] = codeOf(nightPart.optJSONObject("condition"));
+                dailyNightText[i] = textOf(nightPart.optJSONObject("condition"));
+            }
+            if (dayPart != null) {
+                JSONObject precip = dayPart.optJSONObject("precipitation");
+                if (precip != null) {
+                    dailyPrecipMm[i] = valueOf(precip.optJSONObject("amount"));
+                    dailyPrecipProb[i] = precip.optDouble("probability", Double.NaN);
+                }
+                JSONObject wind = dayPart.optJSONObject("wind");
+                if (wind != null) {
+                    dailyWindMs[i] = valueOf(wind.optJSONObject("speed"));
+                    JSONObject dir = wind.optJSONObject("direction");
+                    if (dir != null) dailyWindDir[i] = dir.optString("compass", "").trim();
+                }
+            }
             double dmin = valueOf(day.optJSONObject("temperatureMin"));
             if (!Double.isNaN(dmin)) dailyMin[i] = (int) Math.round(dmin);
             double dmax = valueOf(day.optJSONObject("temperatureMax"));
             if (!Double.isNaN(dmax)) dailyMax[i] = (int) Math.round(dmax);
         }
 
+        long[] hourlyTimeMs = new long[0];
+        int[] hourlyTempC = new int[0];
+        String[] hourlyCode = new String[0];
+        String[] hourlyText = new String[0];
+        double[] hourlyPrecipMm = new double[0];
+        double[] hourlyWindMs = new double[0];
+        int[] hourlyFeelsLikeC = new int[0];
+        double[] hourlyPop = new double[0];
+        String[] hourlyWindDir = new String[0];
+        if (hourly != null) {
+            JSONArray hours = hourly.optJSONArray("hours");
+            if (hours != null) {
+                int n = Math.min(24, hours.length());
+                hourlyTimeMs = new long[n];
+                hourlyTempC = new int[n];
+                hourlyCode = new String[n];
+                hourlyText = new String[n];
+                hourlyPrecipMm = new double[n];
+                hourlyWindMs = new double[n];
+                hourlyFeelsLikeC = new int[n];
+                hourlyPop = new double[n];
+                hourlyWindDir = new String[n];
+                for (int i = 0; i < n; i++) {
+                    JSONObject hour = hours.optJSONObject(i);
+                    hourlyTimeMs[i] = -1;
+                    hourlyTempC[i] = Integer.MIN_VALUE;
+                    hourlyCode[i] = "";
+                    hourlyText[i] = "";
+                    hourlyPrecipMm[i] = Double.NaN;
+                    hourlyWindMs[i] = Double.NaN;
+                    hourlyFeelsLikeC[i] = Integer.MIN_VALUE;
+                    hourlyPop[i] = Double.NaN;
+                    hourlyWindDir[i] = "";
+                    if (hour == null) continue;
+                    hourlyTimeMs[i] = epochOf(hour.optString("forecastTime", ""));
+                    double t = valueOf(hour.optJSONObject("temperature"));
+                    if (!Double.isNaN(t)) hourlyTempC[i] = (int) Math.round(t);
+                    double fl = valueOf(hour.optJSONObject("feelsLike"));
+                    if (!Double.isNaN(fl)) hourlyFeelsLikeC[i] = (int) Math.round(fl);
+                    hourlyCode[i] = codeOf(hour.optJSONObject("condition"));
+                    hourlyText[i] = textOf(hour.optJSONObject("condition"));
+                    JSONObject hPrecip = hour.optJSONObject("precipitation");
+                    if (hPrecip != null) {
+                        hourlyPrecipMm[i] = valueOf(hPrecip.optJSONObject("amount"));
+                        hourlyPop[i] = hPrecip.optDouble("probability", Double.NaN);
+                    }
+                    JSONObject hWind = hour.optJSONObject("wind");
+                    if (hWind != null) {
+                        hourlyWindMs[i] = valueOf(hWind.optJSONObject("speed"));
+                        JSONObject hdir = hWind.optJSONObject("direction");
+                        if (hdir != null) hourlyWindDir[i] = hdir.optString("compass", "").trim();
+                    }
+                }
+            }
+        }
+
+        // Air extras: AQI value/category split out of the combined text,
+        // primary pollutant, and the six pollutant concentrations
+        // (docs: /airquality/v1/current, pollutants[].concentration.value).
+        String aqiValue = "";
+        String aqiCategory = "";
+        double pm25 = Double.NaN;
+        double pm10 = Double.NaN;
+        double o3 = Double.NaN;
+        double no2 = Double.NaN;
+        double so2 = Double.NaN;
+        double co = Double.NaN;
+        String primaryPollutant = "";
+        if (air != null) {
+            JSONArray indexes = air.optJSONArray("indexes");
+            if (indexes != null) {
+                JSONObject chosen = null;
+                for (int i = 0; i < indexes.length(); i++) {
+                    JSONObject item = indexes.optJSONObject(i);
+                    if (item == null) continue;
+                    String code = item.optString("code", "").trim();
+                    if ("cn-mee".equals(code)) {
+                        chosen = item;
+                        break;
+                    }
+                    if (chosen == null && "cn-mee-1h".equals(code)) chosen = item;
+                }
+                if (chosen != null) {
+                    aqiValue = chosen.optString("aqiDisplay", "").trim();
+                    aqiCategory = chosen.optString("category", "").trim();
+                }
+            }
+            JSONObject primary = air.optJSONObject("primaryPollutant");
+            if (primary != null) primaryPollutant = primary.optString("name", "").trim();
+            JSONArray pollutants = air.optJSONArray("pollutants");
+            if (pollutants != null) {
+                for (int i = 0; i < pollutants.length(); i++) {
+                    JSONObject p = pollutants.optJSONObject(i);
+                    if (p == null) continue;
+                    double v = valueOf(p.optJSONObject("concentration"));
+                    if (Double.isNaN(v)) continue;
+                    switch (p.optString("code", "")) {
+                        case "pm2p5": pm25 = v; break;
+                        case "pm10": pm10 = v; break;
+                        case "o3": o3 = v; break;
+                        case "no2": no2 = v; break;
+                        case "so2": so2 = v; break;
+                        case "co": co = v; break;
+                        default: break;
+                    }
+                }
+            }
+        }
+
+        // Life indices: keep only entries with a name and a category; the
+        // API returns one entry per type for today (type=0 asks for all).
+        java.util.ArrayList<String> idxTypes = new java.util.ArrayList<>();
+        java.util.ArrayList<String> idxNames = new java.util.ArrayList<>();
+        java.util.ArrayList<String> idxCategories = new java.util.ArrayList<>();
+        java.util.ArrayList<String> idxTexts = new java.util.ArrayList<>();
+        if (indices != null) {
+            JSONArray list = indices.optJSONArray("daily");
+            if (list != null) {
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject item = list.optJSONObject(i);
+                    if (item == null) continue;
+                    String name = item.optString("name", "").trim();
+                    String category = item.optString("category", "").trim();
+                    if (name.isEmpty() || category.isEmpty()) continue;
+                    idxTypes.add(item.optString("type", "").trim());
+                    idxNames.add(name);
+                    idxCategories.add(category);
+                    idxTexts.add(item.optString("text", "").trim());
+                }
+            }
+        }
+        String[] indexTypes = idxTypes.toArray(new String[0]);
+        String[] indexNames = idxNames.toArray(new String[0]);
+        String[] indexCategories = idxCategories.toArray(new String[0]);
+        String[] indexTexts = idxTexts.toArray(new String[0]);
+
         return new Result(city[1], temp, skycon, high, low, pickAlertTitle(warning),
-                dailyMin, dailyMax, dailyDay, textDay, isDay, pickAqiText(air), nowText);
+                dailyMin, dailyMax, dailyDay, textDay, isDay, pickAqiText(air), nowText, nowCode,
+                dailyCode, dailyDate, sunrise, sunset, dailyPrecipMm, dailyWindMs, dailyWindDir,
+                hourlyTimeMs, hourlyTempC, hourlyCode, hourlyText, hourlyPrecipMm, hourlyWindMs,
+                feelsLike, humidity, pressure, visibility, dewPoint,
+                cloudCover, uvNow, windDirNow, windMsNow, windGustMs,
+                aqiValue, aqiCategory, pm25, pm10, o3, no2, so2, co, primaryPollutant,
+                dailyUvMax, dailyMoonrise, dailyMoonset, dailyMoonPhase,
+                dailyNightCode, dailyNightText, dailyPrecipProb,
+                hourlyFeelsLikeC, hourlyPop, hourlyWindDir,
+                indexTypes, indexNames, indexCategories, indexTexts);
     }
 
     private static String pickAlertTitle(JSONObject warning) {
@@ -344,6 +761,11 @@ public final class QWeatherClient {
         } catch (NumberFormatException unused) {
             return -1;
         }
+    }
+
+    private static String hhmmOf(int minutes) {
+        if (minutes < 0) return "";
+        return String.format(Locale.US, "%02d:%02d", minutes / 60, minutes % 60);
     }
 
     private static String codeOf(JSONObject condition) {
