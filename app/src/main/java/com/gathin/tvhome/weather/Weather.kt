@@ -69,6 +69,17 @@ data class WeatherNow(val celsius: Int, val kind: WeatherKind, val day: Boolean,
 
 data class DayForecast(val day: Int, val dayText: String?, val high: Int?, val low: Int?)
 
+// Weather page data (QWeather-only, separate from the home-screen state above).
+data class HourForecast(val timeMs: Long, val tempC: Int?, val code: String, val precipMm: Double?, val windMs: Double?, val feelsLike: Int? = null, val pop: Double? = null, val windDir: String? = null, val text: String? = null)
+
+data class WeatherPageDay(val date: String?, val code: String, val text: String?, val high: Int?, val low: Int?, val sunrise: String?, val sunset: String?, val precipMm: Double?, val windMs: Double?, val windDir: String?, val uvMax: Double? = null, val moonrise: String? = null, val moonset: String? = null, val moonPhase: String? = null, val nightText: String? = null, val precipProb: Double? = null)
+
+// One life-index entry from /v7/indices/1d (name/category/text come from
+// the API in the request language, so no local strings are needed).
+data class LifeIndex(val type: String, val name: String, val category: String, val text: String?)
+
+data class WeatherPageData(val city: String, val tempC: Int, val code: String, val text: String?, val day: Boolean, val high: Int?, val low: Int?, val alertTitle: String?, val days: List<WeatherPageDay>, val hours: List<HourForecast>, val feelsLike: Int? = null, val humidity: Double? = null, val pressure: Double? = null, val visibility: Double? = null, val dewPoint: Int? = null, val cloudCover: Double? = null, val uvIndex: Double? = null, val windDir: String? = null, val windMs: Double? = null, val windGust: Double? = null, val aqiValue: String? = null, val aqiCategory: String? = null, val pm25: Double? = null, val pm10: Double? = null, val o3: Double? = null, val no2: Double? = null, val so2: Double? = null, val co: Double? = null, val primaryPollutant: String? = null, val indices: List<LifeIndex> = emptyList())
+
 object Weather {
     private const val TAG = "AerialWeather"
     private const val PREFS = "weather"
@@ -85,6 +96,23 @@ object Weather {
     var alertTitle by mutableStateOf<String?>(null); private set
 
     var chosen by mutableStateOf(false); private set
+
+    var pageData by mutableStateOf<WeatherPageData?>(null); private set
+
+    // True once the first page load has delivered data, and stays true
+    // afterwards (user 2026-12-06 narrow recomposition): HomeScreen reads
+    // only this flag, never pageData itself, so a refresh that only
+    // replaces the data object does not recompose HomeScreen — only
+    // WeatherShelf, which reads pageData, re-runs. Never reset to false:
+    // pageData is only ever assigned a non-null value, never cleared.
+    var hasPageData by mutableStateOf(false); private set
+
+    var pageLoading by mutableStateOf(false); private set
+
+    var pageKeyMissing by mutableStateOf(false); private set
+
+    // True when the last page refresh failed and there is no data to show.
+    var pageError by mutableStateOf(false); private set
 
     private lateinit var prefs: SharedPreferences
     private lateinit var app: Context
@@ -149,6 +177,11 @@ object Weather {
 
     fun refreshClockTick() {
         if (!started) return
+        // Throttle like refreshOnResume (user 2026-12-05 perf fix,
+        // cause 3): the 10-minute tick fires on the :00/:10/:20...
+        // boundaries, but never fetch when the last attempt is under
+        // 10 minutes old.
+        if (System.currentTimeMillis() - lastAttempt < REFRESH_MS) return
         refresh()
     }
 
@@ -220,16 +253,154 @@ object Weather {
         }
     }
 
+    // Single QWeather fetch path for the home screen and the weather page
+    // (user decision 2026-12-03): one load, one throttle, one in-flight
+    // guard. The same Result feeds both states, so home and page can never
+    // disagree, and opening the page no longer fetches fresh every time.
+    private var lastPageAttempt = 0L
+    private var qweatherInFlight = false
+
     private fun qweatherRefresh() {
         lastAttempt = System.currentTimeMillis()
+        lastPageAttempt = lastAttempt
+        loadQWeatherShared()
+    }
+
+    // The only QWeatherClient.load call on the refresh path. Returns false
+    // when a load is already in flight (the in-flight load delivers to
+    // both states). The home state is only updated when QWeather is the
+    // home source; the page always uses QWeather by decision.
+    private fun loadQWeatherShared(): Boolean {
+        if (qweatherInFlight) return false
+        qweatherInFlight = true
         QWeatherClient.load(app) { result ->
-            if (weatherSource != "qweather") return@load
             if (result == null) {
+                qweatherInFlight = false
                 failed = true
+                pageLoading = false
+                pageError = true
                 return@load
             }
-            applyQWeatherResult(result)
+            // Capture the source on the main thread: the callback runs on
+            // MAIN (see QWeatherClient.load), the build below does not.
+            val isQWeather = weatherSource == "qweather"
+            // Build off the main thread (user 2026-12-06 perf fix, cause
+            // 3): constructing the whole WeatherPageData (7 days + 24
+            // hours + 16 life indices) and the home WeatherNow used to
+            // run on the main thread. Only the assignments below stay on
+            // the main thread; the built values are identical.
+            scope.launch(Dispatchers.Default) {
+                val builtPage = buildPageData(result)
+                val builtHome = if (isQWeather) buildHomeWeather(result) else null
+                withContext(Dispatchers.Main) {
+                    qweatherInFlight = false
+                    if (builtHome != null) {
+                        failed = false
+                        // No-op refresh skip (user 2026-12-06 narrow
+                        // recomposition): only assign a value that
+                        // actually changed, so an unchanged refresh
+                        // notifies no reader at all. lastAttempt is a
+                        // plain var, not state, so it is set as before.
+                        if (builtHome.now != now) now = builtHome.now
+                        if (builtHome.alertTitle != alertTitle) alertTitle = builtHome.alertTitle
+                        if (builtHome.place != place) place = builtHome.place
+                        if (builtHome.chosen != chosen) chosen = builtHome.chosen
+                        lastAttempt = System.currentTimeMillis()
+                    }
+                    // Same skip for the page data: WeatherPageData is a
+                    // data class, so equality is by value. An unchanged
+                    // refresh leaves pageData untouched and no reader
+                    // recomposes; a changed one replaces it as before.
+                    if (builtPage != pageData) {
+                        pageData = builtPage
+                    }
+                    hasPageData = true
+                    pageLoading = false
+                    pageKeyMissing = false
+                    pageError = false
+                }
+            }
         }
+        return true
+    }
+
+    // Pure builder: no state is written here, so it can run on a background
+    // thread (see loadQWeatherShared). Body unchanged from applyPageResult.
+    private fun buildPageData(result: QWeatherClient.Result): WeatherPageData {
+        return WeatherPageData(
+            city = result.city,
+            tempC = result.temperatureC.roundToInt(),
+            code = result.nowCode,
+            text = result.nowText.takeIf { it.isNotEmpty() },
+            day = result.day,
+            high = result.highC,
+            low = result.lowC,
+            alertTitle = result.alertTitle,
+            days = (0..6).map { i ->
+                WeatherPageDay(
+                    date = result.dailyDate.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    code = result.dailyCode.getOrNull(i).orEmpty(),
+                    text = result.dailyTextDay.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    high = result.dailyMaxC.getOrNull(i)?.takeIf { it != Int.MIN_VALUE },
+                    low = result.dailyMinC.getOrNull(i)?.takeIf { it != Int.MIN_VALUE },
+                    sunrise = result.sunrise.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    sunset = result.sunset.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    precipMm = result.dailyPrecipMm.getOrNull(i)?.takeIf { !it.isNaN() },
+                    windMs = result.dailyWindMs.getOrNull(i)?.takeIf { !it.isNaN() },
+                    windDir = result.dailyWindDir.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    uvMax = result.dailyUvMax.getOrNull(i)?.takeIf { !it.isNaN() },
+                    moonrise = result.dailyMoonrise.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    moonset = result.dailyMoonset.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    moonPhase = result.dailyMoonPhase.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    nightText = result.dailyNightText.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    precipProb = result.dailyPrecipProb.getOrNull(i)?.takeIf { !it.isNaN() },
+                )
+            },
+            hours = result.hourlyTimeMs.indices.mapNotNull { i ->
+                val timeMs = result.hourlyTimeMs[i]
+                if (timeMs < 0) null
+                else HourForecast(
+                    timeMs = timeMs,
+                    tempC = result.hourlyTempC.getOrNull(i)?.takeIf { it != Int.MIN_VALUE },
+                    code = result.hourlyCode.getOrNull(i).orEmpty(),
+                    precipMm = result.hourlyPrecipMm.getOrNull(i)?.takeIf { !it.isNaN() },
+                    windMs = result.hourlyWindMs.getOrNull(i)?.takeIf { !it.isNaN() },
+                    feelsLike = result.hourlyFeelsLikeC.getOrNull(i)?.takeIf { it != Int.MIN_VALUE },
+                    pop = result.hourlyPop.getOrNull(i)?.takeIf { !it.isNaN() },
+                    windDir = result.hourlyWindDir.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    text = result.hourlyText.getOrNull(i)?.takeIf { it.isNotBlank() },
+                )
+            },
+            feelsLike = result.feelsLikeC.takeIf { !it.isNaN() }?.roundToInt(),
+            humidity = result.humidity.takeIf { !it.isNaN() },
+            pressure = result.pressureHpa.takeIf { !it.isNaN() },
+            visibility = result.visibilityKm.takeIf { !it.isNaN() },
+            dewPoint = result.dewPointC.takeIf { !it.isNaN() }?.roundToInt(),
+            cloudCover = result.cloudCover.takeIf { !it.isNaN() },
+            uvIndex = result.uvIndexNow.takeIf { !it.isNaN() },
+            windDir = result.windDirNow.takeIf { it.isNotEmpty() },
+            windMs = result.windMsNow.takeIf { !it.isNaN() },
+            windGust = result.windGustMs.takeIf { !it.isNaN() },
+            aqiValue = result.aqiValue.takeIf { it.isNotEmpty() },
+            aqiCategory = result.aqiCategory.takeIf { it.isNotEmpty() },
+            pm25 = result.pm25.takeIf { !it.isNaN() },
+            pm10 = result.pm10.takeIf { !it.isNaN() },
+            o3 = result.o3.takeIf { !it.isNaN() },
+            no2 = result.no2.takeIf { !it.isNaN() },
+            so2 = result.so2.takeIf { !it.isNaN() },
+            co = result.co.takeIf { !it.isNaN() },
+            primaryPollutant = result.primaryPollutant.takeIf { it.isNotEmpty() },
+            indices = result.indexNames.indices.mapNotNull { i ->
+                val name = result.indexNames[i]
+                val category = result.indexCategories.getOrNull(i).orEmpty()
+                if (name.isBlank() || category.isBlank()) null else LifeIndex(
+                    type = result.indexTypes.getOrNull(i).orEmpty(),
+                    name = name,
+                    category = category,
+                    text = result.indexTexts.getOrNull(i)?.takeIf { it.isNotEmpty() },
+                )
+            },
+        )
     }
 
     private fun forecastDays(result: QWeatherClient.Result): List<DayForecast> {
@@ -243,11 +414,25 @@ object Weather {
         }
     }
 
-    private fun applyQWeatherResult(result: QWeatherClient.Result) {
-        failed = false
+    // Built home-screen weather state, without the state writes (user
+    // 2026-12-06 perf fix): the values are built on a background thread
+    // and only assigned on the main thread, in loadQWeatherShared.
+    private class BuiltHomeWeather(
+        val now: WeatherNow,
+        val alertTitle: String?,
+        val place: String?,
+        val chosen: Boolean,
+    )
+
+    // Pure builder: no state is written here, so it can run on a background
+    // thread (see loadQWeatherShared). The prefs cache write is thread-safe
+    // (edit {} applies asynchronously) and stays with the build, so the
+    // main thread only does the assignments. Values unchanged from
+    // applyQWeatherResult.
+    private fun buildHomeWeather(result: QWeatherClient.Result): BuiltHomeWeather {
         val kind = kindFromSkycon(result.skycon)
         val forecast = forecastDays(result)
-        now = WeatherNow(
+        val builtNow = WeatherNow(
             celsius = result.temperatureC.roundToInt(),
             kind = kind,
             day = result.day,
@@ -257,9 +442,6 @@ object Weather {
             aqi = result.aqi,
             conditionText = result.nowText.takeIf { it.isNotEmpty() },
         )
-        alertTitle = result.alertTitle
-        place = result.city
-        chosen = chosenCity().isNotEmpty() || prefs.getBoolean("chosen", false)
         prefs.edit {
             putLong("fetched_at", System.currentTimeMillis())
             putString("forecast_date", LocalDate.now().toString())
@@ -285,7 +467,41 @@ object Weather {
             if (result.nowText.isEmpty()) remove("condition_text") else putString("condition_text", result.nowText)
             if (result.alertTitle.isNullOrEmpty()) remove("alert_title") else putString("alert_title", result.alertTitle)
         }
+        return BuiltHomeWeather(
+            now = builtNow,
+            alertTitle = result.alertTitle,
+            place = result.city,
+            chosen = chosenCity().isNotEmpty() || prefs.getBoolean("chosen", false),
+        )
     }
+
+    // Weather page: QWeather-only data. The page and the home screen share
+    // one fetch path (loadQWeatherShared): the page always uses QWeather
+    // by decision, even when the home source is Open-Meteo — in that case
+    // the shared load feeds the page only, and the home state is untouched.
+
+    // The page shares the home weather's refresh rhythm (10-minute window,
+    // same as REFRESH_MS): opening it shows the cached pageData at once
+    // and only loads when the shared window has passed. A home refresh
+    // counts as a page refresh and vice versa — lastPageAttempt moves on
+    // both paths — so the page never triggers a redundant load. An empty
+    // cache always loads; retry and city changes force a load.
+    fun refreshPage(force: Boolean = false) {
+        if (!started) return
+        if (!qweatherKeySet() || !qweatherHostSet()) {
+            pageKeyMissing = true
+            pageLoading = false
+            pageError = false
+            return
+        }
+        if (!force && pageData != null && System.currentTimeMillis() - lastPageAttempt < REFRESH_MS) return
+        pageLoading = true
+        pageError = false
+        lastPageAttempt = System.currentTimeMillis()
+        if (!loadQWeatherShared()) pageLoading = false
+    }
+
+    fun currentCityName(): String = place ?: ""
 
     fun refreshIfStale(networkCameUp: Boolean = false) {
         if (!started) return
