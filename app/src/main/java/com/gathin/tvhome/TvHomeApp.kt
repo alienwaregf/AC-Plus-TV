@@ -19,6 +19,9 @@ class TvHomeApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Move re-fetchable files out of filesDir into cacheDir, before the
+        // owners of the moved files init (see CacheMigration).
+        runCatching { CacheMigration.run(this) }
         Wallpapers.init(this)
         TmdbTrending.init(this)
         Ratings.init(this)
