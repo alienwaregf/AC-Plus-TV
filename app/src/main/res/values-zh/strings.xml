@@ -10,7 +10,7 @@
     <string name="cc_settings">设置</string>
     <string name="cc_muted">已静音</string>
     <string name="cc_volume_external">外接</string>
-    <string name="cc_home_default">AC+ TV Launcher 是默认桌面</string>
+    <string name="cc_home_default">AC+ 是默认桌面</string>
     <string name="cc_home_guarded">桌面守护已开启</string>
     <string name="cc_home_not_default">尚未设为默认桌面</string>
     <string name="cc_setup_title">设为主屏幕</string>
