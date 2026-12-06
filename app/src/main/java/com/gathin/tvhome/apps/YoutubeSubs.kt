@@ -78,6 +78,16 @@ object YoutubeSubs {
     private val kwVideosByPkg = HashMap<String, List<YtVideo>>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val diffMutex = Mutex()
+    // One fetch mutex per package (N-03): the tick and the focus trigger
+    // can both pass the TTL check for the same package; the second one
+    // re-checks the TTL inside the lock and skips the duplicate round.
+    // Subs and keywords modes are mutually exclusive per package, so one
+    // mutex per package never blocks the other mode.
+    private val fetchMutexes = mutableMapOf<String, Mutex>()
+
+    private fun fetchMutex(pkg: String): Mutex = synchronized(lock) {
+        fetchMutexes.getOrPut(pkg) { Mutex() }
+    }
 
     fun init(context: Context) {
         if (started) return
@@ -233,30 +243,39 @@ object YoutubeSubs {
         if (now - fetchedAt(pkg) < TTL_MS && cached.isNotEmpty()) return
         if (blocked()) return
         if (failedRecently(pkg, "subs")) return
-        val perChannel = runCatching {
-            fetchByRss(handles)
-        }.getOrElse {
-            markFailed(pkg, "subs")
-            Log.w(TAG, "youtube subs fetch failed", it)
-            return
+        fetchMutex(pkg).withLock {
+            // Re-check inside the lock: another trigger may have just
+            // refreshed while this one was waiting for the mutex.
+            val at = System.currentTimeMillis()
+            val fresh = synchronized(lock) { videosByPkg[pkg] ?: emptyList() }
+            if (at - fetchedAt(pkg) < TTL_MS && fresh.isNotEmpty()) return
+            if (blocked()) return
+            if (failedRecently(pkg, "subs")) return
+            val perChannel = runCatching {
+                fetchByRss(handles)
+            }.getOrElse {
+                markFailed(pkg, "subs")
+                Log.w(TAG, "youtube subs fetch failed", it)
+                return
+            }
+            val pooled = poolVideos(perChannel)
+            if (pooled.isEmpty()) {
+                markFailed(pkg, "subs")
+                return
+            }
+            val checked = checkMaxres(pooled, perChannel)
+            if (checked.isEmpty()) {
+                markFailed(pkg, "subs")
+                return
+            }
+            clearFailed(pkg, "subs")
+            val videos = dropDuplicateShorts(applyChineseTitles(checked))
+            diffMutex.withLock {
+                if (subs(pkg) != handles) return
+                saveVideos(pkg, videos)
+            }
+            changed()
         }
-        val pooled = poolVideos(perChannel)
-        if (pooled.isEmpty()) {
-            markFailed(pkg, "subs")
-            return
-        }
-        val checked = checkMaxres(pooled, perChannel)
-        if (checked.isEmpty()) {
-            markFailed(pkg, "subs")
-            return
-        }
-        clearFailed(pkg, "subs")
-        val videos = dropDuplicateShorts(applyChineseTitles(checked))
-        diffMutex.withLock {
-            if (subs(pkg) != handles) return
-            saveVideos(pkg, videos)
-        }
-        changed()
     }
 
     suspend fun refreshAllIfStale() {
@@ -273,73 +292,107 @@ object YoutubeSubs {
         if (now - fetchedAt(pkg, "yt_kw_cards") < TTL_MS && cached.isNotEmpty()) return
         if (blocked()) return
         if (failedRecently(pkg, "keywords")) return
-        val perKeyword = runCatching {
-            fetchBySearch(words)
-        }.getOrElse {
-            markFailed(pkg, "keywords")
-            Log.w(TAG, "youtube keyword fetch failed", it)
-            return
+        fetchMutex(pkg).withLock {
+            // Re-check inside the lock: another trigger may have just
+            // refreshed while this one was waiting for the mutex.
+            val at = System.currentTimeMillis()
+            val fresh = synchronized(lock) { kwVideosByPkg[pkg] ?: emptyList() }
+            if (at - fetchedAt(pkg, "yt_kw_cards") < TTL_MS && fresh.isNotEmpty()) return
+            if (blocked()) return
+            if (failedRecently(pkg, "keywords")) return
+            val perKeyword = runCatching {
+                fetchBySearch(words)
+            }.getOrElse {
+                markFailed(pkg, "keywords")
+                Log.w(TAG, "youtube keyword fetch failed", it)
+                return
+            }
+            val pooled = poolVideos(perKeyword)
+            if (pooled.isEmpty()) {
+                markFailed(pkg, "keywords")
+                return
+            }
+            val checked = checkMaxres(pooled, perKeyword)
+            if (checked.isEmpty()) {
+                markFailed(pkg, "keywords")
+                return
+            }
+            clearFailed(pkg, "keywords")
+            // Dedupe before topping up, so the per-keyword count only counts
+            // survivors; the top-up itself skips Shorts the final dedupe
+            // would drop, so a keyword topped up to 3 stays at 3.
+            val deduped = dropDuplicateShorts(checked)
+            val toppedUp = ensureMinPerKeyword(deduped, perKeyword)
+            if (toppedUp == null) {
+                markFailed(pkg, "keywords")
+                return
+            }
+            val final = dropDuplicateShorts(toppedUp)
+            diffMutex.withLock {
+                if (keywords(pkg) != words) return
+                saveVideos(pkg, final, "yt_kw_cards")
+            }
+            changed()
         }
-        val pooled = poolVideos(perKeyword)
-        if (pooled.isEmpty()) {
-            markFailed(pkg, "keywords")
-            return
-        }
-        val checked = checkMaxres(pooled, perKeyword)
-        if (checked.isEmpty()) {
-            markFailed(pkg, "keywords")
-            return
-        }
-        clearFailed(pkg, "keywords")
-        val final = dropDuplicateShorts(ensureMinPerKeyword(checked, perKeyword))
-        diffMutex.withLock {
-            if (keywords(pkg) != words) return
-            saveVideos(pkg, final, "yt_kw_cards")
-        }
-        changed()
     }
 
     private suspend fun applySubsDiff(pkg: String, newHandles: List<String>) {
         if (!started) return
         if (blocked()) return
-        diffMutex.withLock {
-            val cached = synchronized(lock) { videosByPkg[pkg] ?: readVideos(pkg) }
-            if (newHandles.isEmpty()) {
-                if (cached.isEmpty()) return
+        // Work out which handles are new without holding diffMutex: the
+        // fetch below takes up to ~45s (1.5s per channel) and must not
+        // block the refresh paths' save sections.
+        val cached = synchronized(lock) { videosByPkg[pkg] ?: readVideos(pkg) }
+        if (newHandles.isEmpty()) {
+            diffMutex.withLock {
+                if (subs(pkg) != newHandles) return
+                val fresh = synchronized(lock) { videosByPkg[pkg] ?: readVideos(pkg) }
+                if (fresh.isEmpty()) return
                 saveVideos(pkg, emptyList())
                 changed()
-                return
             }
-            val newSet = newHandles.toSet()
-            val cachedHandles = cached.mapNotNull { it.handle.ifBlank { null } }.toSet()
-            val removed = cachedHandles - newSet
-            val added = newHandles.filter { it !in cachedHandles }
-            if (removed.isEmpty() && added.isEmpty()) return
-            val kept = cached.filter { it.handle.isBlank() || it.handle !in removed }
-            val logosAtBefore = prefs.getLong("yt_logos_at_", 0L)
-            val fetched: List<List<YtVideo>> = if (added.isEmpty()) {
-                emptyList()
-            } else {
-                try {
-                    fetchByRss(added)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "youtube subs incremental fetch failed", e)
-                    markFailed(pkg, "subs")
-                    return
-                }
-            }
-            if (added.isNotEmpty() && fetched.size < added.size) {
-                prefs.edit().putLong("yt_logos_at_", logosAtBefore).apply()
-                // A newly added channel failed to fetch: do not save, so the
-                // cards timestamp is not stamped and refreshIfStale retries
-                // after the 3-minute failure backoff instead of waiting out
-                // the 30-minute TTL with no card for the new channel.
+            return
+        }
+        val newSet = newHandles.toSet()
+        val cachedHandles = cached.mapNotNull { it.handle.ifBlank { null } }.toSet()
+        val removed = cachedHandles - newSet
+        val added = newHandles.filter { it !in cachedHandles }
+        if (removed.isEmpty() && added.isEmpty()) return
+        val logosAtBefore = prefs.getLong("yt_logos_at_", 0L)
+        val fetched: List<List<YtVideo>> = if (added.isEmpty()) {
+            emptyList()
+        } else {
+            try {
+                fetchMutex(pkg).withLock { fetchByRss(added) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "youtube subs incremental fetch failed", e)
                 markFailed(pkg, "subs")
                 return
             }
-            val perChannel = groupKeptByHandle(kept) + fetched
+        }
+        if (added.isNotEmpty() && fetched.size < added.size) {
+            prefs.edit().putLong("yt_logos_at_", logosAtBefore).apply()
+            // A newly added channel failed to fetch: do not save, so the
+            // cards timestamp is not stamped and refreshIfStale retries
+            // after the 3-minute failure backoff instead of waiting out
+            // the 30-minute TTL with no card for the new channel.
+            markFailed(pkg, "subs")
+            return
+        }
+        diffMutex.withLock {
+            // The subscriptions may have changed again while the fetch
+            // ran: drop this result instead of overwriting the newer one.
+            if (subs(pkg) != newHandles) return
+            val fresh = synchronized(lock) { videosByPkg[pkg] ?: readVideos(pkg) }
+            val freshHandles = fresh.mapNotNull { it.handle.ifBlank { null } }.toSet()
+            val kept = fresh.filter { it.handle.isBlank() || it.handle !in (freshHandles - newSet) }
+            // Only merge fetched groups for handles still missing; a
+            // concurrent refresh may already have fetched some of them.
+            val stillMissing = added.filter { it !in freshHandles }.toSet()
+            val fetchedKept = fetched.filter { group -> group.firstOrNull()?.handle in stillMissing }
+            val perChannel = groupKeptByHandle(kept) + fetchedKept
             val pooled = poolVideos(perChannel)
             if (pooled.isEmpty()) {
                 markFailed(pkg, "subs")
@@ -611,7 +664,7 @@ object YoutubeSubs {
         return kept.sortedByDescending { it.publishedAt }
     }
 
-    private suspend fun ensureMinPerKeyword(checked: List<YtVideo>, perKeyword: List<List<YtVideo>>): List<YtVideo> {
+    private suspend fun ensureMinPerKeyword(checked: List<YtVideo>, perKeyword: List<List<YtVideo>>): List<YtVideo>? {
         val minPerKeyword = 3
         val result = checked.toMutableList()
         for (list in perKeyword) {
@@ -624,8 +677,20 @@ object YoutubeSubs {
                 if (have >= minPerKeyword) break
                 currentCoroutineContext().ensureActive()
                 delay(1500)
-                val short = isShort(candidate.id) ?: continue
-                val cover = if (maxresOk(candidate.id) ?: continue) "https://i.ytimg.com/vi/${candidate.id}/maxresdefault.jpg" else "https://i.ytimg.com/vi/${candidate.id}/hqdefault.jpg"
+                // A failed probe is unknown, not "not a Short": abort the
+                // whole top-up (the caller marks the round failed and
+                // does not save) instead of topping up on wrong data.
+                val short = isShort(candidate.id) ?: return null
+                // A Short that duplicates a long video already in the
+                // result would be dropped by the final dedupe; skip it
+                // so the top-up actually reaches 3 instead of dropping
+                // back to 2.
+                if (short) {
+                    val author = authorKey(candidate)
+                    if (author.isNotBlank() && candidate.title.isNotBlank() &&
+                        result.any { !it.isShort && authorKey(it) == author && it.title == candidate.title }) continue
+                }
+                val cover = if (maxresOk(candidate.id) ?: return null) "https://i.ytimg.com/vi/${candidate.id}/maxresdefault.jpg" else "https://i.ytimg.com/vi/${candidate.id}/hqdefault.jpg"
                 if (result.size >= MAX_ITEMS) {
                     val counts = result.groupingBy { it.handle }.eachCount()
                     val victim = result.filter { (counts[it.handle] ?: 0) > minPerKeyword }.minByOrNull { it.publishedAt } ?: break
@@ -945,7 +1010,9 @@ object YoutubeSubs {
             }
         } catch (t: Throwable) {
             Log.w(TAG, "youtube isShort $id failed", t)
-            false
+            // A failed probe is unknown, not "not a Short": the caller
+            // aborts/skips instead of storing the wrong answer.
+            null
         }
     }
 
