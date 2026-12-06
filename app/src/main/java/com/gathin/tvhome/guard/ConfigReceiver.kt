@@ -153,7 +153,7 @@ class ConfigReceiver : BroadcastReceiver() {
         }
         if (intent.hasExtra("update_test")) {
             Updates.testApk = if (intent.getBooleanExtra("update_test", false)) {
-                java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "update-test.apk")
+                java.io.File(context.getExternalFilesDir(null) ?: context.cacheDir, "update-test.apk")
             } else null
         }
         if (intent.getBooleanExtra("update_test_self", false)) Updates.testApk = java.io.File(context.applicationInfo.sourceDir)
@@ -214,6 +214,7 @@ class ConfigReceiver : BroadcastReceiver() {
             HomeGuardService.refreshCecHome()
         }
         GuardSetup.ensureEnabled(context)
-        resultData = "keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}"
+        resultData = "keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}" +
+            (GuardSetup.keepAdbEnded(context)?.let { " keep_adb_ended=($it)" } ?: "")
     }
 }
