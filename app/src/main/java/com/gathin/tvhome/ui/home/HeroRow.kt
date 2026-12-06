@@ -32,11 +32,15 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gathin.tvhome.tmdb.TrendingImages
 import com.gathin.tvhome.tmdb.TmdbItem
+import com.gathin.tvhome.ui.components.isSelect
 import com.gathin.tvhome.ui.theme.LocalReducedMotion
 import com.gathin.tvhome.ui.theme.Motion
 import com.gathin.tvhome.wallpaper.Images
@@ -233,6 +237,9 @@ fun HeroRow(
     screensaverVisible: Boolean = false,
     onTrailerPlayingChanged: (Boolean) -> Unit = {},
     onTrailerEnded: () -> Unit = {},
+    // Called when the user presses OK on the focused hero: jump to the
+    // YouTube app and play this slide's trailer.
+    onOk: () -> Unit = {},
 ) {
     if (items.isEmpty()) return
     val item = items[index.coerceIn(items.indices)]
@@ -354,7 +361,15 @@ fun HeroRow(
         animationSpec = tween(durationMillis = 300),
         label = "hero-alpha",
     )
-    Box(modifier.fillMaxWidth().clipToBounds().focusRequester(focusRequester).focusable().graphicsLayer { alpha = heroAlpha }) {
+    Box(
+        modifier.fillMaxWidth().clipToBounds().focusRequester(focusRequester).focusable()
+            .onKeyEvent { e ->
+                if (!e.isSelect()) return@onKeyEvent false
+                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onOk()
+                true
+            }
+            .graphicsLayer { alpha = heroAlpha }
+    ) {
         TrendingSlideImages(slide)
         if (showTrailer && activeTrailerKey.isNotBlank()) {
             key(activeTrailerKey) {
