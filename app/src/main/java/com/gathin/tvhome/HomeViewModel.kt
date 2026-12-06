@@ -462,12 +462,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshSystem() {
         viewModelScope.launch {
             val ctx = context
-            val (n, v, s) = withContext(Dispatchers.Default) {
-                Triple(SystemProbe.network(ctx), SystemProbe.volume(ctx), SystemProbe.sources(ctx))
-            }
+            val s = withContext(Dispatchers.Default) { SystemProbe.sources(ctx) }
             homeStatus = withContext(Dispatchers.Default) { SystemProbe.homeStatus(ctx) }
             val level = withContext(Dispatchers.Default) { Brightness.level(ctx) }
-            network = n; volume = v
+            // The network and the volume read now, not before the reads above: a change they
+            // announce while those reads ran set the newer state (refreshNetwork, refreshVolume),
+            // and the older one read before them came in after it.
+            // Sony BRAVIA VH21 (Android 12) unmutes music some time after waking, with no volume
+            // change, and Control Center said muted for as long as Aerial stayed in front while
+            // dumpsys said "Muted: false" (issue #1530, the reporter's 20 s log).
+            // Xiaomi MiTV4-ANSM0 (Android 6) on a cable from power-on: its network callback came
+            // two seconds after Home resumed, while the apps were still loading, and the status
+            // pill showed offline until another app had been opened (issue #1889, the reporter's
+            // log). With no picture_backlight there, the brightness read probes the panel over
+            // binder, and the inputs go through Xiaomi's player: both can take that long at boot.
+            network = SystemProbe.network(ctx)
+            volume = SystemProbe.volume(ctx)
             fun shown(list: List<TvSource>) = list.map { listOf(it.id, it.label, it.deviceName, it.intent.toUri(0)) }
             if (shown(s) != shown(sources)) { sources = s; arrange() } else sources = s
             brightness = level
@@ -493,6 +503,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshPanel() {
+        volume = SystemProbe.volume(context)
         viewModelScope.launch {
             val ctx = context
             homeStatus = withContext(Dispatchers.Default) { SystemProbe.homeStatus(ctx) }
