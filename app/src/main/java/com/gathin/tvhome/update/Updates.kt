@@ -235,6 +235,7 @@ object Updates {
                 ready == null -> Failure.Download
                 !sameSigner(app, ready) -> Failure.NotOfficial
                 versionCode(ready) < BuildConfig.VERSION_CODE -> Failure.NotNewer
+                testApk == null && available != null && ready.versionName?.substringBefore('-') != available -> Failure.NotNewer
                 else -> null
             }
             if (failure != null) {
@@ -677,12 +678,12 @@ object Updates {
         else Intent.FLAG_ACTIVITY_NEW_TASK
 
     private fun openInstaller(context: Context, app: Context, file: File): Boolean {
-        val uri = if (Build.VERSION.SDK_INT >= 24) FileProvider.getUriForFile(app, "${app.packageName}.files", file)
-        else Uri.fromFile(file)
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or installerFlags(app))
         return try {
+            val uri = if (Build.VERSION.SDK_INT >= 24) FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+            else Uri.fromFile(file)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or installerFlags(app))
             GuardSetup.noteInstallerOpened(app)
             context.startActivity(intent)
             install = Install.Opened
@@ -693,6 +694,9 @@ object Updates {
             false
         } catch (e: SecurityException) {
             Log.w(TAG, "installer refused", e)
+            false
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "bad file provider", e)
             false
         }
     }
