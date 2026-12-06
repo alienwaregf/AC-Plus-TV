@@ -28,6 +28,7 @@ import com.gathin.tvhome.ratings.TraktRatings
 import com.gathin.tvhome.system.Diagnostics
 import com.gathin.tvhome.system.currentNetwork
 import com.gathin.tvhome.settings.FocusStyle
+import com.gathin.tvhome.Config
 import com.gathin.tvhome.R
 import com.gathin.tvhome.SystemSlimmingActivity
 import com.gathin.tvhome.WEATHER_TILE_KEY
@@ -309,12 +310,12 @@ class PhoneServer private constructor(private val context: Context, private val 
                 put("stamp", CustomIcons.stamp(WEATHER_TILE_KEY) + IconLibrary.stamp(WEATHER_TILE_KEY))
             })
             .put("tmdb", JSONObject().apply {
-                val tmdbKey = context.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE).getString(TmdbTrending.KEY_TMDB_KEY, "").orEmpty()
+                val tmdbKey = Config.prefs(context).getString(TmdbTrending.KEY_TMDB_KEY, "").orEmpty()
                 put("keyMasked", if (tmdbKey.isEmpty()) "" else if (tmdbKey.length <= 4) "••••" else "••••" + tmdbKey.takeLast(4))
                 put("keySet", tmdbKey.isNotBlank())
             })
             .put("ratings", JSONObject().apply {
-                val prefs = context.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE)
+                val prefs = Config.prefs(context)
                 val omdbKey = prefs.getString(OmdbRatings.KEY_OMDB_KEY, "").orEmpty()
                 put("omdbKeyMasked", if (omdbKey.isEmpty()) "" else if (omdbKey.length <= 4) "••••" else "••••" + omdbKey.takeLast(4))
                 put("omdbKeySet", omdbKey.isNotBlank())
@@ -323,7 +324,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                 put("traktClientIdSet", traktId.isNotBlank())
             })
             .put("slimming", JSONObject().apply {
-                val slim = context.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE)
+                val slim = Config.prefs(context)
                 put("label", slim.getString(SystemSlimmingActivity.KEY_LABEL, "") ?: "")
                 put("date", slim.getString(SystemSlimmingActivity.KEY_DATE, "") ?: "")
                 put("notes", slim.getString(SystemSlimmingActivity.KEY_NOTES, "") ?: "")
@@ -393,8 +394,9 @@ class PhoneServer private constructor(private val context: Context, private val 
             // library pick reads the file directly and is fresh at once, so
             // picking "App's own" looked like it did not refresh while picking
             // a library picture did. Read the weather tile's own art (the
-            // day/night banner) fresh instead, the same rule
-            // weatherTileEntry() uses.
+            // fixed banner) fresh instead — only the own-art part of the
+            // rule weatherTileEntry() uses (custom/library picks are
+            // handled above).
             val art = if (pkg == WEATHER_TILE_KEY) weatherOwnArt() else if (isApp && (own || library)) AppCatalog.ownArt(context, app) ?: app.art else app.art
             TileArtFactory.flatten(art)
         }
@@ -407,9 +409,10 @@ class PhoneServer private constructor(private val context: Context, private val 
         }
     }
 
-    // The weather tile's own art: the fixed banner, read fresh (same rule
-    // as HomeViewModel.weatherTileEntry()). Never null: the banner drawable
-    // is in the app, with the icon and the system tile as fallbacks.
+    // The weather tile's own art: the fixed banner, read fresh (the own-art
+    // part of HomeViewModel.weatherTileEntry()'s rule). Never null: the
+    // banner drawable is in the app, with the icon and the system tile as
+    // fallbacks.
     private fun weatherOwnArt(): TileArt {
         return context.getDrawable(R.drawable.weather_banner)?.let { TileArtFactory.fromBanner(it) }
             ?: context.getDrawable(R.drawable.ic_weather)?.let { TileArtFactory.fromIcon(it) }
