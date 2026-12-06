@@ -66,11 +66,11 @@ object Wallpapers {
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs by lazy { app.getSharedPreferences("wallpaper", Context.MODE_PRIVATE) }
-    private val liveFrame by lazy { File(app.filesDir, "live-frame.jpg") }
-    private val videoFrame by lazy { File(app.filesDir, "video-frame.jpg") }
+    private val liveFrame by lazy { File(app.cacheDir, "live-frame.jpg") }
+    private val videoFrame by lazy { File(app.cacheDir, "video-frame.jpg") }
 
     private var sources: List<Pair<String, String>> = emptyList()
-    private val bakedDir by lazy { File(app.filesDir, "backdrop").apply { mkdirs() } }
+    private val bakedDir by lazy { File(app.cacheDir, "backdrop").apply { mkdirs() } }
     private val thumbs = HashMap<String, Bitmap>()
 
     var items by mutableStateOf<List<Wallpaper>>(emptyList()); private set
@@ -141,6 +141,28 @@ object Wallpapers {
         scope.launch(Dispatchers.IO) { clearStaleUploads() }
         scope.launch(Dispatchers.IO) { keepForLockedBoot() }
         started = true
+    }
+
+    /** [context]'s window in pixels, times the panel's scale where Home is drawn at 4K (UhdCanvas). */
+    private fun measure(context: Context): Pair<Int, Int> {
+        val scale = UhdCanvas.scale(context)
+        val m = context.resources.displayMetrics
+        return (m.widthPixels * scale).roundToInt() to (m.heightPixels * scale).roundToInt()
+    }
+
+    /**
+     * Pictures sized for [context]'s window, which is Home's or the screensaver's: [init] may have
+     * come from a receiver first, and the box may be turned while Aerial runs. A new size bakes
+     * the backdrop again (its key has the size in it).
+     */
+    fun fitScreen(context: Context) {
+        if (!started) return
+        val (w, h) = measure(context)
+        if (w <= 0 || h <= 0 || (w == screenW && h == screenH)) return
+        DiagLog.i("wallpaper size ${screenW}x$screenH -> ${w}x$h")
+        screenW = w
+        screenH = h
+        rebuildBackdrop()
     }
 
     private fun ready() = ::app.isInitialized
@@ -575,7 +597,7 @@ object Wallpapers {
         filmFrostOf = null
     }
 
-    private val clipGlassDir by lazy { File(app.filesDir, "clip-glass").apply { mkdirs() } }
+    private val clipGlassDir by lazy { File(app.cacheDir, "clip-glass").apply { mkdirs() } }
     private val clipGlassMade = mutableSetOf<String>()
 
     var clipGlass by mutableStateOf<Pair<String, ImageBitmap>?>(null); private set
@@ -590,9 +612,13 @@ object Wallpapers {
 
     suspend fun keepClipGlass(clip: String, frame: Bitmap, showing: () -> String?) {
         if (!ready()) return
-        val fresh = synchronized(clipGlassMade) { clipGlassMade.add(clip) }
-        if (!fresh) return
         val file = File(clipGlassDir, "$clip.png")
+        // Made already this process — unless the file is gone (a cleared
+        // cache), in which case it is made again from the frame playing now.
+        val fresh = synchronized(clipGlassMade) {
+            if (clip in clipGlassMade && file.exists()) false else { clipGlassMade += clip; true }
+        }
+        if (!fresh) return
         val (bmp, kept) = withContext(Dispatchers.IO) {
             if (file.exists()) {
                 BitmapFactory.decodeFile(file.path)?.let { return@withContext it to true }
