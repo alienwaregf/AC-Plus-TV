@@ -875,6 +875,7 @@ fun HomeScreen(
                                 trailerPlaying = playing
                             },
                             onTrailerEnded = { advance() },
+                            onOk = { TmdbTrending.playCurrentTrailer(appContext, showToast = false) },
                         )
                     }
                 },
