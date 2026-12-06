@@ -1,6 +1,7 @@
 package com.gathin.tvhome.wallpaper
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
@@ -10,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSink
@@ -17,9 +19,6 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.ContentMetadataMutations
-import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.CacheEvictor
-import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -60,7 +59,7 @@ object AerialStream {
 
     @Volatile
     private var cache: SimpleCache? = null
-    private val evictor = AerialEvictor { keepBytes }
+    private val evictor = SharedCacheEvictor { keepBytes }
 
     /** One instance per process: SimpleCache locks its folder, and Home and the system screensaver share it. */
     private fun cache(context: Context): SimpleCache {
@@ -86,23 +85,23 @@ object AerialStream {
 
     fun usage(context: Context): Pair<Long, Long> = cache(context).cacheSpace to keepBytes
 
-    private fun http() = DefaultHttpDataSource.Factory()
-        .setConnectTimeoutMs(5_000)
-        .setReadTimeoutMs(8_000)
+    private fun http(context: Context): DataSource.Factory =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) LegacyAerialDataSource.factory(context)
+        else DefaultHttpDataSource.Factory().setConnectTimeoutMs(5_000).setReadTimeoutMs(8_000)
 
-    fun url(film: Aerial, quality: AerialQuality, overHttp: Boolean): String =
+    private fun url(film: Aerial, quality: AerialQuality, overHttp: Boolean): String =
         film.url(quality).let { if (overHttp) it.replaceFirst("https://", "http://") else it }
 
     private fun key(film: Aerial, quality: AerialQuality) = "${film.id}@${quality.key}"
 
-    fun mediaItem(film: Aerial, quality: AerialQuality, overHttp: Boolean): MediaItem =
+    fun mediaItem(film: Aerial, quality: AerialQuality, overHttp: Boolean = false): MediaItem =
         MediaItem.Builder().setUri(url(film, quality, overHttp)).setMediaId(film.id).setCustomCacheKey(key(film, quality)).build()
 
     fun player(context: Context, quality: AerialQuality, decodeOnScreen: Boolean = false): ExoPlayer {
         val cache = cache(context)
         val source = CacheDataSource.Factory()
             .setCache(cache)
-            .setUpstreamDataSourceFactory(http())
+            .setUpstreamDataSourceFactory(http(context))
             .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val load = DefaultLoadControl.Builder()
@@ -152,7 +151,7 @@ object AerialStream {
 
     private const val LEAD_BYTES = 256L * 1024
 
-    suspend fun prepareSeek(context: Context, film: Aerial, quality: AerialQuality, overHttp: Boolean) =
+    suspend fun prepareSeek(context: Context, film: Aerial, quality: AerialQuality, overHttp: Boolean = false) =
         runInterruptible(Dispatchers.IO) {
             val cache = cache(context)
             val key = key(film, quality)
@@ -161,10 +160,10 @@ object AerialStream {
             val started = SystemClock.elapsedRealtime()
             runCatching {
                 val uri = android.net.Uri.parse(url(film, quality, overHttp))
-                val length = if (known > 0) known else contentLength(uri)
+                val length = if (known > 0) known else contentLength(context, uri)
                 ContentMetadataMutations().also { ContentMetadataMutations.setContentLength(it, length) }
                     .let { cache.applyContentMetadataMutations(key, it) }
-                val writer = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http())
+                val writer = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http(context))
                 for ((position, size) in listOf(0L to LEAD_BYTES, maxOf(0L, length - TAIL_BYTES) to TAIL_BYTES)) {
                     val spec = DataSpec.Builder().setUri(uri).setKey(key).setPosition(position).setLength(size).build()
                     CacheWriter(writer.createDataSource(), spec, null, null).cache()
@@ -189,11 +188,11 @@ object AerialStream {
             val started = SystemClock.elapsedRealtime()
             runCatching {
                 val uri = android.net.Uri.parse(url(film, quality, overHttp))
-                val reader = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http()).setCacheWriteDataSinkFactory(null)
+                val reader = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http(context)).setCacheWriteDataSinkFactory(null)
                 val seekMap = seekMap(reader, uri, key)
                 if (atMs * 1000 > seekMap.durationUs - 3_000_000) error("too near the end")
                 val position = seekMap.getSeekPoints(atMs * 1000).first.position
-                val writer = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http())
+                val writer = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http(context))
                 val spec = DataSpec.Builder().setUri(uri).setKey(key).setPosition(position).setLength(START_BYTES).build()
                 CacheWriter(writer.createDataSource(), spec, null, null).cache()
                 prepared = Start(film.id, quality, atMs)
@@ -202,14 +201,14 @@ object AerialStream {
         }
     }
 
-    internal suspend fun keyFrame(context: Context, film: Aerial, atMs: Long, w: Int, h: Int, overHttp: Boolean): FilmKeyFrame.Frame =
+    internal suspend fun keyFrame(context: Context, film: Aerial, atMs: Long, w: Int, h: Int): FilmKeyFrame.Frame =
         runInterruptible(keyFrames) {
             val tid = android.os.Process.myTid()
             val before = android.os.Process.getThreadPriority(tid)
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             try {
-                val reader = CacheDataSource.Factory().setCache(cache(context)).setUpstreamDataSourceFactory(http()).setCacheWriteDataSinkFactory(null)
-                val uri = android.net.Uri.parse(url(film, AerialQuality.Hd, overHttp))
+                val reader = CacheDataSource.Factory().setCache(cache(context)).setUpstreamDataSourceFactory(http(context)).setCacheWriteDataSinkFactory(null)
+                val uri = android.net.Uri.parse(film.url(AerialQuality.Hd))
                 FilmKeyFrame.decode(reader, uri, key(film, AerialQuality.Hd), atMs, w, h)
             } finally {
                 android.os.Process.setThreadPriority(before)
@@ -257,8 +256,8 @@ object AerialStream {
         error("no index after 8 seeks")
     }
 
-    private fun contentLength(uri: android.net.Uri): Long {
-        val source = http().createDataSource()
+    private fun contentLength(context: Context, uri: android.net.Uri): Long {
+        val source = http(context).createDataSource()
         try {
             source.open(DataSpec.Builder().setUri(uri).setPosition(0).setLength(1).build())
             val range = source.responseHeaders.entries
@@ -270,38 +269,3 @@ object AerialStream {
     }
 }
 
-@OptIn(UnstableApi::class)
-private class AerialEvictor(private val limit: () -> Long) : CacheEvictor {
-    private val spans = java.util.TreeSet<CacheSpan> { a, b ->
-        if (a.lastTouchTimestamp != b.lastTouchTimestamp) a.lastTouchTimestamp.compareTo(b.lastTouchTimestamp) else a.compareTo(b)
-    }
-    private var size = 0L
-
-    override fun requiresCacheSpanTouches() = true
-    override fun onCacheInitialized() = Unit
-
-    override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
-        if (length != C.LENGTH_UNSET.toLong()) evict(cache, length)
-    }
-
-    override fun onSpanAdded(cache: Cache, span: CacheSpan) {
-        spans.add(span)
-        size += span.length
-        evict(cache, 0)
-    }
-
-    override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
-        spans.remove(span)
-        size -= span.length
-    }
-
-    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
-        onSpanRemoved(cache, oldSpan)
-        onSpanAdded(cache, newSpan)
-    }
-
-    fun evict(cache: Cache, required: Long) {
-        val max = limit()
-        while (size + required > max && spans.isNotEmpty()) cache.removeSpan(spans.first())
-    }
-}
