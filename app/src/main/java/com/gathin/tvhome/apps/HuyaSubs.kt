@@ -42,7 +42,7 @@ object HuyaSubs {
     val HUYA_PKGS = setOf("com.huya.nftv")
     private const val TAG = "HuyaSubs"
     private const val RETRY_MS = 3 * 60 * 1000L
-    private const val TTL_MS = 30 * 60_000L
+    private const val TTL_MS = 10 * 60_000L
     private const val MAX_ITEMS = 30
     private const val CHECK_BATCH = 10
     private const val CHECK_GAP_MS = 200L
@@ -157,6 +157,10 @@ object HuyaSubs {
         fetchMutex.withLock {
             val at = System.currentTimeMillis()
             if (failed && at - lastAttempt < RETRY_MS) return
+            // Re-check the TTL inside the lock: another trigger may have
+            // just refreshed while this one was waiting for the mutex.
+            val fresh = synchronized(lock) { rooms }
+            if (fresh.isNotEmpty() && at - fetchedAt() < TTL_MS) return
             fetch()
         }
     }
