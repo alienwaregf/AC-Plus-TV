@@ -37,7 +37,6 @@ import com.gathin.tvhome.wallpaper.ScreensaverVideos
 import com.gathin.tvhome.wallpaper.Wallpapers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -257,6 +256,10 @@ fun VideoWallpaper(
     }
 
     LaunchedEffect(play, stops) {
+        suspend fun leaveNow() {
+            cover.snapTo(0f)
+            letGo()
+        }
         if (play) {
             withTimeoutOrNull(RETRIEVER_WAIT_MS) { while (retrieving) delay(50) }
             catchUp?.let { withTimeoutOrNull(CATCH_UP_WAIT_MS) { it.join() } }
@@ -274,8 +277,7 @@ fun VideoWallpaper(
             val p = player ?: return@LaunchedEffect
             if (!keepNow) {
                 if (cover.value > 0f && behindAppNow && leaveOnPicture(p)) return@LaunchedEffect
-                cover.snapTo(0f)
-                letGo()
+                leaveNow()
                 return@LaunchedEffect
             }
             p.pause()
@@ -286,8 +288,7 @@ fun VideoWallpaper(
                 val quiet = if (standInNow && film != null) untilQuietOrLeft({ standInNow && keepNow }, { lastInputNow }) else false
                 if (!keepNow) {
                     if (behindAppNow && leaveOnPicture(p)) return@LaunchedEffect
-                    cover.snapTo(0f)
-                    letGo()
+                    leaveNow()
                     return@LaunchedEffect
                 }
                 val frame = film?.let { frameOf(it, at, held = true) }
