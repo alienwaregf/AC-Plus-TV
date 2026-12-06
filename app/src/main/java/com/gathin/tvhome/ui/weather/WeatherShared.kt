@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEvent
@@ -70,7 +69,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -78,7 +76,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 
 
 // Weather UI shared by the full page (WeatherPage.kt) and the Top Shelf
@@ -157,24 +154,6 @@ internal fun windDirZh(code: String): String = when (code.lowercase()) {
     else -> code
 }
 
-// Two-character wind direction (user 2026-12-03, superseded 2026-12-04):
-// the 8 "偏" (off-cardinal) directions merge into their main direction
-// (e.g. 东北偏北 / 东北偏东 -> 东北). Kept for reference; the day card
-// and the detail line now use windDirFull (full name with 风, no 🌬️).
-internal fun windDirShort(code: String): String = when (code.lowercase()) {
-    "n" -> "北"
-    "nne", "ne", "ene" -> "东北"
-    "e" -> "东"
-    "ese", "se", "sse" -> "东南"
-    "s" -> "南"
-    "ssw", "sw", "wsw" -> "西南"
-    "w" -> "西"
-    "wnw", "nw", "nnw" -> "西北"
-    "none" -> "无持续风向"
-    "vrb" -> "风向变化不定"
-    else -> code
-}
-
 // Full official wind name WITH the trailing 风 (e.g. 东南风, 东北偏东风),
 // for the day-card wind row and the hourly detail line (user 2026-12-04):
 // the 🌬️ is dropped and the direction is the full official name.
@@ -225,7 +204,7 @@ internal fun SunChip(sunrise: Boolean, text: String, horizontalPadding: Dp = 16.
 }
 
 @Composable
-internal fun DayCard(day: WeatherPageDay, today: Boolean, palette: WpPalette, modifier: Modifier = Modifier, focusRequester: FocusRequester? = null, compact: Boolean = false, focusable: Boolean = true, onClick: () -> Unit = {}, revealVertically: (suspend () -> Unit)? = null, compactExtra: Dp = 0.dp) {
+internal fun DayCard(day: WeatherPageDay, today: Boolean, palette: WpPalette, modifier: Modifier = Modifier, compact: Boolean = false, focusable: Boolean = true, compactExtra: Dp = 0.dp) {
     val locale = Locale.getDefault()
     val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
     // Weekend (Saturday/Sunday) by the parsed date's dayOfWeek, never by
@@ -283,15 +262,7 @@ internal fun DayCard(day: WeatherPageDay, today: Boolean, palette: WpPalette, mo
     // hour card no longer lands here; the hourly row is the topmost
     // focusable row, so UP from it stays put (geometric search, no
     // custom wiring).
-    Pressable(onClick = onClick, modifier = modifier, focusedScale = 1f, focusRequester = focusRequester, enabled = focusable) { state ->
-        // Guarded reveal (2026-12-03 TV "twitch"): the old unconditional
-        // bringIntoView() scrolled the vertical Column on every focus
-        // gain, even when the card was already fully visible, and raced
-        // the focus move itself. Now the caller only scrolls when the
-        // row is actually out of view; a visible card triggers nothing.
-        LaunchedEffect(state.focused) {
-            if (state.focused) revealVertically?.invoke()
-        }
+    Pressable(onClick = {}, modifier = modifier, focusedScale = 1f, enabled = focusable) { state ->
         // Fill the slot's width: without this the column sized to its
         // widest text line, so cards with shorter text showed a
         // narrower background than their neighbours even though the
@@ -384,29 +355,18 @@ internal fun HourCard(
     focusRequester: FocusRequester? = null,
     onFocused: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
     focusable: Boolean = true,
-    listState: LazyListState? = null,
     revealer: LazyRowRevealer? = null,
     revealVertically: (suspend () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     onKey: ((KeyEvent) -> Boolean)? = null,
-    // Tighten (Shelf only, adaptive to the Dock plate — see
-    // WeatherShelfTop): when the plate top leaves too little room
-    // above it, the hourly cards give back vertical space. 0.dp
-    // keeps the current 77.8dp card exactly; the page never passes
-    // it. Padding, gaps and icon shrink together, with floors that
-    // keep the card readable (3dp padding, 2dp gaps, 16dp icon).
-    tighten: Dp = 0.dp,
 ) {
     val at = LocalDateTime.ofInstant(Instant.ofEpochMilli(hour.timeMs), ZoneId.systemDefault())
-    // Compact vertical rhythm, tightened when the Shelf asks:
-    // at tighten 12dp the card is 65.8dp (padding 6->3 each side,
-    // gaps 4->2, icon 20->18). At 0dp every value is the current
-    // one, so the 5/6-icon Dock layouts do not move by a pixel.
-    val hourVPad = if (compact) (6.dp - tighten * 0.25f).coerceAtLeast(3.dp) else 10.dp
-    val hourVGap = if (compact) (4.dp - tighten * (1f / 6f)).coerceAtLeast(2.dp) else 6.dp
-    val hourIconSize = if (compact) (20.dp - tighten * (1f / 6f)).coerceAtLeast(16.dp) else 40.dp
+    // Fixed non-compact vertical rhythm (the Shelf hourly row was
+    // deleted 2026-12-06, so the compact/tighten variants are gone).
+    val hourVPad = 10.dp
+    val hourVGap = 6.dp
+    val hourIconSize = 40.dp
     // Guarded reveal (2026-12-03 TV "twitch"): the old unconditional
     // bringIntoView() scrolled BOTH the vertical Column and the
     // horizontal LazyRow on every focus gain — even when the card was
@@ -423,13 +383,12 @@ internal fun HourCard(
         LaunchedEffect(state.focused) {
             if (state.focused) {
                 onFocused(index)
-                if (revealer != null) revealer.reveal(index)
-                else listState?.let { revealInLazyRow(it, index) }
+                revealer?.reveal(index)
                 revealVertically?.invoke()
             }
         }
         Column(
-            Modifier.width(if (compact) 84.dp else 96.dp)
+            Modifier.width(96.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (state.focused) palette.accent else palette.card)
                 .padding(vertical = hourVPad),
@@ -545,16 +504,6 @@ internal suspend fun revealInLazyRow(listState: LazyListState, index: Int) {
     }
 }
 
-@Composable
-internal fun InfoChip(text: String, palette: WpPalette) {
-    Box(
-        Modifier.clip(RoundedCornerShape(18.dp)).background(palette.chip)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        BasicText(text, style = Type.Callout.copy(color = palette.text, fontFamily = PingFang, fontWeight = FontWeight.W500))
-    }
-}
-
 // Warning pill colours for the Shelf hero — the same level
 // colours as the page's WarningPill (user sketch 2026-12-03): the
 // pill takes the warning's own level colour, read from the level
@@ -572,7 +521,7 @@ internal fun shelfWarningPillColors(title: String): Pair<Color, Color> = when {
 }
 
 // Coloured warning pill for the Shelf hero (apple-design
-// 2026-12-05): fixed 220x26dp, 13dp corner, text centred on one
+// 2026-12-05): text centred on one
 // line. The text drops from 13sp to 12sp when it does not fit —
 // never truncated (the old ellipsis is gone). If it still does
 // not fit at 12sp it draws past the pill edge, clipped by the
@@ -764,9 +713,10 @@ internal fun qwPainter(code: String, dark: Boolean = false): Painter {
     val appContext = remember(context) { context.applicationContext }
     val theme = if (dark) "dark" else "light"
     val res = remember(code, dark) {
+        // A chain (user 2026-12-05): same code dark -> same code light -> ic_weather, no cross-code fallback.
         val candidates = buildList {
             add("qw_${code}_$theme")
-            if (code.endsWith("n")) add("qw_${code.dropLast(1)}_$theme")
+            if (dark) add("qw_${code}_light")
         }
         candidates.firstNotNullOfOrNull { name ->
             context.resources.getIdentifier(name, "drawable", context.packageName)
@@ -806,9 +756,10 @@ internal fun conditionRes(code: String): Int = when (code.toIntOrNull()) {
     103, 104, 153, 154 -> R.string.weather_cloudy
     300, 301, 350, 351 -> R.string.weather_shower
     302, 303, 304 -> R.string.weather_thunder_shower
-    305, 306, 307, 308, 309, 399, 314 -> R.string.weather_light_rain
-    315 -> R.string.weather_moderate_rain
-    310, 311, 312, 316, 317, 318 -> R.string.weather_storm_rain
+    305, 309, 399, 314 -> R.string.weather_light_rain
+    306, 315 -> R.string.weather_moderate_rain
+    307, 316 -> R.string.weather_heavy_rain
+    308, 310, 311, 312, 317, 318 -> R.string.weather_storm_rain
     313, 404, 405, 406 -> R.string.weather_sleet
     400, 407, 408, 456, 457, 499 -> R.string.weather_light_snow
     401, 409 -> R.string.weather_moderate_snow
@@ -819,7 +770,7 @@ internal fun conditionRes(code: String): Int = when (code.toIntOrNull()) {
     503, 504 -> R.string.weather_dust
     507, 508 -> R.string.weather_sand
     800, 801, 802, 803, 804, 805, 806, 807 -> R.string.weather_wind
-    900 -> R.string.weather_clear
+    900, 901 -> R.string.weather_clear
     else -> R.string.weather_cloudy
 }
 
@@ -830,25 +781,6 @@ internal fun parseHhmm(value: String?): Int? {
     val m = parts[1].toIntOrNull() ?: return null
     if (h !in 0..23 || m !in 0..59) return null
     return h * 60 + m
-}
-
-// Day/night test for the weather tile banner (HomeViewModel): day between
-// today's sunrise and sunset, night otherwise. Falls back to QWeather's
-// current isDay flag when today's astro is missing, and to 06:00-18:00
-// by the clock when there is no data at all. (It used to drive the
-// page/Shelf light/dark theme too; the light theme was deleted
-// 2026-12-04 and the page is dark-only now.)
-internal fun isDaylight(data: WeatherPageData?, now: LocalDateTime): Boolean {
-    val today = data?.days?.getOrNull(0)
-    val rise = parseHhmm(today?.sunrise)
-    val set = parseHhmm(today?.sunset)
-    if (rise != null && set != null) {
-        val mins = now.hour * 60 + now.minute
-        return mins >= rise && mins < set
-    }
-    if (data != null) return data.day
-    val mins = now.hour * 60 + now.minute
-    return mins >= 6 * 60 && mins < 18 * 60
 }
 
 // Compact millimetres for the narrow day cards ("1.2mm", "0mm").
@@ -919,7 +851,7 @@ internal fun AqiGradientBar(aqiValue: Int, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().height(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(Modifier.fillMaxWidth(fraction.coerceIn(0f, 0.96f)))
+            Spacer(Modifier.fillMaxWidth(fraction.coerceIn(0.014f, 0.96f)))
             Box(
                 Modifier.size(14.dp)
                     .offset(x = (-7).dp)
@@ -1085,18 +1017,38 @@ private fun WeatherShelfTop(
             // alone the content area is 66dp short and the bottom
             // groups (sun chips, warning pill) fall outside the
             // column and never draw (TV 2026-12-06). The fixed content is
-            // 214dp; the rest is split over the group gaps and
-            // the index-row gaps by gapScale, so the column
-            // always fills exactly and the pill lands right
-            // at any grow. Groups that are missing (no city,
-            // no sun, no warning) just leave their slot empty;
-            // nothing below depends on the column height.
+            // 214dp when every group is present; missing groups shrink
+            // it (see gapScale below), and the gaps stretch to fill the
+            // rest, so the column always fills exactly and the pill
+            // lands right at any grow.
             // The column is taller than the old Box (the pill sits
             // in the AQI band's height, left of the bar) — the Box
             // is now tall enough to contain it, because overflow
             // past a Box does NOT draw on this TV (2026-12-06).
             val heroHeight = 223.dp + cardGrow + midGap
-            val gapScale = ((heroHeight - 214.dp) / 75.5.dp).coerceIn(0f, 1.5f)
+            // Fixed content actually present (a row hides when its data
+            // is missing, so the fixed total is not always 214dp): hero
+            // 48 + dividers 1 + 1 + city 28 = 78, each index row 20, sun
+            // chips 24, warning pill 32. Gaps present: the fixed spacers
+            // (15.75 + 5 + 3 + 15.75) + 13 + 8 = 60.5, plus 5 per gap
+            // between index rows. Scaling the gaps by this keeps the
+            // column exactly heroHeight tall, so the pill always lands
+            // on the AQI bar. At full presence this is the old
+            // (heroHeight - 214dp) / 75.5dp.
+            val indexRowCount = listOf(
+                data.feelsLike != null,
+                data.indices.any { it.type == "3" },
+                data.indices.any { it.type == "2" },
+                data.aqiValue?.toIntOrNull() != null && data.aqiCategory != null,
+            ).count { it }
+            val sunPresent = data.days.getOrNull(0)?.let {
+                it.sunrise?.isNotBlank() == true || it.sunset?.isNotBlank() == true
+            } == true
+            val fixedPresent = 78.dp + 20.dp * indexRowCount +
+                (if (sunPresent) 24.dp else 0.dp) +
+                (if (data.alertTitle != null) 32.dp else 0.dp)
+            val gapCoeff = 60.5.dp + 5.dp * (indexRowCount - 1).coerceAtLeast(0)
+            val gapScale = ((heroHeight - fixedPresent) / gapCoeff).coerceIn(0f, 1.5f)
             Column(
                 Modifier.width(240.dp).height(66.dp + heroHeight).align(Alignment.TopStart).padding(top = 66.dp),
             ) {
@@ -1266,9 +1218,8 @@ private fun WeatherShelfTop(
                 // y=857..882px, bottom 367.5dp — aligned within
                 // 1px; in the reference-lines file this is the
                 // horizontal line at y=947). Without a warning the
-                // pill is gone and the space below the chips stays
-                // empty; nothing below depends on the column's
-                // height.
+                // pill is gone and the gaps above stretch instead,
+                // so the column still ends at the same height.
                 data.alertTitle?.let { alert ->
                     val (pillBg, pillFg) = shelfWarningPillColors(alert)
                     ShelfWarningPill(alert, pillBg, pillFg)
@@ -1281,7 +1232,7 @@ private fun WeatherShelfTop(
                 data.days.forEachIndexed { index, day ->
                     DayCard(
                         day = day,
-                        today = index == 0,
+                        today = day.date == LocalDate.now().toString(),
                         palette = palette,
                         // Display-only (user 2026-12-04): the day cards
                         // are not focusable — focusing them is meaningless.
