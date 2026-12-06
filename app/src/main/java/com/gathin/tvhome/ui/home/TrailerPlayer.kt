@@ -87,41 +87,96 @@ private fun trailerHtml(key: String, muted: Boolean): String {
         <script src="https://www.youtube.com/iframe_api"></script>
         <script>
         var player;
-        var captionTries = 0;
-        // Caption language chain: Simplified Chinese, Traditional Chinese,
-        // English, Japanese, then YouTube's own default. cc_lang_pref alone
-        // takes only one language, so pick the best available track from
-        // the tracklist: if the video has no Simplified Chinese captions,
-        // fall through to Traditional, then English, then Japanese. If none
-        // of the four exists, set nothing and let YouTube's default apply
-        // (cc_lang_pref + cc_load_policy). Retries a few times because the
-        // tracklist is empty until the captions module loads it.
+        var captionPicked = false;
+        // Caption priority (user, 2026-12-07): official Simplified Chinese,
+        // official Traditional Chinese, the default-language track
+        // auto-translated to Simplified Chinese, then English. "Official"
+        // is a track uploaded by the channel, not an auto-generated ('asr')
+        // one. The default language is the video's spoken language: the
+        // auto-generated track's language, since it is transcribed from
+        // the audio. Pick once, when playback starts (or when the captions
+        // module finishes loading, whichever is later); the tracklist is
+        // empty until then, and there is no polling. cc_lang_pref alone
+        // takes only one language, so it can never walk this chain. The
+        // auto-translate request uses the undocumented setOption form with
+        // a translationLanguage; the player ignores it if unsupported, so
+        // it can never break playback, but whether translated captions
+        // actually appear must be verified on the TV.
         function pickCaptionTrack() {
+          if (captionPicked) return;
           try {
             var tracks = player.getOption('captions', 'tracklist');
-            if (!tracks || !tracks.length) {
-              if (captionTries < 3) { captionTries++; setTimeout(pickCaptionTrack, 1000); }
+            if (!tracks || !tracks.length) return;
+            var t = findTrack(tracks, ['zh-CN', 'zh-Hans', 'zh-SG', 'zh'], true)
+              || findTrack(tracks, ['zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO'], true);
+            if (t) {
+              player.setOption('captions', 'track', {languageCode: t.languageCode});
+              captionPicked = true;
               return;
             }
-            var want = ['zh-CN', 'zh-Hans', 'zh-TW', 'zh-Hant', 'zh', 'en', 'ja'];
-            for (var i = 0; i < want.length; i++) {
-              for (var j = 0; j < tracks.length; j++) {
-                if (tracks[j].languageCode === want[i]) {
-                  player.setOption('captions', 'track', {languageCode: tracks[j].languageCode});
-                  return;
-                }
-              }
+            var src = defaultTrack(tracks);
+            if (src) {
+              var opt = {languageCode: src.languageCode, translationLanguage: {languageCode: 'zh-Hans', languageName: 'Chinese (Simplified)'}};
+              if (src.kind) { opt.kind = src.kind; }
+              player.setOption('captions', 'track', opt);
+              captionPicked = true;
+              return;
+            }
+            t = findTrack(tracks, ['en'], true) || findTrack(tracks, ['en'], false);
+            if (t) {
+              player.setOption('captions', 'track', {languageCode: t.languageCode});
+              captionPicked = true;
+              return;
             }
           } catch (e) {}
+        }
+        // First track whose language matches one of langs (exact, or the
+        // wanted code as the prefix before a '-': 'en-US' is English).
+        // manualOnly skips auto-generated ('asr') tracks.
+        function findTrack(tracks, langs, manualOnly) {
+          for (var i = 0; i < langs.length; i++) {
+            for (var j = 0; j < tracks.length; j++) {
+              if (manualOnly && tracks[j].kind === 'asr') continue;
+              if (matchLang(tracks[j].languageCode, langs[i])) return tracks[j];
+            }
+          }
+          return null;
+        }
+        // The track in the video's own spoken language, for translation:
+        // the manual captions in that language, else the auto-generated
+        // track itself. Returns null when the original language cannot be
+        // told (several manual tracks, no auto-generated one): the caller
+        // then falls through to English instead of translating the wrong
+        // language.
+        function defaultTrack(tracks) {
+          var asr = null;
+          var manual = [];
+          for (var j = 0; j < tracks.length; j++) {
+            if (tracks[j].kind === 'asr') { if (!asr) asr = tracks[j]; }
+            else manual.push(tracks[j]);
+          }
+          if (asr) {
+            for (var j = 0; j < manual.length; j++) {
+              if (matchLang(manual[j].languageCode, asr.languageCode)) return manual[j];
+            }
+            return asr;
+          }
+          return manual.length === 1 ? manual[0] : null;
+        }
+        // A track reported as e.g. 'en-US' is the same language as 'en':
+        // match the wanted code exactly, or as the prefix before a '-'.
+        function matchLang(code, want) {
+          return !!code && (code === want || code.indexOf(want + '-') === 0);
         }
         function onYouTubeIframeAPIReady() {
           player = new YT.Player('p', {
             videoId: '$safeKey',
             playerVars: {autoplay:1, mute:$muteVar, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, cc_load_policy:1, cc_lang_pref:'zh-CN', hl:'zh-CN'},
             events: {
-              onReady: function(e){ TrailerBridge.onReady(); e.target.playVideo(); player.loadModule('captions'); pickCaptionTrack(); },
+              onReady: function(e){ TrailerBridge.onReady(); e.target.playVideo(); player.loadModule('captions'); },
+              onApiChange: function(e){ pickCaptionTrack(); },
               onStateChange: function(e){
-                if(e.data === YT.PlayerState.PLAYING){ TrailerBridge.onPlaying(); }
+                if(e.data === YT.PlayerState.PLAYING){ TrailerBridge.onPlaying(); pickCaptionTrack(); }
                 else if(e.data === YT.PlayerState.PAUSED){ TrailerBridge.onPaused(); }
                 else if(e.data === YT.PlayerState.ENDED){ TrailerBridge.onEnded(); }
               },
