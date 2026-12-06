@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.BatteryManager
-import android.os.Build
 
 object OutputDevice {
     /**
@@ -19,7 +18,7 @@ object OutputDevice {
         return SystemProbe.isBox()
     }
 
-    fun volumeFixed(context: Context): Boolean = Build.VERSION.SDK_INT >= 21 && runCatching {
+    fun volumeFixed(context: Context): Boolean = runCatching {
         (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isVolumeFixed
     }.getOrDefault(false)
 
