@@ -296,18 +296,18 @@ object TmdbTrending {
         }
     }
 
-    fun playCurrentTrailer(context: Context): Boolean {
+    fun playCurrentTrailer(context: Context, showToast: Boolean = true): Boolean {
         val list = items
         if (list.isEmpty()) return false
         val item = list[currentIndex.coerceIn(list.indices)]
         val key = item.trailerKey
         if (key.isBlank()) {
-            Toast.makeText(context, context.getString(R.string.trailer_none), Toast.LENGTH_SHORT).show()
+            if (showToast) Toast.makeText(context, context.getString(R.string.trailer_none), Toast.LENGTH_SHORT).show()
             return false
         }
         val launchPkg = YoutubeSubs.firstInstalledLaunchPkg(context)
         if (launchPkg == null) {
-            Toast.makeText(context, context.getString(R.string.trailer_no_youtube), Toast.LENGTH_SHORT).show()
+            if (showToast) Toast.makeText(context, context.getString(R.string.trailer_no_youtube), Toast.LENGTH_SHORT).show()
             return false
         }
         val card = ShelfCard(
@@ -320,7 +320,7 @@ object TmdbTrending {
         )
         val intent = TopShelfContent.cardIntent(context, card, launchPkg)
         if (intent == null) {
-            Toast.makeText(context, context.getString(R.string.trailer_no_youtube), Toast.LENGTH_SHORT).show()
+            if (showToast) Toast.makeText(context, context.getString(R.string.trailer_no_youtube), Toast.LENGTH_SHORT).show()
             return false
         }
         return TopShelfContent.launchCard(context, intent)
