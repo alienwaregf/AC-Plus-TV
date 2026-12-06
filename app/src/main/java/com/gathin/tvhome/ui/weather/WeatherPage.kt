@@ -5,12 +5,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -54,12 +51,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,11 +62,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gathin.tvhome.R
 import com.gathin.tvhome.ui.components.Pressable
+import com.gathin.tvhome.ui.components.suppressBringIntoView
 import com.gathin.tvhome.ui.home.rememberNow
 import com.gathin.tvhome.ui.theme.Type
 import com.gathin.tvhome.weather.LifeIndex
 import com.gathin.tvhome.weather.Weather
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -133,8 +128,6 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
     val pageHourRevealer = remember(pageHourListState) { LazyRowRevealer(pageHourListState) }
 
     var viewportHpx by remember { mutableStateOf(0f) }
-    var dayRowTopPx by remember { mutableStateOf(-1f) }
-    var dayRowHpx by remember { mutableStateOf(0f) }
     var hourRowTopPx by remember { mutableStateOf(-1f) }
     var hourRowHpx by remember { mutableStateOf(0f) }
     // Scroll up just enough to make the row at [contentTopPx] fully
@@ -403,11 +396,7 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
             } else {
                 Spacer(Modifier.height(8.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(280.dp)
-                        .onGloballyPositioned {
-                            dayRowTopPx = it.positionInRoot().y + scrollState.value
-                            dayRowHpx = it.size.height.toFloat()
-                        },
+                    Modifier.fillMaxWidth().height(280.dp),
                 ) {
                     Column(Modifier.width(280.dp).height(280.dp)) {
                         // Top line, compressed to one row (user sketch
@@ -565,7 +554,7 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
                         data.days.forEachIndexed { index, day ->
                             DayCard(
                                 day = day,
-                                today = index == 0,
+                                today = day.date == LocalDate.now().toString(),
                                 palette = palette,
                                 // Display-only (user 2026-12-04): the day
                                 // cards are not focusable — focusing them
@@ -764,36 +753,17 @@ private fun SectionTitle(text: String, palette: WpPalette) {
     BasicText(text, style = Type.Title.copy(color = palette.text, fontSize = 22.sp, fontFamily = PingFang, fontWeight = FontWeight.W600))
 }
 
-// Swallows the framework's default focus bring-into-view at the node
-// level, used only on the hourly LazyRow (copied verbatim from
-// SlimmingScreen.suppressBringIntoView, same name and implementation):
-// the node does nothing, so a focus gain never auto-scrolls the row or
-// the page. Scrolling stays explicit (revealInLazyRow horizontally,
-// revealRow / hourUpKey vertically).
-private fun Modifier.suppressBringIntoView(): Modifier = this then SuppressBringIntoViewElement()
-
-private data class SuppressBringIntoViewElement(val dummy: Unit = Unit) : ModifierNodeElement<SuppressBringIntoViewNode>() {
-    override fun create() = SuppressBringIntoViewNode()
-    override fun update(node: SuppressBringIntoViewNode) {}
-    override fun InspectorInfo.inspectableProperties() { name = "suppressBringIntoView" }
-}
-
-private class SuppressBringIntoViewNode : Modifier.Node(), BringIntoViewModifierNode {
-    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
-    }
-}
-
 // Warning pill colours (user sketch 2026-12-03): the pill takes the
 // warning's own level colour, read from the level word in the title —
 // QWeather stores only the title, no separate level field. Text by
-// contrast: black on the light pills (yellow, orange), white on the
+// contrast: #1C1C1E on the light pills (yellow, orange), white on the
 // dark ones (blue, red). A title with no level word defaults to yellow.
 private fun warningPillColors(title: String): Pair<Color, Color> = when {
-    title.contains("黄色") -> Color(0xFFFFEB3B) to Color.Black
-    title.contains("橙色") -> Color(0xFFFF9800) to Color.Black
+    title.contains("黄色") -> Color(0xFFFFEB3B) to Color(0xFF1C1C1E)
+    title.contains("橙色") -> Color(0xFFFF9800) to Color(0xFF1C1C1E)
     title.contains("蓝色") -> Color(0xFF1976D2) to Color.White
     title.contains("红色") -> Color(0xFFD32F2F) to Color.White
-    else -> Color(0xFFFFEB3B) to Color.Black
+    else -> Color(0xFFFFEB3B) to Color(0xFF1C1C1E)
 }
 
 // Fully rounded warning pill: the whole title inside, never truncated
