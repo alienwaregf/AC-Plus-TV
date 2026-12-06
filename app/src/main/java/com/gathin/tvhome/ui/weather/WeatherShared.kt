@@ -1095,13 +1095,17 @@ private fun WeatherShelfTop(
                 // just leaves temp + date.
                 Row(Modifier.width(220.dp).height(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     val cityDate = data.days.getOrNull(0)?.date?.takeIf { it.isNotBlank() }
-                    data.city.takeIf { it.isNotBlank() }?.let { city ->
+                    val cityName = data.city.takeIf { it.isNotBlank() }
+                    cityName?.let { city ->
                         BasicText(
                             city,
                             style = Type.Title.copy(color = palette.text, fontSize = 20.sp, lineHeight = 28.sp, fontFamily = PingFang, fontWeight = FontWeight.W600),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            // Single flexible child (fill = true): it takes all the
+                            // leftover width, so the date lands on the 220dp edge
+                            // and long city names get the full width (user 2026-12-06).
+                            modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(8.dp))
                     }
@@ -1111,8 +1115,10 @@ private fun WeatherShelfTop(
                         maxLines = 1,
                     )
                     if (cityDate != null) {
-                        // Right-aligned to the 220dp edge (user 2026-12-06).
-                        Spacer(Modifier.weight(1f))
+                        if (cityName == null) {
+                            // No city: only the spacer can push the date right.
+                            Spacer(Modifier.weight(1f))
+                        }
                         BasicText(
                             cityDate,
                             style = Type.Callout.copy(color = palette.secondary, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = PingFang, fontWeight = FontWeight.W400),
