@@ -19,6 +19,8 @@ import com.gathin.tvhome.apps.IconLibrary
 import com.gathin.tvhome.apps.SourceDevice
 import com.gathin.tvhome.apps.SourceLooks
 import com.gathin.tvhome.apps.TileArtFactory
+import com.gathin.tvhome.apps.SystemTile
+import com.gathin.tvhome.apps.TileArt
 import com.gathin.tvhome.settings.AerialSettings
 import com.gathin.tvhome.ratings.OmdbRatings
 import com.gathin.tvhome.ratings.Ratings
@@ -26,7 +28,9 @@ import com.gathin.tvhome.ratings.TraktRatings
 import com.gathin.tvhome.system.Diagnostics
 import com.gathin.tvhome.system.currentNetwork
 import com.gathin.tvhome.settings.FocusStyle
+import com.gathin.tvhome.R
 import com.gathin.tvhome.SystemSlimmingActivity
+import com.gathin.tvhome.WEATHER_TILE_KEY
 import com.gathin.tvhome.tmdb.TmdbTrending
 import com.gathin.tvhome.weather.Weather
 import androidx.core.graphics.createBitmap
@@ -144,7 +148,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                     }
                     val choice = f["choice"]?.takeIf { it.isNotEmpty() }
                     val from = f["from"]?.takeIf { it.isNotEmpty() && it != pkg }
-                    val ok = installed(pkg) && pick != null && when {
+                    val ok = iconTarget(pkg) && pick != null && when {
                         pick != IconLibrary.Pick.Library -> true
                         from != null -> choice != null && IconLibrary.catalog()[from].orEmpty().any { it.id == choice }
                         else -> IconLibrary.choices(pkg).any { choice == null || it.id == choice }
@@ -162,12 +166,14 @@ class PhoneServer private constructor(private val context: Context, private val 
                 }
                 session.method == Method.POST && path == "/api/icon/reset" -> {
                     val pkg = form(session)["app"].orEmpty()
-                    if (installed(pkg)) { CustomIcons.clear(pkg); onMain { CustomIcons.changed() } }
+                    if (iconTarget(pkg)) { CustomIcons.clear(pkg); onMain { CustomIcons.changed() } }
                     json(state())
                 }
                 session.method == Method.POST && path == "/api/weather/city" -> {
                     val name = form(session)["name"].orEmpty()
-                    val found = name.isNotBlank() && runBlocking(Dispatchers.Main) { Weather.choose(name) }
+                    val found = name.isNotBlank() && runBlocking(Dispatchers.Main) {
+                        Weather.choose(name)
+                    }
                     json(state().put("found", found))
                 }
                 session.method == Method.POST && path == "/api/weather/auto" -> {
@@ -287,6 +293,20 @@ class PhoneServer private constructor(private val context: Context, private val 
                 put("qweatherHost", Weather.qweatherHost())
                 put("qweatherHostSet", Weather.qweatherHostSet())
                 Weather.now?.let { put("celsius", it.celsius); put("kind", it.kind.name.lowercase()); it.aqi?.let { a -> put("aqi", a) } }
+                // The weather tile is synthetic and not in state.apps, so its
+                // icon state rides here for the phone page's edit sheet (see
+                // tileSheet in index.html): library/choices/icon/custom/stamp
+                // mirror the same fields a real app carries in state.apps.
+                val wChoices = weatherIconChoices()
+                put("library", wChoices.length() > 0)
+                put("choices", wChoices)
+                put("icon", when {
+                    CustomIcons.has(WEATHER_TILE_KEY) -> "custom"
+                    IconLibrary.has(WEATHER_TILE_KEY) && AppCatalog.usesLibrary(WEATHER_TILE_KEY) -> "library"
+                    else -> "own"
+                })
+                put("custom", CustomIcons.has(WEATHER_TILE_KEY))
+                put("stamp", CustomIcons.stamp(WEATHER_TILE_KEY) + IconLibrary.stamp(WEATHER_TILE_KEY))
             })
             .put("tmdb", JSONObject().apply {
                 val tmdbKey = context.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE).getString(TmdbTrending.KEY_TMDB_KEY, "").orEmpty()
@@ -353,8 +373,13 @@ class PhoneServer private constructor(private val context: Context, private val 
     private fun installed(pkg: String) =
         pkg.isNotEmpty() && (AppCatalog.loaded.any { it.key == pkg } || AppCatalog.pinnedSources.any { it.key == pkg })
 
+    // The weather tile is synthetic: it lives only in AppCatalog.home, never
+    // in loaded or pinnedSources, so installed() refuses it. The three icon
+    // endpoints below accept it as well; every other endpoint keeps installed().
+    private fun iconTarget(pkg: String) = installed(pkg) || pkg == WEATHER_TILE_KEY
+
     private fun tile(pkg: String, own: Boolean = false): Response {
-        val app = (AppCatalog.pinnedSources + AppCatalog.loaded + AppCatalog.folders).firstOrNull { it.key == pkg } ?: return text(Response.Status.NOT_FOUND, "")
+        val app = (AppCatalog.pinnedSources + AppCatalog.loaded + AppCatalog.folders + AppCatalog.home + AppCatalog.hiddenApps).firstOrNull { it.key == pkg } ?: return text(Response.Status.NOT_FOUND, "")
         val isApp = app.source == null && app.folder == null
         val library = isApp && !own && IconLibrary.has(pkg)
         val picked = when {
@@ -362,7 +387,15 @@ class PhoneServer private constructor(private val context: Context, private val 
             else -> CustomIcons.load(pkg) ?: if (library && AppCatalog.usesLibrary(pkg)) IconLibrary.load(pkg) else null
         }
         val bmp = picked ?: run {
-            val art = if (isApp && (own || library)) AppCatalog.ownArt(context, app) ?: app.art else app.art
+            // The weather tile is synthetic: ownArt() is null for it (no real
+            // package), so the fallback below would serve the cached tile art,
+            // which is stale until Home's asynchronous reload finishes. A
+            // library pick reads the file directly and is fresh at once, so
+            // picking "App's own" looked like it did not refresh while picking
+            // a library picture did. Read the weather tile's own art (the
+            // day/night banner) fresh instead, the same rule
+            // weatherTileEntry() uses.
+            val art = if (pkg == WEATHER_TILE_KEY) weatherOwnArt() else if (isApp && (own || library)) AppCatalog.ownArt(context, app) ?: app.art else app.art
             TileArtFactory.flatten(art)
         }
         val out = ByteArrayOutputStream()
@@ -372,6 +405,15 @@ class PhoneServer private constructor(private val context: Context, private val 
         return newFixedLengthResponse(Response.Status.OK, "image/jpeg", ByteArrayInputStream(bytes), bytes.size.toLong()).apply {
             addHeader("Cache-Control", "no-store")
         }
+    }
+
+    // The weather tile's own art: the fixed banner, read fresh (same rule
+    // as HomeViewModel.weatherTileEntry()). Never null: the banner drawable
+    // is in the app, with the icon and the system tile as fallbacks.
+    private fun weatherOwnArt(): TileArt {
+        return context.getDrawable(R.drawable.weather_banner)?.let { TileArtFactory.fromBanner(it) }
+            ?: context.getDrawable(R.drawable.ic_weather)?.let { TileArtFactory.fromIcon(it) }
+            ?: TileArtFactory.forSystem(SystemTile.Weather)
     }
 
     private fun libraryChoices(pkg: String, inUse: Boolean) = JSONArray().apply {
@@ -385,6 +427,44 @@ class PhoneServer private constructor(private val context: Context, private val 
             if (IconLibrary.file(pkg, c.id) == null) return@let
             put(JSONObject().put("id", c.id).put("from", from).put("by", IconLibrary.credits.optJSONObject(c.by) ?: JSONObject())
                 .put("on", inUse && c.id == on))
+        }
+    }
+
+    private fun weatherIconChoices(): JSONArray {
+        // The weather tile is synthetic: it has no entry in the icon index, so
+        // libraryChoices(weather) is always empty. The phone page's edit sheet
+        // shows the pictures whose name says weather instead: every picture in
+        // the index whose package name or zh/en/also name contains 天气 or
+        // weather (case-insensitive, the same words the whole-library picker
+        // searches). Thumbnails are the site's own URLs: these pictures are not
+        // on this TV until one is picked (api/icon/pick fetches it first).
+        // Two pictures can share one id (TCL and Xiaomi weather are the same
+        // drawing, both le5inioo), so "on" also matches the source package.
+        val borrowed = IconLibrary.borrowed(WEATHER_TILE_KEY)
+        val inUse = IconLibrary.has(WEATHER_TILE_KEY) && AppCatalog.usesLibrary(WEATHER_TILE_KEY)
+        val seen = HashSet<String>()
+        fun row(pkg: String, c: IconLibrary.Choice) = JSONObject()
+            .put("id", c.id).put("from", pkg)
+            .put("by", IconLibrary.credits.optJSONObject(c.by) ?: JSONObject())
+            .put("on", inUse && borrowed != null && borrowed.first == pkg && borrowed.second.id == c.id)
+            .put("src", IconLibrary.PICTURES + c.path)
+        return JSONArray().apply {
+            IconLibrary.catalog().toSortedMap().forEach { (pkg, choices) ->
+                val names = IconLibrary.names.optJSONObject(pkg)
+                val hay = listOf(pkg, names?.optString("zh"), names?.optString("en"), names?.optString("also"))
+                    .filter { !it.isNullOrEmpty() }.joinToString(" ").lowercase()
+                if (!hay.contains("天气") && !hay.contains("weather")) return@forEach
+                choices.forEach { c ->
+                    seen += "$pkg/${c.id}"
+                    put(row(pkg, c))
+                }
+            }
+            // The picture in use may have come from the whole-library picker and
+            // not match the name filter: always show it too, so the checked row
+            // is visible (same as libraryChoices does for a borrowed picture).
+            borrowed?.let { (from, c) ->
+                if ("$from/${c.id}" !in seen) put(row(from, c))
+            }
         }
     }
 
@@ -411,7 +491,7 @@ class PhoneServer private constructor(private val context: Context, private val 
         val files = HashMap<String, String>()
         session.parseBody(files)
         val pkg = session.parameters["app"]?.firstOrNull().orEmpty()
-        if (!installed(pkg)) return text(Response.Status.BAD_REQUEST, "unknown app")
+        if (!iconTarget(pkg)) return text(Response.Status.BAD_REQUEST, "unknown app")
         val f = files.values.map(::File).filter { it.exists() && it.length() > 0 }.maxWithOrNull(compareBy({ it.length() }, { it.name }))
             ?: return text(Response.Status.BAD_REQUEST, "no picture")
         val saved = f.inputStream().use { CustomIcons.save(pkg, it, context.cacheDir) }
