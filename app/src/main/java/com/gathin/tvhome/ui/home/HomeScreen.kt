@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
-import android.util.Log
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -653,25 +652,24 @@ fun HomeScreen(
         // overlay, the screensaver, a move, the grid, a moving wallpaper, a
         // trending wallpaper, Top Shelf off, no data) leaves the old
         // behaviour alone.
-        val shelfData = Weather.pageData
+        // Narrow recomposition (user 2026-12-06): HomeScreen reads only
+        // Weather.hasPageData, never pageData itself. The flag flips
+        // false -> true once, on the first load, and stays true, so a
+        // refresh that only replaces the data object does not recompose
+        // HomeScreen at all — only WeatherShelf, which reads pageData
+        // internally, re-runs. Visibility conditions are unchanged.
         val weatherShelfVisible = TopShelfContent.shelfEnabled(appContext) &&
             isDockApp && focusedKey == WEATHER_TILE_KEY &&
             !Wallpapers.moves() && !Wallpapers.isTrending() &&
             overlay == Overlay.None && !vm.screensaverVisible && moving == null && !inGrid &&
-            shelfData != null
-        // Focus graph for the weather shelf (same counts as the page's own
-        // requesters, recreated only when the counts change): the shelf's
-        // day/hour cards are focusable like the page's, and the tile's "up"
-        // points at the first shelf hour card.
-        val shelfDayCount = shelfData?.days?.size ?: 0
-        val shelfHourCount = shelfData?.hours?.size ?: 0
-        val shelfDayRequesters = remember(shelfDayCount) { List(shelfDayCount) { FocusRequester() } }
-        val shelfHourRequesters = remember(shelfHourCount) { List(shelfHourCount) { FocusRequester() } }
-        // Last Shelf hour card that had focus (user 2026-12-04): the
-        // status capsule's DOWN returns here first, instead of jumping
-        // straight to the Dock app. Updated by WeatherShelf via
-        // onFocusedHourChange; defaults to hour 0 (the entry point).
-        var shelfLastHour by remember { mutableStateOf(0) }
+            Weather.hasPageData
+        // Focus for the weather shelf (user 2026-12-06: the panel is
+        // out of the up/down chain): the shelf is display-only, so
+        // there is no panel requester and no onOpen callback — the
+        // tile's UP goes straight to the status capsule, the
+        // capsule's DOWN comes straight back to the tile, and ENTER
+        // on the tile itself opens the full page (see the tile's
+        // onClick below). Nothing here needs remembering.
         val shelfUp = shelfHasCards
         val dockSlide by animateFloatAsState(
             targetValue = if (heroFocused) with(density) { (metrics.screenH - metrics.topRowY + 30.dp).toPx() } else 0f,
@@ -704,7 +702,6 @@ fun HomeScreen(
             if (!heroVisible) return@LaunchedEffect
             while (true) {
                 delay(8_000)
-                Log.d("HeroTimer", "tick playing=$trailerPlaying index=${TmdbTrending.currentIndex}")
                 // Do not cut a trailer short: hold only while one is playing.
                 // Otherwise keep cycling, on the desktop even when the user
                 // is down in the app grid, and off the desktop too (the
@@ -840,24 +837,23 @@ fun HomeScreen(
                 middle = if (Wallpapers.moves()) { {} } else { {
                     ShelfHostView(shelfHost)
                     if (weatherShelfVisible) {
-                        shelfData?.let { data ->
-                            WeatherShelf(
-                                data = data,
-                                onOpen = { vm.overlay = Overlay.Weather },
-                                downRequester = requester(WEATHER_TILE_KEY),
-                                // No own background in Top Shelf mode (user
-                                // decision 2026-12-04): the shelf is
-                                // transparent, the focused app's own
-                                // background shows through. The content
-                                // still stays above the Dock, via
-                                // bottomInset.
-                                modifier = Modifier.fillMaxSize(),
-                                dayRequesters = shelfDayRequesters,
-                                hourRequesters = shelfHourRequesters,
-                                bottomInset = metrics.screenH - metrics.topRowY,
-                                onFocusedHourChange = { shelfLastHour = it },
-                            )
-                        }
+                        // WeatherShelf reads Weather.pageData itself (user
+                        // 2026-12-06 narrow recomposition); HomeScreen
+                        // never reads it, so a refresh re-runs only the
+                        // Shelf, not the whole desktop.
+                        WeatherShelf(
+                            // Y of the Dock plate top: the Shelf
+                            // fills down to 16dp above it (user
+                            // 2026-12-06, TV photo: 94.5dp of dead
+                            // space below the AQI bar).
+                            plateTop = metrics.topRowY - PlatePadV,
+                            // No own background in Top Shelf mode (user
+                            // decision 2026-12-04): the shelf is
+                            // transparent, the focused app's own
+                            // background shows through. Display-only
+                            // (user 2026-12-06): no onOpen, no focus
+                            // wiring — the tile opens the page itself.
+                        )
                     }
                 } },
                 hero = {
@@ -876,7 +872,6 @@ fun HomeScreen(
                             resumed = vm.resumed,
                             screensaverVisible = vm.screensaverVisible,
                             onTrailerPlayingChanged = { playing ->
-                                Log.d("HeroTimer", "trailerPlaying=$playing")
                                 trailerPlaying = playing
                             },
                             onTrailerEnded = { advance() },
@@ -970,10 +965,11 @@ fun HomeScreen(
                             width = metrics.tileW,
                             height = metrics.tileH,
                             focusRequester = requester(app.key),
-                            // Up from the weather tile enters the shelf's
-                            // hour cards (hour 0), not the panel as a
-                            // whole; other tiles keep the default.
-                            upRequester = if (app.key == WEATHER_TILE_KEY && weatherShelfVisible) shelfHourRequesters.getOrNull(0) else null,
+                            // Up from the weather tile goes straight to
+                            // the status capsule (user 2026-12-06: the
+                            // shelf panel is out of the up/down chain);
+                            // other tiles keep the default.
+                            upRequester = if (app.key == WEATHER_TILE_KEY && weatherShelfVisible) pillRequester else null,
                             enabled = gridEnabled,
                             moving = moving == app.key,
                             opacity = { 1f - saverFade() },
@@ -1060,7 +1056,7 @@ fun HomeScreen(
             StatusPill(
                 now = now,
                 network = vm.network,
-                showTime = shelfHasCards || heroVisible || previewActive || (if (dragged) pastShelf else inGrid),
+                showTime = shelfHasCards || heroVisible || previewActive || weatherShelfVisible || (if (dragged) pastShelf else inGrid),
                 enabled = gridEnabled && moving == null,
                 focusRequester = pillRequester,
                 modifier = Modifier
@@ -1073,18 +1069,15 @@ fun HomeScreen(
                         if (e.type == KeyEventType.KeyDown &&
                             e.nativeKeyEvent.keyCode == NativeKeyEvent.KEYCODE_DPAD_DOWN
                         ) {
-                            // Weather shelf (user 2026-12-04): DOWN from
-                            // the capsule first returns to the hour card
-                            // we came UP from — not straight to the Dock
-                            // app. A second DOWN (from the hour card)
-                            // then reaches the app via the hour card's
-                            // own down = downRequester. Focus only,
-                            // never launching anything.
-                            if (weatherShelfVisible && shelfHourRequesters.isNotEmpty()) {
-                                val idx = shelfLastHour.coerceIn(0, shelfHourRequesters.size - 1)
-                                shelfHourRequesters[idx].requestFocus()
-                                return@onPreviewKeyEvent true
-                            }
+                            // Weather shelf (user 2026-12-06): the panel
+                            // is out of the chain, so DOWN from the
+                            // capsule is NOT intercepted here — it falls
+                            // through to the focusProperties above, whose
+                            // down = requester(focusedKey) returns
+                            // straight to the weather tile (focusedKey
+                            // still names it: nothing clears it while
+                            // the capsule is focused). Focus only, never
+                            // launching anything.
                             if (heroVisible) {
                                 heroTimerReset++
                                 heroFocused = true
