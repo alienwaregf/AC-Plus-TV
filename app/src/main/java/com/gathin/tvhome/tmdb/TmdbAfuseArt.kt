@@ -14,14 +14,15 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Collections
 
 // TMDB poster + backdrop for AfuseKtV morph cards. AfuseKtV only ships a
 // landscape image for its preview programs, so there is no real vertical
 // poster; the poster and the still are both fetched from TMDB by title.
 //
-// Per title this costs two API calls (one search to resolve the id, one
-// details call with append_to_response=images), cached by title so it is
-// paid once per 7 days: entries expire after 7 days (user, 2026-12-01),
+// Per title: 电影 2 次；剧集 2–3 次（一边缺失时补一次整部剧详情）。
+// Cached by title so it is paid once per 7 days: entries expire after
+// 7 days (user, 2026-12-01),
 // so a poster added to TMDB later is re-picked instead of serving the
 // first pick forever. A title that fails is tried at most twice per
 // refresh cycle (first try + one retry, user 2026-12-01); empty results
@@ -111,23 +112,26 @@ object TmdbAfuseArt {
     private val inFlight = HashSet<String>()
     // Attempts used this refresh cycle per title (user, 2026-12-01:
     // retry once, then wait for the next refresh). Cleared when a new
-    // prefetch round starts. A fetch in flight counts once no matter how
+    // cycle starts (every 30 minutes). A fetch in flight counts once no matter how
     // many callers wait on it. Empty results are NOT cached, so this
     // in-memory per-cycle cap is the only thing stopping the retry
     // storm; it is not a cache and holds nothing past the cycle.
     private const val MAX_ATTEMPTS_PER_CYCLE = 2
+    // The per-cycle cap resets on a time window, not when the row content
+    // changes: switching back and forth between two rows used to hand
+    // every failed title its attempts back on each switch.
+    private const val CYCLE_WINDOW_MS = 30 * 60_000L
     private val attemptsThisCycle = HashMap<String, Int>()
-    // Titles of the last prefetch round. A row re-set with the same
-    // titles (user switched rows and came back) is not a new cycle, so
-    // it must not reset the per-cycle attempt cap; only genuinely new
-    // content starts a new cycle.
-    private var lastPrefetchKeys: Set<String>? = null
+    // When the per-cycle cap was last reset (epoch millis). A row re-set
+    // with the same titles (user switched rows and came back) is not a
+    // new cycle, so it must not reset the cap; only the time window does.
+    private var lastCycleResetAt = 0L
     // Titles whose search found two or more works sharing one exact
     // title with no unique year match: genuinely ambiguous, so no art
     // is fetched and the card stays on AfuseKtV's own still. In-memory
     // only (empty results are not cached); cleared each refresh cycle
     // so the next cycle re-determines it.
-    private val ambiguous = HashSet<String>()
+    private val ambiguous: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     fun isAmbiguous(title: String): Boolean = key(title) in ambiguous
     // Callbacks waiting on a title that is currently being fetched.
     private val waiters = HashMap<String, MutableList<(AfuseArt?) -> Unit>>()
@@ -144,16 +148,16 @@ object TmdbAfuseArt {
     fun prefetch(titles: List<Quad<String, Int, String?, Int>>) {
         prefetchJob?.cancel()
         if (titles.isEmpty()) return
-        // New refresh cycle only when the content actually changed: the
+        // New refresh cycle on a time window, not on content change: the
         // same row re-set (user switched rows and came back) must not
         // hand every failed title its attempts back, or the 2-attempt
         // cap is reset on every row switch. Ambiguity is re-determined
         // with the same cycle.
-        val keys = titles.map { key(it.first) }.toSet()
-        if (keys != lastPrefetchKeys) {
+        val now = System.currentTimeMillis()
+        if (now - lastCycleResetAt > CYCLE_WINDOW_MS) {
             attemptsThisCycle.clear()
             ambiguous.clear()
-            lastPrefetchKeys = keys
+            lastCycleResetAt = now
         }
         prefetchJob = scope.launch {
             for ((title, tmdbId, mediaType, releaseYear) in titles) {
@@ -254,7 +258,7 @@ object TmdbAfuseArt {
         // No endless retry (user, 2026-12-01): a title that fails gets
         // one retry, then no more attempts until the next refresh. A 429
         // backoff does not consume an attempt, because no call was made.
-        if (TmdbTrending.tmdbBlockedRaw()) {
+        if (TmdbTrending.tmdbBlocked()) {
             onResult(null)
             return
         }
@@ -280,7 +284,7 @@ object TmdbAfuseArt {
     }
 
     private suspend fun fetchArt(title: String, tmdbId: Int, mediaType: String?, releaseYear: Int): AfuseArt? {
-        if (TmdbTrending.tmdbBlockedRaw()) return null
+        if (TmdbTrending.tmdbBlocked()) return null
         val apiKey = TmdbTrending.tmdbApiKey()
         if (apiKey.isBlank()) return null
         // Episode record: "Series-S1:第1集". The full title never
@@ -298,7 +302,7 @@ object TmdbAfuseArt {
             // retrying the other type (fetchImages marks the block).
             val movie = fetchImages(apiKey, tmdbId, "movie")
             if (movie != null) return movie
-            if (TmdbTrending.tmdbBlockedRaw()) return null
+            if (TmdbTrending.tmdbBlocked()) return null
             return fetchImages(apiKey, tmdbId, "tv")
         }
         // Hand-pinned id removed (2026-12-01): a manual title->id table
@@ -309,7 +313,7 @@ object TmdbAfuseArt {
         val found = searchTitle(apiKey, title, mediaType, releaseYear) ?: return null
         // Space the details call a second after the search.
         delay(1000)
-        if (TmdbTrending.tmdbBlockedRaw()) return null
+        if (TmdbTrending.tmdbBlocked()) return null
         val art = fetchImages(apiKey, found.id, found.type)
         if (art != null && art.posterUrl != null && art.backdropUrl != null) return art
         // Fallback (user, 2026-12-01): the search result's own
@@ -357,7 +361,7 @@ object TmdbAfuseArt {
         val seriesPosterFallback = hit.posterPath?.let { POSTER_BASE + it }
         val seriesBackdropFallback = hit.backdropPath?.let { BACKDROP_BASE + it }
         delay(1000)
-        if (TmdbTrending.tmdbBlockedRaw()) return null
+        if (TmdbTrending.tmdbBlocked()) return null
         // One season-details call for both sides (user, 2026-12-01,
         // save requests): the season poster comes from its images list
         // (same language ranking, random inside the best tier) and the
@@ -366,7 +370,7 @@ object TmdbAfuseArt {
         val (seasonPoster, still) = fetchSeasonDetails(apiKey, id, season, episode)
         if (seasonPoster == null || still == null) {
             delay(1000)
-            if (TmdbTrending.tmdbBlockedRaw()) return null
+            if (TmdbTrending.tmdbBlocked()) return null
             val seriesArt = fetchImages(apiKey, id, "tv")
             val poster = seasonPoster ?: seriesArt?.posterUrl ?: seriesPosterFallback
             val backdrop = still ?: seriesArt?.backdropUrl ?: seriesBackdropFallback
