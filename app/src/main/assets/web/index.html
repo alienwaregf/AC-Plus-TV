@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
-<title>CleanYourTV懒人版</title>
+<title>AC+ TV Launcher 设置</title>
 <style>
   :root {
     --bg: #f2f2f7; --card: #ffffff; --label: #000; --secondary: rgba(60,60,67,.6); --tertiary: rgba(60,60,67,.3);
@@ -349,34 +349,6 @@
     <button class="item" role="radio" data-style="high_contrast"><span class="txt"><span data-i18n="focus_high"></span><span class="sub" data-i18n="focus_hint_high"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
     <button class="item" role="radio" data-style="standard"><span class="txt"><span data-i18n="focus_standard"></span><span class="sub" data-i18n="focus_hint_standard"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
   </div>
-
-  <h2 data-i18n="weather"></h2>
-  <div class="list">
-    <label class="item"><span class="txt" data-i18n="sw_weather"></span><input class="switch" type="checkbox" id="swWeather" data-setting="showWeather"></label>
-    <div class="item wx"><b id="wxNow">—</b><span id="wxPlace"></span></div>
-    <form class="item field" id="cityForm">
-      <input id="city" type="text" data-i18n-placeholder="city_ph" enterkeyhint="done" autocomplete="off">
-      <button class="link" id="cityBtn" data-i18n="set" disabled></button>
-    </form>
-    <form class="item field" id="wxSourceForm">
-      <label><span data-i18n="wx_source"></span>
-      <select id="wxSource">
-        <option value="openmeteo" data-i18n="wx_source_openmeteo"></option>
-        <option value="qweather" data-i18n="wx_source_qweather"></option>
-      </select></label>
-    </form>
-    <form class="item field" id="wxQwKeyForm" hidden>
-      <input id="wxQwKey" type="password" data-i18n-placeholder="wx_qw_key_ph" autocomplete="off">
-      <button class="link" id="wxQwKeyBtn" data-i18n="wx_qw_key_save"></button>
-    </form>
-    <form class="item field" id="wxQwHostForm" hidden>
-      <input id="wxQwHost" type="text" data-i18n-placeholder="wx_qw_host_ph" autocomplete="off">
-      <button class="link" id="wxQwHostBtn" data-i18n="wx_qw_host_save"></button>
-    </form>
-  </div>
-  <p class="foot" id="wxQwHostLink" hidden><a class="link" href="https://console.qweather.com/setting" target="_blank" rel="noopener"><span data-i18n="wx_qw_host_link"></span></a></p>
-  <p class="foot" id="wxQwCredit" hidden><span data-i18n="wx_qw_credit"></span></p>
-  <p class="foot" id="wxHint"></p>
 
   <h2 data-i18n="tmdb_h"></h2>
   <div class="list">
@@ -1111,8 +1083,10 @@ window.addEventListener('drop', e => {
 
 const weatherNames = { clear: t('wx_clear'), partlycloudy: t('wx_partlycloudy'), cloudy: t('wx_cloudy'), fog: t('wx_fog'), rain: t('wx_rain'), snow: t('wx_snow'), thunder: t('wx_thunder'), lightrain: t('wx_rain'), moderaterain: t('wx_rain'), heavyrain: t('wx_rain'), stormrain: t('wx_rain'), lightsnow: t('wx_snow'), moderatesnow: t('wx_snow'), heavysnow: t('wx_snow'), stormsnow: t('wx_snow'), haze: t('wx_haze'), dust: t('wx_dust'), sand: t('wx_sand'), wind: t('wx_wind'), hail: t('wx_hail'), sleet: t('wx_sleet') };
 function renderMore() {
-  $('#swWeather').checked = state.showWeather !== false;
   document.querySelectorAll('#focus [data-style]').forEach(b => b.setAttribute('aria-checked', b.dataset.style === state.focusStyle ? 'true' : 'false'));
+  const sw = $('#swWeather');
+  if (!sw) return;
+  sw.checked = state.showWeather !== false;
   const w = state.weather || {};
   $('#wxNow').textContent = w.celsius !== undefined ? `${w.celsius}°C ${weatherNames[w.kind] || ''}${w.aqi ? ' · ' + w.aqi : ''}` : '—';
   $('#wxPlace').textContent = w.place ? (w.chosen ? '🗺️ ' + w.place : '📍 ' + w.place) : '';
@@ -1124,7 +1098,6 @@ function renderMore() {
     hint.append(b);
   } else hint.textContent = w.place ? t('wx_guessed', { place: w.place }) : t('wx_none');
 }
-
 function renderSlimming() {
   const sl = state.slimming || {};
   // Same count as the TV's parseDebloat: distinct package names; '#' lines count as optional.
@@ -1165,14 +1138,17 @@ $('#slimRefreshBtn').onclick = async () => {
 };
 function renderWeatherExtra() {
   const w = state.weather || {};
-  const src = $('#wxSource'); src.value = w.source || 'openmeteo';
-  const qweather = src.value === 'qweather';
-  $('#wxQwKeyForm').hidden = !qweather;
-  $('#wxQwHostForm').hidden = !qweather;
-  $('#wxQwCredit').hidden = !qweather;
-  $('#wxQwHostLink').hidden = !qweather;
-  $('#wxQwKey').placeholder = w.qweatherKeySet ? (w.qweatherKeyMasked || '') : t('wx_qw_key_ph');
-  $('#wxQwHost').placeholder = (w.qweatherHostSet && w.qweatherHost) ? w.qweatherHost : t('wx_qw_host_ph');
+  const src = $('#wxSource');
+  if (src) {
+    src.value = w.source || 'openmeteo';
+    const qweather = src.value === 'qweather';
+    $('#wxQwKeyForm').hidden = !qweather;
+    $('#wxQwHostForm').hidden = !qweather;
+    $('#wxQwCredit').hidden = !qweather;
+    $('#wxQwHostLink').hidden = !qweather;
+    $('#wxQwKey').placeholder = w.qweatherKeySet ? (w.qweatherKeyMasked || '') : t('wx_qw_key_ph');
+    $('#wxQwHost').placeholder = (w.qweatherHostSet && w.qweatherHost) ? w.qweatherHost : t('wx_qw_host_ph');
+  }
   const tm = state.tmdb || {};
   $('#tmdbKey').placeholder = tm.keySet ? ('TMDB ' + (tm.keyMasked || '')) : t('tmdb_key_ph');
   $('#tmdbKeyClearBtn').hidden = !tm.keySet;
@@ -1180,19 +1156,6 @@ function renderWeatherExtra() {
   $('#omdbKey').placeholder = rt.omdbKeySet ? ('OMDb ' + (rt.omdbKeyMasked || '')) : t('omdb_key_ph');
   $('#traktClientId').placeholder = rt.traktClientIdSet ? ('Trakt ' + (rt.traktClientIdMasked || '')) : t('trakt_key_ph');
 }
-$('#wxSource').onchange = async e => {
-  try { take(await api('api/weather/source', { source: e.target.value })); } catch (err) { toast(t('toast_set_fail')); }
-};
-$('#wxQwKeyForm').onsubmit = async e => {
-  e.preventDefault();
-  const key = $('#wxQwKey').value.trim(); if (!key) return;
-  try { take(await api('api/weather/qweather-key', { key })); $('#wxQwKey').value = ''; toast(t('wx_qw_key_saved')); } catch (err) { toast(t('toast_set_fail')); }
-};
-$('#wxQwHostForm').onsubmit = async e => {
-  e.preventDefault();
-  const host = $('#wxQwHost').value.trim(); if (!host) return;
-  try { take(await api('api/weather/qweather-host', { host })); $('#wxQwHost').value = ''; toast(t('wx_qw_host_saved')); } catch (err) { toast(t('toast_set_fail')); }
-};
 $('#tmdbKeyForm').onsubmit = async e => {
   e.preventDefault();
   const key = $('#tmdbKey').value.trim(); if (!key) return;
@@ -1242,23 +1205,11 @@ async function setting(sw) {
   } catch (e) { sw.checked = !on; toast(t('toast_set_fail')); }
   sw.disabled = false;
 }
-['#swSaverTime', '#swWeather'].forEach(id => $(id).onchange = () => setting($(id)));
+$('#swSaverTime').onchange = () => setting($('#swSaverTime'));
 document.querySelectorAll('#focus [data-style]').forEach(b => b.onclick = async () => {
   if (b.dataset.style === state.focusStyle) return;
   try { take(await api('api/focus', { style: b.dataset.style })); toast(t('toast_tv_updated')); } catch (e) { toast(t('toast_set_fail')); }
 });
-$('#city').oninput = () => $('#cityBtn').disabled = !$('#city').value.trim();
-$('#cityForm').onsubmit = async e => {
-  e.preventDefault();
-  const name = $('#city').value.trim(); if (!name) return;
-  const btn = $('#cityBtn'); btn.disabled = true; $('#city').blur();
-  try {
-    const next = await api('api/weather/city', { name }); take(next);
-    toast(next.found ? t('toast_city_set', { place: next.weather.place }) : t('toast_city_nf', { name }));
-    if (next.found) $('#city').value = '';
-  } catch (err) { toast(t('toast_set_fail')); }
-  btn.disabled = !$('#city').value.trim();
-};
 
 let iconFor = null;
 $('#iconFile').onchange = async e => {
@@ -1428,8 +1379,93 @@ function placeShelves() {
 }
 addEventListener('resize', placeShelves);
 
+// Weather settings live in the weather tile's sheet (moved from the More tab):
+// built fresh each time the sheet opens, filled from current state, and gone
+// when the sheet closes. Same ids as the old static block, so the shared
+// render functions (renderMore / renderWeatherExtra) keep
+// working; they no-op while the sheet is closed.
+function wxWeatherSection(body) {
+  const list = el('div', 'list'); list.style.marginTop = '12px'; body.appendChild(list);
+  const swLabel = el('label', 'item');
+  swLabel.appendChild(el('span', 'txt', t('sw_weather')));
+  const sw = el('input', 'switch'); sw.type = 'checkbox'; sw.id = 'swWeather'; sw.dataset.setting = 'showWeather';
+  swLabel.appendChild(sw); list.appendChild(swLabel);
+  sw.onchange = () => setting(sw);
+
+  const now = el('div', 'item wx');
+  const nowB = el('b'); nowB.id = 'wxNow'; nowB.textContent = '—';
+  const place = el('span'); place.id = 'wxPlace';
+  now.append(nowB, place); list.appendChild(now);
+
+  const cityForm = el('form', 'item field'); cityForm.id = 'cityForm';
+  const city = el('input'); city.id = 'city'; city.type = 'text'; city.placeholder = t('city_ph');
+  city.setAttribute('enterkeyhint', 'done'); city.autocomplete = 'off';
+  const cityBtn = el('button', 'link', t('set')); cityBtn.id = 'cityBtn'; cityBtn.disabled = true;
+  cityForm.append(city, cityBtn); list.appendChild(cityForm);
+  city.oninput = () => cityBtn.disabled = !city.value.trim();
+  cityForm.onsubmit = async e => {
+    e.preventDefault();
+    const name = city.value.trim(); if (!name) return;
+    cityBtn.disabled = true; city.blur();
+    try {
+      const next = await api('api/weather/city', { name }); take(next);
+      toast(next.found ? t('toast_city_set', { place: next.weather.place }) : t('toast_city_nf', { name }));
+      if (next.found) city.value = '';
+    } catch (err) { toast(t('toast_set_fail')); }
+    cityBtn.disabled = !city.value.trim();
+  };
+
+  const srcForm = el('form', 'item field'); srcForm.id = 'wxSourceForm';
+  const srcLabel = el('label');
+  srcLabel.appendChild(el('span', '', t('wx_source')));
+  const src = el('select'); src.id = 'wxSource';
+  const optOm = el('option'); optOm.value = 'openmeteo'; optOm.textContent = t('wx_source_openmeteo');
+  const optQw = el('option'); optQw.value = 'qweather'; optQw.textContent = t('wx_source_qweather');
+  src.append(optOm, optQw); srcLabel.appendChild(src); srcForm.appendChild(srcLabel); list.appendChild(srcForm);
+  src.onchange = async e => {
+    try { take(await api('api/weather/source', { source: e.target.value })); } catch (err) { toast(t('toast_set_fail')); }
+  };
+
+  const keyForm = el('form', 'item field'); keyForm.id = 'wxQwKeyForm'; keyForm.hidden = true;
+  const keyInput = el('input'); keyInput.id = 'wxQwKey'; keyInput.type = 'password'; keyInput.placeholder = t('wx_qw_key_ph'); keyInput.autocomplete = 'off';
+  const keyBtn = el('button', 'link', t('wx_qw_key_save')); keyBtn.id = 'wxQwKeyBtn';
+  keyForm.append(keyInput, keyBtn); list.appendChild(keyForm);
+  keyForm.onsubmit = async e => {
+    e.preventDefault();
+    const key = keyInput.value.trim(); if (!key) return;
+    try { take(await api('api/weather/qweather-key', { key })); keyInput.value = ''; toast(t('wx_qw_key_saved')); } catch (err) { toast(t('toast_set_fail')); }
+  };
+
+  const hostForm = el('form', 'item field'); hostForm.id = 'wxQwHostForm'; hostForm.hidden = true;
+  const hostInput = el('input'); hostInput.id = 'wxQwHost'; hostInput.type = 'text'; hostInput.placeholder = t('wx_qw_host_ph'); hostInput.autocomplete = 'off';
+  const hostBtn = el('button', 'link', t('wx_qw_host_save')); hostBtn.id = 'wxQwHostBtn';
+  hostForm.append(hostInput, hostBtn); list.appendChild(hostForm);
+  hostForm.onsubmit = async e => {
+    e.preventDefault();
+    const host = hostInput.value.trim(); if (!host) return;
+    try { take(await api('api/weather/qweather-host', { host })); hostInput.value = ''; toast(t('wx_qw_host_saved')); } catch (err) { toast(t('toast_set_fail')); }
+  };
+
+  const hostLink = el('p', 'foot'); hostLink.id = 'wxQwHostLink'; hostLink.hidden = true;
+  const hostA = el('a', 'link', t('wx_qw_host_link')); hostA.href = 'https://console.qweather.com/setting'; hostA.target = '_blank'; hostA.rel = 'noopener';
+  hostLink.appendChild(hostA); body.appendChild(hostLink);
+  const credit = el('p', 'foot', t('wx_qw_credit')); credit.id = 'wxQwCredit'; credit.hidden = true; body.appendChild(credit);
+  const hint = el('p', 'foot'); hint.id = 'wxHint'; body.appendChild(hint);
+
+  renderMore();
+  renderWeatherExtra();
+}
+
 function tileSheet(e, inFolder, hidden) {
   const a = (state.apps || []).find(x => x.key === e.key) || { key: e.key, label: e.label, default: e.label, name: '' };
+  // The weather tile is synthetic: it is not in state.apps, so the lookup
+  // above only finds the fallback object and the icon block below would never
+  // render. Its icon state rides in state.weather instead (see PhoneServer):
+  // the pictures whose name contains 天气 or weather, case-insensitive.
+  if (a.key === 'com.gathin.tvhome.weather' && state.weather) {
+    const w = state.weather;
+    a.library = w.library; a.choices = w.choices; a.icon = w.icon; a.custom = w.custom; a.stamp = w.stamp;
+  }
   const L = state.layout || {};
   const folders = (L.home || []).filter(x => x.kind === 'folder' && (!inFolder || x.id !== inFolder.id));
   openSheet(body => {
@@ -1471,7 +1507,9 @@ function tileSheet(e, inFolder, hidden) {
       const from = by => (by && (by[LANG] || by.name)) || '';
       const library = (a.choices && a.choices.length ? a.choices : [{ id: '', on: a.icon === 'library' }]).map(c => ({
         pick: 'library', choice: c.id, from: c.from || '', on: c.on, label: t('icon_library'), by: from(c.by),
-        src: c.id ? `${lib}?c=${encodeURIComponent(c.id)}&v=${a.stamp}` : `${lib}?v=${a.stamp}`,
+        // Weather rows carry their own remote thumbnail (c.src): those pictures
+        // are not on this TV until one is picked. Other apps keep the local URL.
+        src: c.src || (c.id ? `${lib}?c=${encodeURIComponent(c.id)}&v=${a.stamp}` : `${lib}?v=${a.stamp}`),
       }));
       const choices = [...library,
         { pick: 'own', on: a.icon === 'own', label: t('icon_own'), src: `${base}tile/${encodeURIComponent(a.key)}?art=own&v=${a.stamp}` },
@@ -1671,6 +1709,8 @@ function tileSheet(e, inFolder, hidden) {
         syncMode();
       }
     }
+
+    if (e.key === 'com.gathin.tvhome.weather') wxWeatherSection(body);
 
     const pl = el('div', 'list'); pl.style.marginTop = '12px'; body.appendChild(pl);
     if (hidden) {
