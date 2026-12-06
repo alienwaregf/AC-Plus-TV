@@ -133,6 +133,7 @@ fun AppTile(
     width: Dp,
     height: Dp,
     focusRequester: FocusRequester,
+    upRequester: FocusRequester? = null,
     enabled: Boolean,
     moving: Boolean,
     opacity: () -> Float = { 1f },
@@ -141,6 +142,7 @@ fun AppTile(
     onLongPress: (Rect?) -> Unit,
     modifier: Modifier = Modifier,
     rowEnd: Boolean = false,
+    rowStart: Boolean = false,
     showName: Boolean = true,
     nameOnPlate: Boolean = false,
 ) {
@@ -332,8 +334,11 @@ fun AppTile(
                     detectTapGestures(
                         onPress = {
                             pressed = true
-                            tryAwaitRelease()
-                            pressed = false
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                pressed = false
+                            }
                         },
                         onTap = {
                             runCatching { focusRequester.requestFocus() }
@@ -348,7 +353,23 @@ fun AppTile(
                         },
                     )
                 }
-                .focusProperties { if (rowEnd) right = FocusRequester.Cancel }
+                .focusProperties {
+                    // First in the row: cancel LEFT, the mirror of
+                    // rowEnd cancelling RIGHT. Without this, LEFT from
+                    // the first tile escapes into the Top Shelf: the
+                    // shelf AndroidView is a LEFT beam candidate, and
+                    // a narrow first card (AfuseKtV morph poster)
+                    // counts as a LEFT candidate in the View focus
+                    // search while a wide 391dp card does not.
+                    if (rowStart) left = FocusRequester.Cancel
+                    if (rowEnd) right = FocusRequester.Cancel
+                    // Optional explicit "up" target on the same chain as
+                    // focusable(): the weather tile points up at the
+                    // Top Shelf weather hour cards. A focusProperties on
+                    // the caller's outer modifier would not reach this
+                    // inner focus node.
+                    upRequester?.let { up = it }
+                }
                 .focusable(enabled),
         ) {
             Spacer(Modifier.fillMaxSize().drawWithCache {
