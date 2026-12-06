@@ -10,7 +10,7 @@
     <string name="cc_settings">Settings</string>
     <string name="cc_muted">Muted</string>
     <string name="cc_volume_external">External</string>
-    <string name="cc_home_default">AC+ TV Launcher is your home screen</string>
+    <string name="cc_home_default">AC+ is your home screen</string>
     <string name="cc_home_guarded">Home Guard is on</string>
     <string name="cc_home_not_default">Not the default home screen</string>
     <string name="cc_setup_title">Make Aerial Your Home Screen</string>
