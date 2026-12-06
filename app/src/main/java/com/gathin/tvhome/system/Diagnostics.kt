@@ -81,7 +81,7 @@ object Diagnostics {
         appendLine("Build       ${Build.DISPLAY}")
         appendLine("Fingerprint ${Build.FINGERPRINT}")
         listOf("ro.board.platform", "ro.product.cpu.abi", "ro.config.low_ram", "ro.build.characteristics", "persist.vt.use_home_pkg")
-            .forEach { key -> prop(key)?.takeIf { it.isNotEmpty() }?.let { appendLine("  $key = $it") } }
+            .forEach { key -> SystemProbe.prop(key)?.takeIf { it.isNotEmpty() }?.let { appendLine("  $key = $it") } }
         appendLine("Screen      ${screen(context)}")
         appendLine("Memory      ${memory(context)}")
         appendLine("Output      ${OutputDevice.describe(context)}")
@@ -122,7 +122,8 @@ object Diagnostics {
             )
             if (missing.isNotEmpty()) appendLine("  Home Guard lacks: ${missing.joinToString()}; the install command's repair (or a new install) grants them again")
         }
-        appendLine("ADB         adb_enabled=${global(context, Settings.Global.ADB_ENABLED)} keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}")
+        appendLine("ADB         adb_enabled=${global(context, Settings.Global.ADB_ENABLED)} keep_adb=${GuardSetup.keepAdb(context)} guard_off_in_standby=${GuardSetup.offInStandby(context)}" +
+            (GuardSetup.keepAdbEnded(context)?.let { " keep_adb_ended=($it)" } ?: ""))
         appendLine("Screensaver enabled=${secure(context, "screensaver_enabled")} components=${secure(context, "screensaver_components")} Aerial's=${Wallpapers.screensaver}")
         // TCL's "open at power-on", which install.sh sets and Aerial cannot write back itself (a
         // private system setting): whether an update left it, for a report like issue #1781's.
@@ -271,9 +272,6 @@ object Diagnostics {
     private fun global(context: Context, key: String) = runCatching { Settings.Global.getString(context.contentResolver, key) }.getOrElse { "unreadable" }
     private fun system(context: Context, key: String) = runCatching { Settings.System.getString(context.contentResolver, key) }.getOrElse { "unreadable" }
 
-    private fun prop(key: String): String? = runCatching {
-        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, key) as String
-    }.getOrNull()
 
     /** This process's own lines (all an app may read), from Aerial's tags and crashes. */
     private fun logcat(): List<String> = runCatching {
