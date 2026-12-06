@@ -114,6 +114,11 @@ object TmdbTrending {
     // re-fetching still works after one. The trending images were already
     // in the cache directory (TrendingImages SimpleCache).
     private const val CACHE_FILE = "tmdb_trending.json"
+    // Trailer pick rule version: 1 = first video in the best language x
+    // type bucket; 2 = random video in that bucket (user, 2026-12-06).
+    // Bumped when the pick rule changes: cached trailer keys picked
+    // under an older rule are cleared on load and re-picked once.
+    private const val TRAILER_PICK_VERSION = 2
 
     private fun trendingCacheFile(): java.io.File =
         java.io.File(app.cacheDir, CACHE_FILE)
@@ -134,6 +139,7 @@ object TmdbTrending {
                 val root = readTrendingCache() ?: JSONObject()
                 if (fetchedAt != null) root.put("fetched_at", fetchedAt)
                 if (itemsJson != null) root.put("items_json", itemsJson)
+                root.put("trailer_pick_version", TRAILER_PICK_VERSION)
                 val file = trendingCacheFile()
                 file.parentFile?.mkdirs()
                 val tmp = java.io.File(file.parentFile, CACHE_FILE + "." + System.nanoTime() + ".tmp")
@@ -148,6 +154,9 @@ object TmdbTrending {
 
     private fun cachedItemsJson(): String? =
         readTrendingCache()?.optString("items_json", null)?.takeIf { it.isNotEmpty() }
+
+    private fun cachedTrailerPickVersion(): Int =
+        readTrendingCache()?.optInt("trailer_pick_version", 0) ?: 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
     private var lastAttempt = 0L
@@ -168,6 +177,15 @@ object TmdbTrending {
         val cached = cachedItemsJson()
         if (!cached.isNullOrEmpty()) {
             items = parseItemsJson(cached)
+            // Trailer pick rule changed (see TRAILER_PICK_VERSION): clear
+            // trailer keys picked under the old rule so every title is
+            // re-picked once. Only when a TMDB key is set, or the cleared
+            // keys could not be re-fetched. The cleared state is written
+            // back with the new version, so this runs once.
+            if (keySet() && cachedTrailerPickVersion() < TRAILER_PICK_VERSION) {
+                items = items.map { it.copy(trailerKey = "", trailerChecked = false) }
+                writeTrendingCache(null, itemsToJson(items))
+            }
         }
         if (keySet() && System.currentTimeMillis() - cachedFetchedAt() >= TTL_MS) {
             refresh()
@@ -481,6 +499,11 @@ object TmdbTrending {
     // Chinese; this overturns the 2026-11-25 S1 Chinese-first rule). Each
     // language is scanned across the type tiers (official Trailer, plain
     // Trailer, Teaser) before the next language, so language wins over type.
+    // Within the first non-empty language x type bucket the pick is
+    // random (user, 2026-12-06): same title, same rule, but a different
+    // trailer can come up after a re-pick. The pick is cached per title
+    // (trailerChecked) and re-rolled when the stored pick version is
+    // older than TRAILER_PICK_VERSION.
     private fun pickTrailer(videos: JSONArray?, originalLang: String): String? {
         if (videos == null) return null
         val tiers = Array(3) { ArrayList<String>() }
@@ -507,10 +530,10 @@ object TmdbTrending {
                 enTiers[tier].add(key)
             }
         }
-        for (t in 0..2) origTiers[t].firstOrNull()?.let { return it }
-        for (t in 0..2) zhTiers[t].firstOrNull()?.let { return it }
-        for (t in 0..2) enTiers[t].firstOrNull()?.let { return it }
-        for (t in 0..2) tiers[t].firstOrNull()?.let { return it }
+        for (t in 0..2) origTiers[t].randomOrNull()?.let { return it }
+        for (t in 0..2) zhTiers[t].randomOrNull()?.let { return it }
+        for (t in 0..2) enTiers[t].randomOrNull()?.let { return it }
+        for (t in 0..2) tiers[t].randomOrNull()?.let { return it }
         return null
     }
 
