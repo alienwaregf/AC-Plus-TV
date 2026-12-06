@@ -284,7 +284,8 @@ class MainActivity : ComponentActivity() {
                     onOpen = ::open,
                     onAppInfo = { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", it, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                     onUninstall = { open(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", it, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                    onStartScreensaver = { idleHandler.postDelayed({ startScreensaver(asked = true) }, 150) },
+                    // One at a time, and dropped by the next key or touch (see dispatchKeyEvent).
+                    onStartScreensaver = { idleHandler.removeCallbacks(startAsked); idleHandler.postDelayed(startAsked, 150) },
                 )
             }
         }
@@ -593,6 +594,8 @@ class MainActivity : ComponentActivity() {
 
     private val idleHandler = Handler(Looper.getMainLooper())
     private val showScreensaver = Runnable { if (vm.resumed) startScreensaver(asked = false) }
+    /** Back on the top row, 150 ms after its lift. */
+    private val startAsked = Runnable { if (vm.resumed) startScreensaver(asked = true) }
 
     private val prepareScreensaver = Runnable {
         if (vm.resumed && !vm.screensaverVisible) lifecycleScope.launch { AerialStart.prepareAhead(this@MainActivity, SAVER_AHEAD_MS) }
@@ -714,6 +717,11 @@ class MainActivity : ComponentActivity() {
         }
         if (keysLogged++ < 200) DiagLog.i("key ${KeyEvent.keyCodeToString(event.keyCode)} ${if (event.action == KeyEvent.ACTION_DOWN) "down" else "up"} #${event.repeatCount} at ${event.eventTime}, view focused ${currentFocus != null}")
         restartIdleTimer()
+        // A press after Back asked for the screensaver, before it came up, cancels it. Otherwise
+        // Back pressed twice queued a second start, which brought the screensaver back 150 ms
+        // after the next key had ended it: Back pressed to leave it toggled it on and off four
+        // times in 1.5 s (XGIMI H6 4K, issue #1618, the reporter's diag log).
+        if (event.action == KeyEvent.ACTION_DOWN) idleHandler.removeCallbacks(startAsked)
         val loneLift = event.action == KeyEvent.ACTION_UP && !event.isCanceled && event.keyCode !in keysDown
         if (event.action == KeyEvent.ACTION_DOWN) keysDown += event.keyCode else keysDown -= event.keyCode
         if (!vm.screensaverVisible && event.keyCode != swallowKeyUp) Sounds.onKey(event)
@@ -745,6 +753,7 @@ class MainActivity : ComponentActivity() {
         if (locked) return super.dispatchTouchEvent(event)
         restartIdleTimer()
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            idleHandler.removeCallbacks(startAsked)
             swallowTouch = vm.screensaverVisible
             if (swallowTouch) hideScreensaver()
         }
