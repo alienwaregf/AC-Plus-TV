@@ -155,7 +155,6 @@ fun LiveWallpaper(
     suspend fun open(): ExoPlayer? {
         SourcePreview.awaitDecoderFree()
         val quality = AerialFormats.forWallpaper(context)
-        val overHttp = Build.VERSION.SDK_INT < Build.VERSION_CODES.N
         val spot = Wallpapers.liveSpot()
         val films = AerialSet.playlist(context, spot?.first)
         if (films.isEmpty()) {
@@ -193,11 +192,11 @@ fun LiveWallpaper(
                 }
             })
             live.insert = { film ->
-                addMediaItem(currentMediaItemIndex + 1, AerialStream.mediaItem(film, quality, overHttp))
+                addMediaItem(currentMediaItemIndex + 1, AerialStream.mediaItem(film, quality))
                 seekTo(currentMediaItemIndex + 1, 0L)
                 if (playbackState == Player.STATE_IDLE) prepare()
             }
-            setMediaItems(films.map { AerialStream.mediaItem(it, quality, overHttp) }, 0, if (resume != null) spot?.second ?: 0L else 0L)
+            setMediaItems(films.map { AerialStream.mediaItem(it, quality) }, 0, if (resume != null) spot?.second ?: 0L else 0L)
             surface?.let { setVideoSurfaceView(it) }
             prepare()
             live.player = this
@@ -331,7 +330,7 @@ fun LiveWallpaper(
         if (!showing || Wallpapers.screensaver != ScreensaverMode.Aerial) return@LaunchedEffect
         val saver = AerialFormats.forScreensaver(context, overWallpaper = true)
         if (saver != AerialFormats.forWallpaper(context)) {
-            AerialStream.prepareSeek(context, film, saver, Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
+            AerialStream.prepareSeek(context, film, saver)
         }
     }
 
@@ -347,7 +346,12 @@ fun LiveWallpaper(
     LaunchedEffect(play, stops) {
         live.stopped = false
         if (play) {
-            if (player == null) goOnFromPicture()
+            if (player == null) {
+                // Rotate the aerial playlist when the wallpaper player (re)opens
+                // (user, 2026-12-06): takeDaily only adds a film when today hasn't rotated yet.
+                runCatching { AerialSet.takeDaily(context) }
+                goOnFromPicture()
+            }
             val left = if (player == null) Wallpapers.leftLiveSpot() else null
             if (player == null) FilmAfterInput.await()
             val p = player ?: open()?.also { player = it } ?: return@LaunchedEffect
@@ -794,7 +798,7 @@ private class FrameReader(private val context: android.content.Context) {
         if (w.openFor == id) w.retriever?.let { return it }
         w.close()
         val film = Aerials.all(context).firstOrNull { it.id == id } ?: return null
-        val url = AerialStream.url(film, AerialQuality.Hd, Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
+        val url = film.url(AerialQuality.Hd)
         val started = android.os.SystemClock.elapsedRealtime()
         val mmr = open(url, ranged = urlRefused) ?: run {
             if (urlRefused || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null.also { openFailed() }
@@ -836,7 +840,7 @@ internal suspend fun keyFrameDecodedInApp(context: android.content.Context, id: 
     val film = Aerials.all(context).firstOrNull { it.id == id } ?: return null
     val started = android.os.SystemClock.elapsedRealtime()
     val frame = try {
-        AerialStream.keyFrame(context, film, atMs, w, h, Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
+        AerialStream.keyFrame(context, film, atMs, w, h)
     } catch (e: kotlinx.coroutines.CancellationException) {
         DiagLog.i("wallpaper key frame in the app cancelled after ${android.os.SystemClock.elapsedRealtime() - started} ms")
         throw e
@@ -1032,6 +1036,8 @@ private object FilmFrames {
  * (Wallpapers.filmGlassless).
  */
 private fun fileFramesShut(context: android.content.Context): Boolean {
+    // The platform retriever cannot use the app's Apple TLS connection on Android 5 and 6.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return true
     FilmFrames.load(context)
     return FilmFrames.inAppOnly || (copySlow && FilmFrames.tclExtractor(context)) || FileFramesStuck.now(context) || FilmFrames.retrieverRefused
 }
