@@ -182,6 +182,9 @@ object Wallpapers {
         prefs.edit { putString("selected", id) }
         rebuildBackdrop()
         if (id == TRENDING) TmdbTrending.refreshIfStale()
+        // Rotate the aerial playlist when the user switches to the aerial wallpaper
+        // (user, 2026-12-06): takeDaily only adds a film when today hasn't rotated yet.
+        if (id == LIVE) runCatching { AerialSet.takeDaily(app) }
     }
 
     fun chooseScreensaver(mode: ScreensaverMode) {
