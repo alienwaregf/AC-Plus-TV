@@ -118,21 +118,29 @@ object TmdbTrending {
     private fun trendingCacheFile(): java.io.File =
         java.io.File(app.cacheDir, CACHE_FILE)
 
+    // Guards the read-modify-write in writeTrendingCache: refresh(), the
+    // ratings flush and the init backfill all write from their own
+    // Main-dispatcher coroutine, so without this two writers can
+    // interleave and the later one overwrites the earlier one's update.
+    private val cacheLock = Any()
+
     private fun readTrendingCache(): JSONObject? = runCatching {
         JSONObject(trendingCacheFile().readText(Charsets.UTF_8))
     }.getOrNull()
 
     private fun writeTrendingCache(fetchedAt: Long?, itemsJson: String?) {
-        runCatching {
-            val root = readTrendingCache() ?: JSONObject()
-            if (fetchedAt != null) root.put("fetched_at", fetchedAt)
-            if (itemsJson != null) root.put("items_json", itemsJson)
-            val file = trendingCacheFile()
-            file.parentFile?.mkdirs()
-            val tmp = java.io.File(file.parentFile, CACHE_FILE + "." + System.nanoTime() + ".tmp")
-            tmp.writeText(root.toString(), Charsets.UTF_8)
-            if (!tmp.renameTo(file)) tmp.delete()
-        }.onFailure { Log.w(TAG, "trending cache unwritable", it) }
+        synchronized(cacheLock) {
+            runCatching {
+                val root = readTrendingCache() ?: JSONObject()
+                if (fetchedAt != null) root.put("fetched_at", fetchedAt)
+                if (itemsJson != null) root.put("items_json", itemsJson)
+                val file = trendingCacheFile()
+                file.parentFile?.mkdirs()
+                val tmp = java.io.File(file.parentFile, CACHE_FILE + "." + System.nanoTime() + ".tmp")
+                tmp.writeText(root.toString(), Charsets.UTF_8)
+                if (!tmp.renameTo(file)) tmp.delete()
+            }.onFailure { Log.w(TAG, "trending cache unwritable", it) }
+        }
     }
 
     private fun cachedFetchedAt(): Long =
@@ -369,13 +377,14 @@ object TmdbTrending {
             if (filtered.isEmpty()) throw IOException("no usable trending items")
             var customBackdrop = 0
             var withLogo = 0
-            val result = filtered.mapIndexed { index, item ->
+            val result = ArrayList<TmdbItem>()
+            for ((index, item) in filtered.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if (index > 0) delay(1000)
                 val details = fetchDetails(key, item)
                 if (details.backdrop.isNotBlank()) customBackdrop++
                 if (details.logo.isNotBlank()) withLogo++
-                item.copy(
+                result += item.copy(
                     logoUrl = details.logo.ifBlank { item.logoUrl },
                     backdropUrl = details.backdrop.ifBlank { item.backdropUrl },
                     customBackdrop = details.backdrop.isNotBlank(),
@@ -384,6 +393,14 @@ object TmdbTrending {
                     trailerKey = details.trailerKey,
                     trailerChecked = details.fetched,
                 )
+                if (tmdbBlocked()) {
+                    // 429 backoff: stop the per-item details loop instead
+                    // of idling 1s per remaining item. Keep the rest of
+                    // the list as-is; refresh() merges their details with
+                    // the old values, so nothing is dropped.
+                    for (j in index + 1 until filtered.size) result += filtered[j]
+                    break
+                }
             }
             Log.i(TAG, "trending fetch: ${result.size} items, custom backdrop $customBackdrop, with logo $withLogo")
             return result
@@ -392,7 +409,7 @@ object TmdbTrending {
         }
     }
 
-    private fun tmdbBlocked(): Boolean = tmdbBlockedRaw() || OmdbRatings.tmdbBlockedRaw()
+    internal fun tmdbBlocked(): Boolean = tmdbBlockedRaw() || OmdbRatings.tmdbBlockedRaw()
 
     private fun markTmdbBlocked(c: HttpURLConnection) {
         markRateLimited(c.getHeaderField("Retry-After"))
@@ -446,7 +463,10 @@ object TmdbTrending {
                     logo = pickLogo(images?.optJSONArray("logos")) ?: "",
                     backdrop = pickBackdrop(images?.optJSONArray("backdrops")) ?: "",
                     providers = parseProviders(root.optJSONObject("watch/providers")),
-                    trailerKey = pickTrailer(root.optJSONObject("videos")?.optJSONArray("results")) ?: "",
+                    trailerKey = pickTrailer(
+                        root.optJSONObject("videos")?.optJSONArray("results"),
+                        root.optString("original_language", ""),
+                    ) ?: "",
                     fetched = true,
                 )
             } finally {
@@ -455,10 +475,18 @@ object TmdbTrending {
         }.onFailure { Log.w(TAG, "TMDB details failed", it) }.getOrDefault(ItemDetails())
     }
 
-    private fun pickTrailer(videos: JSONArray?): String? {
+    // Trailer language preference: the film's original language first,
+    // then Chinese, then English, then whatever TMDB lists first (user
+    // 2026-12-05 17:49, final: audio original language, subtitles
+    // Chinese; this overturns the 2026-11-25 S1 Chinese-first rule). Each
+    // language is scanned across the type tiers (official Trailer, plain
+    // Trailer, Teaser) before the next language, so language wins over type.
+    private fun pickTrailer(videos: JSONArray?, originalLang: String): String? {
         if (videos == null) return null
         val tiers = Array(3) { ArrayList<String>() }
         val zhTiers = Array(3) { ArrayList<String>() }
+        val origTiers = Array(3) { ArrayList<String>() }
+        val enTiers = Array(3) { ArrayList<String>() }
         for (i in 0 until videos.length()) {
             val obj = videos.optJSONObject(i) ?: continue
             if (obj.optString("site", "") != "YouTube") continue
@@ -470,9 +498,18 @@ object TmdbTrending {
                 else -> continue
             }
             tiers[tier].add(key)
-            if (obj.optString("iso_639_1", "") == "zh") zhTiers[tier].add(key)
+            val lang = obj.optString("iso_639_1", "")
+            if (lang == "zh") {
+                zhTiers[tier].add(key)
+            } else if (originalLang.isNotBlank() && lang == originalLang) {
+                origTiers[tier].add(key)
+            } else if (lang == "en") {
+                enTiers[tier].add(key)
+            }
         }
+        for (t in 0..2) origTiers[t].firstOrNull()?.let { return it }
         for (t in 0..2) zhTiers[t].firstOrNull()?.let { return it }
+        for (t in 0..2) enTiers[t].firstOrNull()?.let { return it }
         for (t in 0..2) tiers[t].firstOrNull()?.let { return it }
         return null
     }
