@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">CleanYourTV懒人版</string>
-    <string name="guard_name">CleanYourTV懒人版</string>
-    <string name="guard_description">Keeps CleanYourTV懒人版 as your home screen on TVs that do not let you change it. Reads no screen content.</string>
+    <string name="app_name">AC+ Launcher</string>
+    <string name="guard_name">AC+ Launcher</string>
+    <string name="guard_description">Keeps AC+ Launcher as your home screen on TVs that do not let you change it. Reads no screen content.</string>
 
 
     <string name="cc_inputs">Inputs</string>
@@ -257,10 +257,45 @@
     <string name="weather_tornado">Tornado</string>
     <string name="weather_temperature">%1$d°</string>
     <string name="weather_high_low">H:%1$d°  L:%2$d°</string>
-    <string name="weather_high_low_qweather">H:%1$d°C  L:%2$d°C</string>
-    <string name="severe_day_tomorrow">Tomorrow</string>
-    <string name="severe_day_after">Day after tomorrow</string>
-    <string name="severe_day_3">In 3 days</string>
+    <string name="weather_city_range">%1$d°C ~ %2$d°C</string>
+    <string name="weather_feels_like_temp">Feels like</string>
+    <string name="weather_title">Weather</string>
+    <string name="weather_sunrise">Sunrise</string>
+    <string name="weather_sunset">Sunset</string>
+    <string name="weather_precip">Precipitation</string>
+    <string name="weather_no_key">Set the QWeather key on the phone page to see the weather.</string>
+    <string name="weather_loading">Loading…</string>
+    <string name="weather_failed">Couldn\'t load the weather. Check the network and try again.</string>
+    <string name="weather_retry">Retry</string>
+    <string name="weather_today">Today</string>
+    <string name="weather_feels_like">Feels like</string>
+    <string name="weather_precip_prob">Precip chance</string>
+    <string name="weather_humidity">Humidity</string>
+    <string name="weather_pressure">Pressure</string>
+    <string name="weather_visibility">Visibility</string>
+    <string name="weather_dew_point">Dew point</string>
+    <string name="weather_cloud_cover">Cloud cover</string>
+    <string name="weather_wind_gust">Wind gust</string>
+    <string name="weather_moonrise">Moonrise</string>
+    <string name="weather_moonset">Moonset</string>
+    <string name="weather_moon_phase">Moon phase</string>
+    <string name="weather_more_data">More data</string>
+    <string name="weather_air_quality">Air quality</string>
+    <string name="weather_life_indices">Life indices</string>
+    <string name="weather_pm25">PM2.5</string>
+    <string name="weather_pm10">PM10</string>
+    <string name="weather_o3">O3</string>
+    <string name="weather_no2">NO2</string>
+    <string name="weather_so2">SO2</string>
+    <string name="weather_co">CO</string>
+    <string name="weather_moon_new">New Moon</string>
+    <string name="weather_moon_waxing_crescent">Waxing Crescent</string>
+    <string name="weather_moon_first_quarter">First Quarter</string>
+    <string name="weather_moon_waxing_gibbous">Waxing Gibbous</string>
+    <string name="weather_moon_full">Full Moon</string>
+    <string name="weather_moon_waning_gibbous">Waning Gibbous</string>
+    <string name="weather_moon_last_quarter">Last Quarter</string>
+    <string name="weather_moon_waning_crescent">Waning Crescent</string>
     <string name="st_columns">Apps per Row</string>
     <string name="st_columns_hint">How many apps fit across Home, and in folders. Six shows more at a glance; four makes them larger, easier to see from across the room.</string>
     <string name="st_peek">Second Row</string>
