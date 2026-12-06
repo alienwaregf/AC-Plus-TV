@@ -46,14 +46,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -70,6 +65,7 @@ import com.gathin.tvhome.ui.components.UhdCanvas
 import com.gathin.tvhome.ui.components.consumeTaps
 import com.gathin.tvhome.ui.components.dismissOnTap
 import com.gathin.tvhome.ui.components.smoothBackground
+import com.gathin.tvhome.ui.components.suppressBringIntoView
 import com.gathin.tvhome.ui.theme.LocalReducedMotion
 import com.gathin.tvhome.ui.theme.Motion
 import com.gathin.tvhome.ui.theme.Palette
@@ -107,19 +103,6 @@ class SlimmingUiState {
     val optional: SnapshotStateList<SystemSlimmingActivity.Row> = mutableStateListOf()
 }
 
-private fun Modifier.suppressBringIntoView(): Modifier = this then SuppressBringIntoViewElement()
-
-private data class SuppressBringIntoViewElement(val dummy: Unit = Unit) : ModifierNodeElement<SuppressBringIntoViewNode>() {
-    override fun create() = SuppressBringIntoViewNode()
-    override fun update(node: SuppressBringIntoViewNode) {}
-    override fun InspectorInfo.inspectableProperties() { name = "suppressBringIntoView" }
-}
-
-private class SuppressBringIntoViewNode : Modifier.Node(), BringIntoViewModifierNode {
-    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
-    }
-}
-
 fun showSlimmingScreen(activity: ComponentActivity, ui: SlimmingUiState, callbacks: SlimmingCallbacks) {
     val uhd = UhdCanvas.scale(activity)
     val reducedMotion =
@@ -143,7 +126,7 @@ fun showSlimmingScreen(activity: ComponentActivity, ui: SlimmingUiState, callbac
 @Composable
 fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
     val pickRequester = remember { FocusRequester() }
-    val disableRequester = remember { FocusRequester() }
+    val firstRequester = remember { FocusRequester() }
     val restoreRequester = remember { FocusRequester() }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -156,6 +139,10 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
     var pickerWasOpen by remember { mutableStateOf(false) }
     val pairCount = maxOf(ui.recommended.size, ui.optional.size)
 
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { firstRequester.requestFocus() }
+    }
     LaunchedEffect(ui.showPicker) {
         if (ui.showPicker) pickerWasOpen = true
         else if (pickerWasOpen) {
@@ -176,7 +163,7 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
             withFrameNanos { }
             runCatching {
                 when (lastConfirm) {
-                    SlimmingConfirm.DISABLE -> disableRequester.requestFocus()
+                    SlimmingConfirm.DISABLE -> firstRequester.requestFocus()
                     SlimmingConfirm.RESTORE -> restoreRequester.requestFocus()
                     null -> {}
                 }
@@ -232,7 +219,7 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
                     if (ui.recommended.isNotEmpty() || ui.optional.isNotEmpty()) {
                         SlimmingChoice(
                             stringResource(R.string.slimming_disable_recommended),
-                            focusRequester = disableRequester,
+                            focusRequester = firstRequester,
                             onClick = { ui.confirm = SlimmingConfirm.DISABLE },
                             modifier = Modifier.weight(1f),
                             onKey = scrollTop,
