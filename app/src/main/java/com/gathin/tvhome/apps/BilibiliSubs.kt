@@ -33,7 +33,7 @@ object BilibiliSubs {
     val BILI_PKGS = setOf("com.xiaodianshi.tv.yst", "com.tutu.myblbl")
     private const val TAG = "BilibiliSubs"
     private const val RETRY_MS = 3 * 60 * 1000L
-    private const val TTL_MS = 30 * 60_000L
+    private const val TTL_MS = 10 * 60_000L
     private const val MAX_ITEMS = 30
     private const val POPULAR_URL = "https://api.bilibili.com/x/web-interface/popular?ps=30"
     private const val MAX_PAGES = 5
@@ -144,6 +144,10 @@ object BilibiliSubs {
         fetchMutex.withLock {
             val at = System.currentTimeMillis()
             if (failed && at - lastAttempt < RETRY_MS) return
+            // Re-check the TTL inside the lock: another trigger may have
+            // just refreshed while this one was waiting for the mutex.
+            val fresh = synchronized(lock) { videos }
+            if (fresh.isNotEmpty() && at - fetchedAt() < TTL_MS) return
             fetch()
         }
     }
