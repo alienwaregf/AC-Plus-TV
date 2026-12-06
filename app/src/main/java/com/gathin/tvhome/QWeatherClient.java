@@ -17,6 +17,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONObject;
 import org.json.JSONArray;
@@ -104,20 +106,6 @@ public final class QWeatherClient {
         public final String[] indexNames;
         public final String[] indexCategories;
         public final String[] indexTexts;
-
-        Result(String str, double d, String str2, Integer high, Integer low, String alert, int[] dailyMin, int[] dailyMax, String[] dailyDay, String[] textDay, boolean day, String aqi, String nowText) {
-            this(str, d, str2, high, low, alert, dailyMin, dailyMax, dailyDay, textDay, day, aqi, nowText, "",
-                    new String[0], new String[0], new String[0], new String[0],
-                    new double[0], new double[0], new String[0],
-                    new long[0], new int[0], new String[0], new String[0], new double[0], new double[0],
-                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
-                    Double.NaN, Double.NaN, "", Double.NaN, Double.NaN,
-                    "", "", Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, "",
-                    new double[0], new String[0], new String[0], new String[0],
-                    new String[0], new String[0], new double[0],
-                    new int[0], new double[0], new String[0],
-                    new String[0], new String[0], new String[0], new String[0]);
-        }
 
         Result(String str, double d, String str2, Integer high, Integer low, String alert, int[] dailyMin, int[] dailyMax, String[] dailyDay, String[] textDay, boolean day, String aqi, String nowText,
                String nowCode, String[] dailyCode, String[] dailyDate, String[] sunrise, String[] sunset,
@@ -247,7 +235,9 @@ public final class QWeatherClient {
     // so the whole fetch fails, exactly as a direct fetchJson call did.
     private static JSONObject awaitMandatory(Future<JSONObject> future) throws Exception {
         try {
-            return future.get();
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            throw new Exception(e);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof Exception) throw (Exception) cause;
@@ -259,9 +249,11 @@ public final class QWeatherClient {
     // section null, exactly as the old per-call try/catch did.
     private static JSONObject awaitOptional(Future<JSONObject> future) {
         try {
-            return future.get();
+            return future.get(30, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            return null;
+        } catch (TimeoutException e) {
             return null;
         } catch (Exception unused) {
             return null;
@@ -295,7 +287,6 @@ public final class QWeatherClient {
         // the whole fetch, as before. warning / air / hourly / indices
         // stay optional: a failure leaves that section null, as before.
         // fetchJson itself is untouched.
-        final String lang = Locale.getDefault().getLanguage().equals("zh") ? "zh-hans" : "en";
         Future<JSONObject> dailyFuture = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
             @Override
             public JSONObject call() throws Exception {
@@ -329,7 +320,7 @@ public final class QWeatherClient {
         Future<JSONObject> indicesFuture = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
             @Override
             public JSONObject call() throws Exception {
-                return fetchJson(host, key, "/v7/indices/1d?type=0&location=" + lon + "," + lat + "&lang=" + lang);
+                return fetchJson(host, key, "/v7/indices/1d?type=0&location=" + lon + "," + lat + "&lang=zh-hans");
             }
         });
         JSONObject daily = awaitMandatory(dailyFuture);
@@ -513,23 +504,10 @@ public final class QWeatherClient {
         double co = Double.NaN;
         String primaryPollutant = "";
         if (air != null) {
-            JSONArray indexes = air.optJSONArray("indexes");
-            if (indexes != null) {
-                JSONObject chosen = null;
-                for (int i = 0; i < indexes.length(); i++) {
-                    JSONObject item = indexes.optJSONObject(i);
-                    if (item == null) continue;
-                    String code = item.optString("code", "").trim();
-                    if ("cn-mee".equals(code)) {
-                        chosen = item;
-                        break;
-                    }
-                    if (chosen == null && "cn-mee-1h".equals(code)) chosen = item;
-                }
-                if (chosen != null) {
-                    aqiValue = chosen.optString("aqiDisplay", "").trim();
-                    aqiCategory = chosen.optString("category", "").trim();
-                }
+            JSONObject chosen = pickAqiIndex(air);
+            if (chosen != null) {
+                aqiValue = chosen.optString("aqiDisplay", "").trim();
+                aqiCategory = chosen.optString("category", "").trim();
             }
             JSONObject primary = air.optJSONObject("primaryPollutant");
             if (primary != null) primaryPollutant = primary.optString("name", "").trim();
@@ -623,7 +601,8 @@ public final class QWeatherClient {
         return 0;
     }
 
-    private static String pickAqiText(JSONObject air) {
+    // Prefer the cn-mee index, fall back to cn-mee-1h when it is absent.
+    private static JSONObject pickAqiIndex(JSONObject air) {
         if (air == null) return null;
         JSONArray indexes = air.optJSONArray("indexes");
         if (indexes == null) return null;
@@ -638,6 +617,11 @@ public final class QWeatherClient {
             }
             if (chosen == null && "cn-mee-1h".equals(code)) chosen = item;
         }
+        return chosen;
+    }
+
+    private static String pickAqiText(JSONObject air) {
+        JSONObject chosen = pickAqiIndex(air);
         if (chosen == null) return null;
         String display = chosen.optString("aqiDisplay", "").trim();
         if (display.isEmpty()) return null;
@@ -802,7 +786,10 @@ public final class QWeatherClient {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
             int n;
-            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            while ((n = in.read(buf)) != -1) {
+                if (out.size() + n > 1024 * 1024) throw new Exception("response too large");
+                out.write(buf, 0, n);
+            }
             in.close();
             return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
         } finally {
