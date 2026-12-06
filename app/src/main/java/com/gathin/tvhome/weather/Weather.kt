@@ -171,7 +171,8 @@ object Weather {
 
     fun refreshOnResume() {
         if (!started) return
-        if (System.currentTimeMillis() - lastAttempt < REFRESH_MS) return
+        val since = System.currentTimeMillis() - lastAttempt
+        if (since < REFRESH_MS && !(failed && since >= RETRY_MS)) return
         refresh()
     }
 
@@ -180,8 +181,10 @@ object Weather {
         // Throttle like refreshOnResume (user 2026-12-05 perf fix,
         // cause 3): the 10-minute tick fires on the :00/:10/:20...
         // boundaries, but never fetch when the last attempt is under
-        // 10 minutes old.
-        if (System.currentTimeMillis() - lastAttempt < REFRESH_MS) return
+        // 10 minutes old — unless the last attempt failed, in which
+        // case retry after RETRY_MS, same rule as refreshIfStale.
+        val since = System.currentTimeMillis() - lastAttempt
+        if (since < REFRESH_MS && !(failed && since >= RETRY_MS)) return
         refresh()
     }
 
@@ -300,13 +303,18 @@ object Weather {
                         // recomposition): only assign a value that
                         // actually changed, so an unchanged refresh
                         // notifies no reader at all. lastAttempt is a
-                        // plain var, not state, so it is set as before.
+                        // plain var, not state, and is set below for
+                        // both paths.
                         if (builtHome.now != now) now = builtHome.now
                         if (builtHome.alertTitle != alertTitle) alertTitle = builtHome.alertTitle
                         if (builtHome.place != place) place = builtHome.place
                         if (builtHome.chosen != chosen) chosen = builtHome.chosen
-                        lastAttempt = System.currentTimeMillis()
                     }
+                    // A page load also counts as a home attempt: the
+                    // shared fetch just ran, so the next 10-minute tick
+                    // must not fire a redundant Open-Meteo fetch when
+                    // the home source is Open-Meteo.
+                    lastAttempt = System.currentTimeMillis()
                     // Same skip for the page data: WeatherPageData is a
                     // data class, so equality is by value. An unchanged
                     // refresh leaves pageData untouched and no reader
@@ -482,10 +490,13 @@ object Weather {
 
     // The page shares the home weather's refresh rhythm (10-minute window,
     // same as REFRESH_MS): opening it shows the cached pageData at once
-    // and only loads when the shared window has passed. A home refresh
-    // counts as a page refresh and vice versa — lastPageAttempt moves on
-    // both paths — so the page never triggers a redundant load. An empty
-    // cache always loads; retry and city changes force a load.
+    // and only loads when the shared window has passed. With a QWeather
+    // home source the two refreshes count as each other (qweatherRefresh
+    // moves both lastAttempt and lastPageAttempt); with an Open-Meteo home
+    // source only the page→home direction counts — a page load moves
+    // lastAttempt (see loadQWeatherShared), while a home refresh never
+    // moves lastPageAttempt. An empty cache always loads; retry and city
+    // changes force a load.
     fun refreshPage(force: Boolean = false) {
         if (!started) return
         if (!qweatherKeySet() || !qweatherHostSet()) {
@@ -561,6 +572,7 @@ object Weather {
                 }
             }
         }
+        if (lat.isNaN() || lon.isNaN()) throw IOException("no coordinates available")
         val json = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto"))
         val current = json.getJSONObject("current")
         val daily = json.optJSONObject("daily")
