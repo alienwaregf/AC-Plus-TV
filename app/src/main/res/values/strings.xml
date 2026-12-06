@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AC+ Launcher</string>
-    <string name="guard_name">AC+ Launcher</string>
-    <string name="guard_description">Keeps AC+ Launcher as your home screen on TVs that do not let you change it. Reads no screen content.</string>
+    <string name="app_name">AC+ TV Launcher</string>
+    <string name="guard_name">AC+ TV Launcher</string>
+    <string name="guard_description">Keeps AC+ TV Launcher as your home screen on TVs that do not let you change it. Reads no screen content.</string>
 
 
     <string name="cc_inputs">Inputs</string>
