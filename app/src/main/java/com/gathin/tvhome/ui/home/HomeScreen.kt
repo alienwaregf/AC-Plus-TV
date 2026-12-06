@@ -662,7 +662,7 @@ fun HomeScreen(
             isDockApp && focusedKey == WEATHER_TILE_KEY &&
             !Wallpapers.moves() && !Wallpapers.isTrending() &&
             overlay == Overlay.None && !vm.screensaverVisible && moving == null && !inGrid &&
-            Weather.hasPageData
+            Weather.hasPageData && !Weather.pageKeyMissing
         // Focus for the weather shelf (user 2026-12-06: the panel is
         // out of the up/down chain): the shelf is display-only, so
         // there is no panel requester and no onOpen callback — the
@@ -1056,7 +1056,8 @@ fun HomeScreen(
             StatusPill(
                 now = now,
                 network = vm.network,
-                showTime = shelfHasCards || heroVisible || previewActive || weatherShelfVisible || (if (dragged) pastShelf else inGrid),
+                // aerial wallpaper (user 2026-12-06): the capsule also shows time + weather
+                showTime = shelfHasCards || heroVisible || previewActive || weatherShelfVisible || Wallpapers.selectedId == Wallpapers.LIVE || (if (dragged) pastShelf else inGrid),
                 enabled = gridEnabled && moving == null,
                 focusRequester = pillRequester,
                 modifier = Modifier
