@@ -11,13 +11,13 @@ object Brightness {
     private const val XIAOMI_BACKLIGHT = "picture_backlight"
 
     /**
-    * Where Xiaomi's own picture panel keeps the level on newer firmware. Redmi G Pro 27U
-    * (MiTV-MFFU1, Android 14, OS3) keeps picture_backlight at 100 and follows only this one, 0–100
-    * (issue #1752: the owner's panel moved it and backLightForNormal, and mirroring Aerial's write
-    * into it moved the backlight). MiTV-MFTR0 has both keys at the same level and follows
-    * picture_backlight, which does not copy itself into this one. So where it exists it is read,
-    * and both are written, as Xiaomi's panel leaves them.
-    */
+     * Where Xiaomi's own picture panel keeps the level on newer firmware. Redmi G Pro 27U
+     * (MiTV-MFFU1, Android 14, OS3) keeps picture_backlight at 100 and follows only this one, 0–100
+     * (issue #1752: the owner's panel moved it and backLightForNormal, and mirroring Aerial's write
+     * into it moved the backlight). MiTV-MFTR0 has both keys at the same level and follows
+     * picture_backlight, which does not copy itself into this one. So where it exists it is read,
+     * and both are written, as Xiaomi's panel leaves them.
+     */
     private const val XIAOMI_PANEL_BACKLIGHT = "xiaomi_picture_backlight"
 
 
@@ -64,6 +64,9 @@ object Brightness {
         if (SystemProbe.hidesBrightness(context)) return null
         HisenseLaserPanel.level(context)?.let { return it }
         SystemProbe.xgimiBrightnessLevel()?.let { return it }
+        // JMGO projectors: the light engine's level from the firmware middleware. Writing
+        // screen_brightness there is accepted and the picture does not move (issue #1887).
+        JmgoDlp.level(context)?.let { return it / 100f }
         if (ChanghongPicture.available(context)) {
             if (ChanghongPicture.failed) return null
             ChanghongPicture.backlight(context)?.let { return it / 100f }
@@ -113,6 +116,16 @@ object Brightness {
             val level = Math.round(next * SystemProbe.xgimiBrightnessMax)
             return if (SystemProbe.setXgimiBrightnessLevel(level)) next else current
         }
+        // JMGO: the projector's own ten notches, kept by its middleware as 0, 11, 22 ... 88, 100 —
+        // the levels its settings slider writes. Step those rather than 5%, which would land between
+        // two of them; the notch asked for is reported for the same reason as on XGIMI.
+        JmgoDlp.level(context)?.let { current ->
+            val notch = (current / 11 + 1).coerceIn(1, 10)
+            val next = (notch + direction).coerceIn(1, 10)
+            val value = if (next == 10) 100 else (next - 1) * 11
+            JmgoDlp.setLevel(context, value)
+            return value / 100f
+        }
         val current = level(context, probeSkyworth = false) ?: return null
         val percent = Math.round(current * 100)
         val next = stepPercent(percent, direction)
@@ -158,6 +171,59 @@ object Brightness {
             }
         }
         return level(context, probeSkyworth = false)
+    }
+}
+
+/**
+ * JMGO / VIMGO projectors' light engine. com.jmgo.middleware.projector.JmGODlpManager is on the
+ * boot class path, and get(512) / set(512, value) is exactly what the projector's own settings do
+ * for 投影亮度 (LightBean.setSeekLight in com.jmgo.setting.x): a ten-step level kept as
+ * 0, 11, 22 ... 88, 100, where 0 is the dimmest step and not a black screen — measured on a VIMGO
+ * C1 Pro (mt5862, Android 9, firmware 1.1.31.19) by stepping it both ways and watching the picture.
+ * The system screen_brightness is written there and the picture never moves (issue #1887).
+ *
+ * A plain app reaches it: the write was made from a locally signed APK with no permission, root or
+ * system signature, and moved the light engine. The firmware does refuse third-party writes to its
+ * own enabled_accessibility_services, but not to this service.
+ *
+ * Looked up once: a TV without the class must not pay a Class.forName per poll, and the middleware
+ * does not appear after boot.
+ */
+private object JmgoDlp {
+    /** The light engine's level in the middleware's settings table, as the projector writes it. */
+    private const val LEVEL = 512
+
+    private class Api(val manager: Any, val get: java.lang.reflect.Method, val set: java.lang.reflect.Method)
+
+    private var failed = false
+    private var cached: Api? = null
+
+    @Synchronized
+    private fun api(context: Context): Api? {
+        if (failed) return null
+        cached?.let { return it }
+        val api = runCatching {
+            val clazz = Class.forName("com.jmgo.middleware.projector.JmGODlpManager")
+            val manager = clazz.getMethod("getInstance", Context::class.java)
+                .invoke(null, context.applicationContext) ?: return@runCatching null
+            Api(
+                manager = manager,
+                get = clazz.getMethod("get", Int::class.javaPrimitiveType),
+                set = clazz.getMethod("set", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType),
+            )
+        }.getOrNull()
+        if (api == null) failed = true else cached = api
+        return api
+    }
+
+    fun level(context: Context): Int? {
+        val api = api(context) ?: return null
+        return runCatching { api.get.invoke(api.manager, LEVEL) as Int }.getOrNull()?.takeIf { it in 0..100 }
+    }
+
+    fun setLevel(context: Context, value: Int) {
+        val api = api(context) ?: return
+        runCatching { api.set.invoke(api.manager, LEVEL, value.coerceIn(0, 100)) }
     }
 }
 
