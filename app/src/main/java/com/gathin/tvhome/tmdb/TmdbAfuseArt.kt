@@ -21,8 +21,8 @@ import java.util.Collections
 // poster; the poster and the still are both fetched from TMDB by title.
 //
 // Per title: 电影 2 次；剧集 2–3 次（一边缺失时补一次整部剧详情）。
-// Cached by title so it is paid once per 7 days: entries expire after
-// 7 days (user, 2026-12-01),
+// Cached by title so it is paid once per day: entries expire at local
+// midnight (user, 2026-12-06; was 7 days, user 2026-12-01),
 // so a poster added to TMDB later is re-picked instead of serving the
 // first pick forever. A title that fails is tried at most twice per
 // refresh cycle (first try + one retry, user 2026-12-01); empty results
@@ -78,12 +78,12 @@ object TmdbAfuseArt {
     // accepts those). Every entry cached under v5 has backdrop=null and
     // must be dropped and re-fetched.
     private const val CACHE_VERSION = 6
-    // How long a cached title -> art mapping is trusted: 7 days (user,
-    // 2026-12-01). After that the title is re-searched so a poster added
-    // to TMDB later is picked up. The downloaded image files have their
-    // own 0/6/12/18 freshness rule; this is the address mapping, not
-    // the image.
-    private const val CACHE_TTL_MS = 7L * 24 * 60 * 60 * 1000
+    // How long a cached title -> art mapping is trusted: until local
+    // midnight (user, 2026-12-06; was 7 days, user 2026-12-01). After
+    // that the title is re-searched so a poster added to TMDB later is
+    // picked up and the pick is re-rolled. The downloaded image files
+    // have their own 0/6/12/18 freshness rule; this is the address
+    // mapping, not the image.
     private const val POSTER_BASE = "https://image.tmdb.org/t/p/w500"
     private const val BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"
 
@@ -96,9 +96,19 @@ object TmdbAfuseArt {
     // title (normalized) -> art. In-memory copy of the persisted map.
     private val cache = HashMap<String, AfuseArt>()
     // Whether a cached entry is too old to trust: no fetch time (saved
-    // under an older cache version) or older than 7 days.
-    private fun isExpired(art: AfuseArt): Boolean =
-        art.at <= 0L || System.currentTimeMillis() - art.at > CACHE_TTL_MS
+    // under an older cache version) or fetched on an earlier day. The
+    // cache expires at local midnight (user, 2026-12-06): whatever time
+    // of day an entry was fetched, it is re-fetched once the day rolls
+    // over, so posters and backdrops can change daily.
+    private fun isExpired(art: AfuseArt): Boolean {
+        if (art.at <= 0L) return true
+        val tz = java.util.TimeZone.getDefault()
+        val dayMs = 24L * 60 * 60 * 1000
+        val now = System.currentTimeMillis()
+        val fetchDay = (art.at + tz.getOffset(art.at)) / dayMs
+        val today = (now + tz.getOffset(now)) / dayMs
+        return fetchDay != today
+    }
     // The cached art for a key, or null when there is none or it has
     // expired (expired entries are dropped so the next read re-fetches).
     private fun fresh(k: String): AfuseArt? {
@@ -227,7 +237,7 @@ object TmdbAfuseArt {
     }
 
     // Synchronous cache read (may be null when nothing was fetched yet,
-    // or when the cached entry is older than 7 days).
+    // or when the cached entry is from an earlier day).
     fun cached(title: String): AfuseArt? = fresh(key(title))
 
     // Fetch the art for a title. Calls back on the main thread with the art
@@ -245,7 +255,7 @@ object TmdbAfuseArt {
         }
         // The key was cleared (user turned TMDB off): do not serve the
         // cached mapping either, or the cards keep showing TMDB art for
-        // up to 7 days after the key is gone. The cache file itself is
+        // until the next midnight after the key is gone. The cache file itself is
         // kept, so re-entering the key restores the cached art.
         if (TmdbTrending.tmdbApiKey().isBlank()) {
             onResult(null)
