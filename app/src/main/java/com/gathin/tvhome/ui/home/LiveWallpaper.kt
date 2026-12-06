@@ -243,12 +243,14 @@ fun LiveWallpaper(
             pictureStale = false
             val left = Wallpapers.leftLiveSpot()
             val pick = left?.let { SaverFrames.nearest(it) }
+            var adopted = false
             if (pick != null && Wallpapers.applyLiveFrame(pick.prepared, pick.film, pick.atMs)) {
+                adopted = true
                 DiagLog.i("wallpaper: back from the screensaver onto its picture (${pick.atMs - left.second} ms from where it was); the film goes on from it")
             } else {
                 DiagLog.i("wallpaper: back from the screensaver before a picture of it; the film goes on from the picture from before")
             }
-            SaverFrames.clear()
+            SaverFrames.clear(keep = if (adopted) pick else null)
             Wallpapers.dropLeftLiveSpot()
             cover.snapTo(0f)
             return
@@ -852,14 +854,40 @@ internal suspend fun keyFrameDecodedInApp(context: android.content.Context, id: 
 }
 
 internal object SaverFrames {
-    class Picture(val film: String, val atMs: Long, val prepared: Wallpapers.PreparedFrame)
+    class Picture(val film: String, val atMs: Long, val prepared: Wallpapers.PreparedFrame) {
+        fun recycle() {
+            prepared.frame.recycle()
+            prepared.frost.recycle()
+        }
+    }
 
-    @Volatile var start: Picture? = null
-    @Volatile var latest: Picture? = null
+    @Volatile private var startField: Picture? = null
+    @Volatile private var latestField: Picture? = null
 
-    fun clear() {
-        start = null
-        latest = null
+    var start: Picture?
+        get() = startField
+        set(value) {
+            val old = startField
+            startField = value
+            if (old !== value) old?.recycle()
+        }
+
+    var latest: Picture?
+        get() = latestField
+        set(value) {
+            val old = latestField
+            latestField = value
+            if (old !== value) old?.recycle()
+        }
+
+    // Detaches both pictures, recycling them unless [keep] is the one applyLiveFrame took over.
+    fun clear(keep: Picture? = null) {
+        val s = startField
+        val l = latestField
+        startField = null
+        latestField = null
+        if (s !== keep) s?.recycle()
+        if (l !== keep && l !== s) l?.recycle()
     }
 
     suspend fun make(context: android.content.Context, film: String, atMs: Long): Picture? {
