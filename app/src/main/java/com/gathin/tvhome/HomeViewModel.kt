@@ -1,6 +1,9 @@
 package com.gathin.tvhome
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.res.Resources
+import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
@@ -18,6 +21,7 @@ import com.gathin.tvhome.apps.LayoutOps
 import com.gathin.tvhome.apps.CustomIcons
 import com.gathin.tvhome.apps.IconLibrary
 import com.gathin.tvhome.apps.SourceLooks
+import com.gathin.tvhome.apps.SystemTile
 import com.gathin.tvhome.apps.FOLDER_KEY_PREFIX
 import com.gathin.tvhome.apps.SOURCE_KEY_PREFIX
 import com.gathin.tvhome.apps.LayoutStore
@@ -42,6 +46,8 @@ import com.gathin.tvhome.ui.home.TileFaces
 import com.gathin.tvhome.ui.theme.Glyph
 import com.gathin.tvhome.ui.theme.canvasDensity
 import com.gathin.tvhome.wallpaper.Wallpapers
+import com.gathin.tvhome.weather.Weather
+import com.gathin.tvhome.weather.WeatherPageData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -65,6 +71,7 @@ sealed interface Overlay {
     data class Folder(val id: String) : Overlay
     data object HiddenApps : Overlay
     data class Wallpaper(val focus: WallpaperFocus = WallpaperFocus.Default) : Overlay
+    data object Weather : Overlay
     data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
 }
 
@@ -75,6 +82,12 @@ enum class ControlCenterFocus { Default, Personalize }
 enum class WallpaperFocus { Default, HiddenApps }
 
 private const val LEADING_TILES = 13
+
+// Built-in Weather page tile: a first-class entry in the layout store, so it
+// can be moved, hidden, and put in a folder like a real app, and the phone
+// page sees it through AppCatalog.home. It has no real package, so the app
+// menu hides the rows that need one (App Info, Open When TV Turns On).
+const val WEATHER_TILE_KEY = "com.gathin.tvhome.weather"
 
 private val BOOT_CATCH_UP_MS = listOf(60_000L, 180_000L)
 
@@ -230,7 +243,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshIconLibrary() {
-        val installed = all.mapTo(HashSet()) { it.packageName }
+        // The weather tile is synthetic (no installed package) but it can
+        // borrow a library picture; refresh() only keeps the pictures of the
+        // packages it is given, so without this the borrowed picture is
+        // deleted on every reload and the pick falls back to the tile's own art.
+        val installed = all.mapTo(HashSet()) { it.packageName }.also { it += WEATHER_TILE_KEY }
         viewModelScope.launch {
             if (IconLibrary.refresh(installed)) IconLibrary.changed()
         }
@@ -283,19 +300,77 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 .map { it.id to (it.deviceName?.let { d -> "${it.label} · $d" } ?: it.label) },
         )
         val named = all.map { e -> AppNames.of(e.key)?.let { e.copy(label = it) } ?: e }
-        val arrangement = store.arrange(named + pinned) { folder, inside ->
+        // The weather tile goes through the layout store with the real apps:
+        // a new key is appended at the end of the saved order, so existing
+        // users find it last and drag it where they want; on a fresh install
+        // it is sorted with the rest by Defaults.comparator.
+        val weather = weatherTileEntry().let { e -> AppNames.of(e.key)?.let { e.copy(label = it) } ?: e }
+        val arrangement = store.arrange(named + pinned + weather) { folder, inside ->
             val shown = inside.take(9).map { it.art }
             val art = folderArt[folder.id]?.takeIf { (made, _) -> made.size == shown.size && made.indices.all { made[it] === shown[it] } }?.second
                 ?: TileArtFactory.forFolder(shown).also { folderArt[folder.id] = shown to it }
             folderEntry(folder, art)
         }
-        apps = AerialSettings.previewApps.takeIf { it > 0 }?.let { arrangement.home.take(it) } ?: arrangement.home
+        val home = AerialSettings.previewApps.takeIf { it > 0 }?.let { arrangement.home.take(it) } ?: arrangement.home
+        apps = home
         AppCatalog.home = arrangement.home
         AppCatalog.folderApps = arrangement.folders
         AppCatalog.hiddenApps = arrangement.hidden
         AppCatalog.folders = arrangement.home.filter { it.folder != null }
         folderApps = arrangement.folders
         hiddenApps = arrangement.hidden
+    }
+
+    // The Weather page tile. Rebuilt when the tile size changes with the
+    // column count, or when the owner's custom picture changes (see
+    // weatherTileEntry); the entry itself lives in the layout store (see arrange).
+    private var weatherTileCache: AppEntry? = null
+    private var weatherTileW = 0
+    // Stamp of the owner's custom weather picture and the borrowed library
+    // picture the cached tile was built with (0 without either); a new
+    // upload, a library pick, or a reset rebuilds the tile.
+    private var weatherTileIconStamp = 0L
+
+
+    private fun weatherTileEntry(): AppEntry {
+        // The owner's custom picture wins over the banner, then a picture
+        // borrowed from the icon library; both stamps are part of the cache
+        // key, so an upload, a library pick, or a reset on the phone page
+        // rebuilds the tile (CustomIcons/IconLibrary.changed() reload Home,
+        // which re-runs arrange() and lands here). Same Bitmap -> banner
+        // steps as a real app's tile in Apps.kt.
+        val iconStamp = CustomIcons.stamp(WEATHER_TILE_KEY) + IconLibrary.stamp(WEATHER_TILE_KEY)
+        if (weatherTileCache == null || weatherTileW != TileArtFactory.W || iconStamp != weatherTileIconStamp) {
+            // Fixed banner: a single weather_banner, no day/night switch.
+            // The tile art is cached, so the banner only changes when the
+            // tile is rebuilt (app restart, the tile width changes).
+            // Same priority as a real app's tile in Apps.kt: the owner's
+            // upload first, then the library picture (only once picked on
+            // the phone page — the banner is this tile's own art), then the
+            // fixed banner.
+            val custom = CustomIcons.load(WEATHER_TILE_KEY)
+            val library = if (custom == null && IconLibrary.pick(WEATHER_TILE_KEY) == IconLibrary.Pick.Library) IconLibrary.load(WEATHER_TILE_KEY) else null
+            val art = custom?.let {
+                runCatching { TileArtFactory.fromBanner(BitmapDrawable(Resources.getSystem(), it)) }.getOrNull()
+            }
+                ?: library?.let {
+                    runCatching { TileArtFactory.fromBanner(BitmapDrawable(Resources.getSystem(), it)) }.getOrNull()
+                }
+                ?: context.getDrawable(R.drawable.weather_banner)?.let { TileArtFactory.fromBanner(it) }
+                ?: context.getDrawable(R.drawable.ic_weather)?.let { TileArtFactory.fromIcon(it) }
+                ?: TileArtFactory.forSystem(SystemTile.Weather)
+            weatherTileCache = AppEntry(
+                packageName = WEATHER_TILE_KEY,
+                label = context.getString(R.string.weather_title),
+                component = ComponentName("weather", WEATHER_TILE_KEY),
+                leanback = false,
+                removable = false,
+                art = art,
+            )
+            weatherTileW = TileArtFactory.W
+            weatherTileIconStamp = iconStamp
+        }
+        return weatherTileCache!!
     }
 
     fun entry(key: String): AppEntry? = apps.firstOrNull { it.key == key } ?: folderApps.values.flatten().firstOrNull { it.key == key } ?: hiddenApps.firstOrNull { it.key == key }
