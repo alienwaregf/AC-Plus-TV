@@ -76,6 +76,9 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     // a card gains focus and is never cleared when focus leaves the row,
     // so coming back up lands on the same card again.
     private var morphAt = -1
+    // Epoch bumped by set(): a pending 60ms lost-focus check that
+    // captured an older epoch is stale and must not shrink the new row.
+    private var focusEpoch = 0
     private val cards = ArrayList<View>()
     private val glide: Follow
     private val heading: TextView
@@ -477,6 +480,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     }
 
     fun set(label: String, list: List<ShelfCard>) {
+        focusEpoch++
         val focused = findFocus()
         val oldIndex = if (focused == null || !cards.contains(focused)) -1 else at
         // Same URI can sit on two cards; keep every old bitmap so none leaks unrecycled.
@@ -517,6 +521,8 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             c.imageUri?.let { keepUris.add(it) }
             c.backdropUri?.let { keepUris.add(it) }
             c.logoUri?.let { keepUris.add(it) }
+            TmdbAfuseArt.cached(c.title)?.posterUrl?.let { keepUris.add(it) }
+            TmdbAfuseArt.cached(c.title)?.backdropUrl?.let { keepUris.add(it) }
         }
         posterFailedAt.keys.retainAll(keepUris)
         warmed.retainAll { it.substringBefore("|") in keepUris }
@@ -528,8 +534,12 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         if (morphRow) {
             TmdbAfuseArt.prefetch(list.map { TmdbAfuseArt.Quad(it.title, it.tmdbId, it.mediaType, it.releaseYear) })
         }
-        morphAnim?.cancel()
+        // Null morphAnim first, like retargetMorph: cancel() runs the old
+        // animator's onAnimationEnd synchronously, which must see a null
+        // morphAnim and return early instead of applying stale widths.
+        val oldAnim = morphAnim
         morphAnim = null
+        oldAnim?.cancel()
         morphStatic.clear()
         morphWidths = FloatArray(list.size)
         morphTargets = FloatArray(list.size)
@@ -636,7 +646,10 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                         morphAt = i
                         view.bringToFront()
                         if (morphRow) {
-                            // The width morph is the focus cue; no scale transform.
+                            // The width morph is the focus cue for a poster
+                            // card; the focused card also zooms like a
+                            // non-morph card, so a morphed 16:9 still ends
+                            // up the same size as a focused native card.
                             // The newly focused card shows its title (it is a
                             // still); the card that lost focus goes back to a
                             // bare poster.
@@ -647,6 +660,18 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                                 reloadCardImage(oldMorph)
                                 reloadCardImage(i)
                             }
+                            // Zoom the focused card: a poster card widens
+                            // and zooms together, a static card (already
+                            // wide) only zooms. The unfocused 2:3 poster
+                            // itself never zooms.
+                            Motion.progress(
+                                Motion.TILE_FOCUS, view, view.scaleX, CARD_FOCUS,
+                                { v ->
+                                    view.scaleX = v
+                                    view.scaleY = v
+                                },
+                                null,
+                            )
                         } else {
                             Motion.progress(
                                 Motion.TILE_FOCUS, view, view.scaleX, CARD_FOCUS,
@@ -661,6 +686,17 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                         want(i)
                     } else {
                         if (morphRow) {
+                            // The focused card was zoomed; shrink it back
+                            // now that focus left it (poster and static
+                            // cards alike).
+                            Motion.progress(
+                                Motion.TILE_FOCUS, view, view.scaleX, 1.0f,
+                                { v ->
+                                    view.scaleX = v
+                                    view.scaleY = v
+                                },
+                                null,
+                            )
                             // If focus left the whole row, shrink the last
                             // focused card back to a poster. The delay lets a
                             // move to another card in this row land first.
@@ -672,8 +708,9 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                             // non-morph row) so entry() still returns the
                             // card focus left from.
                             val lostMorph = morphAt
+                            val epoch = focusEpoch
                             view.postDelayed({
-                                if (morphRow && morphAt == lostMorph && findFocus() !in cards) {
+                                if (epoch == focusEpoch && morphRow && morphAt == lostMorph && findFocus() !in cards) {
                                     val lastMorph = morphAt
                                     morphAt = -1
                                     if (lastMorph !in morphStatic) setMorphTitle(lastMorph, false)
