@@ -294,7 +294,11 @@ internal val SaverClockStyle = Type.SmallClock.copy(fontSize = Type.LargeTitle.f
 internal val SaverClockTop = 40.dp
 internal val SaverClockSide = 56.dp
 
-private var aerialsOverHttp by mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
+/**
+ * Retain the HTTP retry on Android 7+. On Android 5 and 6, AerialStream uses HTTPS with its own
+ * Apple root because the system ignores network_security_config and Apple can redirect HTTP to HTTPS.
+ */
+private var aerialsOverHttp by mutableStateOf(false)
 
 private var aerialQualityCap: AerialQuality? = null
 
@@ -405,7 +409,7 @@ private fun AerialSaver(
                     attempt++
                     return
                 }
-                if (!aerialsOverHttp) {
+                if (!aerialsOverHttp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     aerialsOverHttp = true
                     load(player.currentMediaItemIndex)
                 } else {
