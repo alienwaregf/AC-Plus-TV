@@ -37,7 +37,6 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.core.Animatable
@@ -328,36 +327,60 @@ private fun Plate(glass: ImageBitmap?, film: ImageBitmap?, filmPlate: Boolean, d
         }
         return result
     }
-    val top by produceState<ImageBitmap?>(null, shown, plate, screen) {
-        value = baked(shown)
+    var top by remember { mutableStateOf<ImageBitmap?>(null) }
+    var bottom by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(shown, plate, screen) {
+        val result = baked(shown)
+        val old = top
+        top = result
+        if (old !== result) old?.asAndroidBitmap()?.recycle()
     }
-    val bottom by produceState<ImageBitmap?>(null, under, plate, screen) { value = baked(under) }
+    LaunchedEffect(under, plate, screen) {
+        val result = baked(under)
+        val old = bottom
+        bottom = result
+        if (old !== result) old?.asAndroidBitmap()?.recycle()
+    }
     var filmTop by remember { mutableStateOf<ImageBitmap?>(null) }
     var filmBottom by remember { mutableStateOf<ImageBitmap?>(null) }
     var smoke by remember { mutableStateOf<ImageBitmap?>(null) }
     val filmSwap = remember { Animatable(1f) }
     LaunchedEffect(plate, screen, deepSmoke) {
         if (plate == null || screen == Size.Zero) return@LaunchedEffect
+        val oldSmoke = smoke
         smoke = withContext(Dispatchers.Default) { bakePlate(smokeGlass(if (deepSmoke) FILM_SMOKE_ALONE else FILM_SMOKE), screen, plate, with(density) { PlateCorner.toPx() }, with(density) { 1.2.dp.toPx() }) }
+        oldSmoke?.asAndroidBitmap()?.recycle()
     }
     LaunchedEffect(film, plate, screen) {
         if (film == null || plate == null || screen == Size.Zero) {
+            val oldTop = filmTop
+            val oldBottom = filmBottom
             filmTop = null
             filmBottom = null
+            oldTop?.asAndroidBitmap()?.recycle()
+            if (oldBottom !== oldTop) oldBottom?.asAndroidBitmap()?.recycle()
             return@LaunchedEffect
         }
         val baked = withContext(Dispatchers.Default) { bakePlate(plateTinted(film), screen, plate, with(density) { PlateCorner.toPx() }, 0f, edge = false) }
         if (filmTop == null || cover() < 0.01f) {
+            val oldTop = filmTop
+            val oldBottom = filmBottom
             filmTop = baked
             filmBottom = null
+            if (oldTop !== baked) oldTop?.asAndroidBitmap()?.recycle()
+            if (oldBottom !== oldTop) oldBottom?.asAndroidBitmap()?.recycle()
             filmSwap.snapTo(1f)
             return@LaunchedEffect
         }
+        val prevBottom = filmBottom
         filmBottom = filmTop.takeIf { filmSwap.value > 0.5f } ?: filmBottom
+        if (filmBottom !== prevBottom) prevBottom?.asAndroidBitmap()?.recycle()
         filmTop = baked
         filmSwap.snapTo(0f)
         filmSwap.animateTo(1f, tween(FILM_SWAP_MS, easing = Motion.EaseOut))
+        val doneBottom = filmBottom
         filmBottom = null
+        doneBottom?.asAndroidBitmap()?.recycle()
     }
     val frostPaint = remember { androidx.compose.ui.graphics.Paint() }
 
@@ -524,7 +547,10 @@ fun ShelfClock(
                 .capBox(Type.Clock.fontSize),
         )
         Weather.now?.takeIf { AerialSettings.showWeather }?.let { w ->
-            val place = Weather.place?.takeIf { it.length <= 12 }
+            val place = shortPlace()
+            // Only the default source shows text under the big clock (user
+            // 2026-12-04): the QWeather set (today + 3-day forecast + alert)
+            // is deleted, so with QWeather as the source nothing renders here.
             if (w.forecast.isEmpty()) {
                 val range = if (w.high != null && w.low != null) stringResource(R.string.weather_high_low, w.high, w.low) else null
                 val detail = listOfNotNull(place, w.conditionText?.takeIf { it.isNotEmpty() } ?: stringResource(kindNameRes(w.kind)), range).joinToString(" · ")
@@ -536,55 +562,6 @@ fun ShelfClock(
                             withStyle(second) { append("  $detail") }
                         },
                         style = Type.ClockDetail.copy(color = textColor, shadow = shadow),
-                    )
-                }
-            } else {
-                val range = if (w.high != null && w.low != null) stringResource(R.string.weather_high_low_qweather, w.high, w.low) else null
-                val aqi = w.aqi?.substringBeforeLast(' ')?.takeIf { it.isNotEmpty() }
-                val name = w.conditionText?.takeIf { it.isNotEmpty() } ?: stringResource(conditionName(w))
-                val detail = listOfNotNull(aqi, range).joinToString(" ")
-                Row(aside.padding(top = 18.dp).capBox(Type.ClockDetail.fontSize), verticalAlignment = Alignment.CenterVertically) {
-                    place?.let { BasicText(it, style = Type.ClockDetail.copy(color = textColor, fontWeight = FontWeight.W500, shadow = shadow), modifier = Modifier.padding(end = 7.dp)) }
-                    BasicText(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(fontSize = 18.sp)) { append(emojiFor(w)) }
-                            withStyle(second) { append(name) }
-                            append(" ${w.celsius}°C")
-                            if (detail.isNotEmpty()) withStyle(second) { append(" $detail") }
-                        },
-                        style = Type.ClockDetail.copy(color = textColor, shadow = shadow),
-                    )
-                }
-            }
-            val dayNames = listOf(R.string.severe_day_tomorrow, R.string.severe_day_after, R.string.severe_day_3)
-            w.forecast.forEach { d ->
-                val dayName = stringResource(dayNames.getOrNull(d.day - 1) ?: R.string.severe_day_tomorrow)
-                val dayWord = d.dayText?.takeIf { it.isNotBlank() }
-                val temps = listOfNotNull(d.high, d.low)
-                val line = buildString {
-                    append(dayName)
-                    if (dayWord != null) append(" " + dayWord)
-                    if (temps.size == 2) append(" " + stringResource(R.string.weather_high_low_qweather, temps[0], temps[1]))
-                }
-                BasicText(
-                    line,
-                    style = Type.ClockDetail.copy(color = textColor, shadow = shadow),
-                    modifier = aside.padding(top = 10.dp).capBox(Type.ClockDetail.fontSize),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            // The alert is not gated on forecast: the keyed source can return
-            // an alert with no daily forecast, and a cached alert can outlive
-            // its forecast date, so show it whenever one is set.
-            Weather.alertTitle?.let { alert ->
-                Row(aside.padding(top = 10.dp).capBox(Type.ClockDetail.fontSize), verticalAlignment = Alignment.CenterVertically) {
-                    GlyphIcon(Glyph.Info, Color(0xFFFFB340), 18.dp, Modifier.padding(end = 7.dp))
-                    BasicText(
-                        alert,
-                        style = Type.ClockDetail.copy(color = textColor, shadow = shadow),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -631,10 +608,6 @@ private fun Modifier.capBox(fontSize: TextUnit) = layout { measurable, constrain
     layout(p.width, baseline - top) { p.place(0, -top) }
 }
 
-private fun conditionName(w: WeatherNow): Int {
-    return kindNameRes(w.kind)
-}
-
 @Composable
 fun CornerClock(now: LocalDateTime, modifier: Modifier = Modifier, toSaver: () -> Float = { 0f }, saving: Boolean = false) {
     val drift = heldDrift(saving, now)
@@ -650,7 +623,7 @@ fun CornerClock(now: LocalDateTime, modifier: Modifier = Modifier, toSaver: () -
                 alpha = 1f - (toSaver() * 2.5f).coerceIn(0f, 1f)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            val place = Weather.place?.takeIf { it.length <= 12 }
+            val place = shortPlace()
             if (w.forecast.isEmpty()) {
                 GlyphIcon(glyphFor(w), dim, 18.dp, aside.padding(start = 16.dp, end = 6.dp))
                 BasicText(listOfNotNull(place, stringResource(R.string.weather_temperature, w.celsius)).joinToString(" "), style = Type.Headline.copy(color = dim, shadow = shadow), modifier = aside)
@@ -661,6 +634,8 @@ fun CornerClock(now: LocalDateTime, modifier: Modifier = Modifier, toSaver: () -
         }
     }
 }
+
+private fun shortPlace(): String? = Weather.place?.takeIf { it.length <= 12 }
 
 private fun emojiFor(w: WeatherNow): String = when (w.kind) {
     WeatherKind.Clear -> if (!w.day) "🌙" else "☀️"
