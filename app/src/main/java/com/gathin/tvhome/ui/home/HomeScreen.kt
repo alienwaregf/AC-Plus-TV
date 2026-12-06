@@ -698,16 +698,21 @@ fun HomeScreen(
                 TmdbTrending.currentIndex = (TmdbTrending.currentIndex + 1) % count
             }
         }
-        LaunchedEffect(heroVisible, heroTimerReset, TmdbTrending.currentIndex, vm.resumed, vm.screensaverVisible, trailerPlaying, heroFocused) {
+        LaunchedEffect(heroVisible, heroTimerReset, TmdbTrending.currentIndex, vm.resumed, vm.screensaverVisible, trailerPlaying, trailerPaused, heroFocused) {
             if (!heroVisible) return@LaunchedEffect
             while (true) {
                 delay(8_000)
-                // Do not cut a trailer short: hold only while one is playing.
-                // Otherwise keep cycling, on the desktop even when the user
-                // is down in the app grid, and off the desktop too (the
-                // trailer itself is not loaded there; HeroRow gates it on
-                // resumed / screensaverVisible).
-                if (trailerPlaying) continue
+                // The slide stays put while its trailer is playing or
+                // paused: paused is still "in playback" (user 2026-12-07),
+                // the user left and will come back to resume it, so the
+                // slide must still be there. Only move on when the trailer
+                // is neither playing nor paused -- i.e. it failed to play
+                // (no trailer on this slide, or it failed to load) -- and
+                // then only after 8s on the still. A finished trailer
+                // moves on at once via onTrailerEnded. The screensaver
+                // pauses the trailer too, so it holds here as well: the
+                // screensaver stays in sync with the desktop.
+                if (trailerPlaying || trailerPaused) continue
                 advance()
             }
         }
