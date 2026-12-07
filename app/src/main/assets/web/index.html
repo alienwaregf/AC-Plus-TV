@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
-<title>CleanYourTV懒人版</title>
+<title>AC+ TV Launcher 设置</title>
 <style>
   :root {
     --bg: #f2f2f7; --card: #ffffff; --label: #000; --secondary: rgba(60,60,67,.6); --tertiary: rgba(60,60,67,.3);
@@ -131,6 +131,20 @@
     flex: 1; min-width: 0; font: inherit; font-size: 17px; color: var(--label); background: none; border: 0; outline: none; padding: 0;
   }
   .field input::placeholder { color: var(--tertiary); }
+  .field textarea {
+    flex: 1; min-width: 0; font: inherit; font-size: 15px; line-height: 1.5; color: var(--label); background: none; border: 0; outline: none; padding: 0; resize: vertical; min-height: 110px;
+  }
+  .field textarea::placeholder { color: var(--tertiary); }
+  .chipsfield { align-items: flex-start; }
+  .chipsfield .link { padding-top: 5px; }
+  .chipsfield .chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; }
+  .chipsfield .chips input { flex: 1 1 100%; min-width: 0; font: inherit; font-size: 15px; color: var(--label); background: none; border: 0; outline: none; padding: 4px 0; }
+  .chipsfield .chips input::placeholder { color: var(--tertiary); }
+  .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 5px 4px 7px; border-radius: 999px; background: var(--tint); color: #fff; }
+  .chiplink { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: #fff; text-decoration: none; }
+  .chiplink svg, .chiplink img { flex-shrink: 0; display: block; }
+  .chiplink span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.2; }
+  .chip .x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 0; padding: 0; border-radius: 50%; background: rgba(255,255,255,.28); color: #fff; cursor: pointer; flex-shrink: 0; }
   .field .link { font-weight: 600; }
   .ks-in { width: 76px; font: inherit; font-size: 17px; text-align: right; color: var(--label); background: none; border: 0; outline: none; padding: 0; }
   .ks-in[type="time"] { width: 132px; }
@@ -205,6 +219,15 @@
   .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--tertiary); margin: 0 auto 14px; }
   .sheet .pic { border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--fill); width: 62%; margin: 0 auto; }
   .sheet .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .libscroll { max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 2px 4px; }
+  .libgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 12px 8px; }
+  .libpic { padding: 0; border: 0; background: none; display: block; min-width: 0; text-align: center; cursor: pointer; }
+  .libpic img { width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover; display: block; border-radius: 8px; background: var(--fill); }
+  .libpic span { display: block; font-size: 11px; color: var(--secondary); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .libpic:active img { opacity: .6; }
+  .libsearch { background: var(--card); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
+  @media (prefers-color-scheme: dark) { .libsearch { background: #2c2c2e; } }
+  .libsearch input { font-size: 16px; }
   .item .ithumb { width: 64px; aspect-ratio: 16 / 9; border-radius: 6px; object-fit: cover; margin-right: 12px; flex: none; background: var(--fill); }
   .sheet h3 { text-align: center; font-size: 17px; font-weight: 600; margin: 12px 0 2px; }
   .sheet .meta { text-align: center; font-size: 13px; color: var(--secondary); margin: 0 0 16px; }
@@ -299,10 +322,9 @@
   <h2 class="big" data-i18n="screensaver"></h2>
   <div class="list" id="ss" role="radiogroup" data-i18n-aria-label="screensaver_short">
     <button class="item" role="radio" data-mode="aerial"><span class="txt"><span data-i18n="ss_aerial"></span><span class="sub" data-i18n="hint_aerial"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
-    <button class="item" role="radio" data-mode="clock"><span class="txt"><span data-i18n="ss_clock"></span><span class="sub" data-i18n="hint_clock"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
     <button class="item" role="radio" data-mode="videos"><span class="txt"><span data-i18n="ss_videos"></span><span class="sub" data-i18n="hint_videos"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
     <button class="item" role="radio" data-mode="trending"><span class="txt"><span data-i18n="ss_trending"></span><span class="sub" data-i18n="hint_trending"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
-  </div>
+    <button class="item" role="radio" data-mode="system"><span class="txt"><span data-i18n="ss_system"></span><span class="sub" data-i18n="hint_system"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>  </div>
   <p class="foot" id="ssFoot"></p>
   <div class="list" id="ssTimeBox" style="margin-top:10px">
     <label class="item"><span class="txt"><span data-i18n="sw_saver_time"></span><span class="sub" data-i18n="sw_saver_time_sub"></span></span><input class="switch" type="checkbox" id="swSaverTime" data-setting="screensaverClock"></label>
@@ -328,39 +350,12 @@
     <button class="item" role="radio" data-style="standard"><span class="txt"><span data-i18n="focus_standard"></span><span class="sub" data-i18n="focus_hint_standard"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
   </div>
 
-  <h2 data-i18n="weather"></h2>
-  <div class="list">
-    <label class="item"><span class="txt" data-i18n="sw_weather"></span><input class="switch" type="checkbox" id="swWeather" data-setting="showWeather"></label>
-    <div class="item wx"><b id="wxNow">—</b><span id="wxPlace"></span></div>
-    <form class="item field" id="cityForm">
-      <input id="city" type="text" data-i18n-placeholder="city_ph" enterkeyhint="done" autocomplete="off">
-      <button class="link" id="cityBtn" data-i18n="set" disabled></button>
-    </form>
-    <form class="item field" id="wxSourceForm">
-      <label><span data-i18n="wx_source"></span>
-      <select id="wxSource">
-        <option value="openmeteo" data-i18n="wx_source_openmeteo"></option>
-        <option value="qweather" data-i18n="wx_source_qweather"></option>
-      </select></label>
-    </form>
-    <form class="item field" id="wxQwKeyForm" hidden>
-      <input id="wxQwKey" type="password" data-i18n-placeholder="wx_qw_key_ph" autocomplete="off">
-      <button class="link" id="wxQwKeyBtn" data-i18n="wx_qw_key_save"></button>
-    </form>
-    <form class="item field" id="wxQwHostForm" hidden>
-      <input id="wxQwHost" type="text" data-i18n-placeholder="wx_qw_host_ph" autocomplete="off">
-      <button class="link" id="wxQwHostBtn" data-i18n="wx_qw_host_save"></button>
-    </form>
-  </div>
-  <p class="foot" id="wxQwHostLink" hidden><a class="link" href="https://console.qweather.com/setting" target="_blank" rel="noopener"><span data-i18n="wx_qw_host_link"></span></a></p>
-  <p class="foot" id="wxQwCredit" hidden><span data-i18n="wx_qw_credit"></span></p>
-  <p class="foot" id="wxHint"></p>
-
   <h2 data-i18n="tmdb_h"></h2>
   <div class="list">
     <form class="item field" id="tmdbKeyForm">
       <input id="tmdbKey" type="password" data-i18n-placeholder="tmdb_key_ph" autocomplete="off">
       <button class="link" id="tmdbKeyBtn" data-i18n="tmdb_key_save"></button>
+      <button type="button" class="link" id="tmdbKeyClearBtn" data-i18n="tmdb_key_clear"></button>
     </form>
     <form class="item field" id="omdbKeyForm">
       <input id="omdbKey" type="password" data-i18n-placeholder="omdb_key_ph" autocomplete="off">
@@ -438,13 +433,12 @@ const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 let state = null, stateJson = '';
 
-const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "ss_clock", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "hint_clock", "g_live", "g_live_sub", "g_auto", "toast_wallpaper", "aria_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_haze", "wx_dust", "wx_sand", "wx_wind", "wx_hail", "wx_sleet", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_pinned", "toast_unpinned", "toast_folder_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "toast_tv_updated", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "ss_videos", "hint_videos", "ss_trending", "hint_trending", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "bg_url_ph", "bg_url_hint", "toast_bg_set", "toast_bg_bad", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "tab_slimming", "slimming_h", "slimming_refresh", "slimming_daily_on", "slimming_daily_off", "slimming_no_list", "slimming_list_line", "wx_source", "wx_source_openmeteo", "slim_cmd_h", "slim_cmd_hint", "slim_cmd_mac", "slim_cmd_win", "slim_cmd_ip", "slim_cmd_mac_sub", "wx_source_qweather", "wx_qw_key_ph", "wx_qw_key_save", "wx_qw_key_saved", "wx_qw_host_ph", "wx_qw_host_save", "wx_qw_host_saved", "wx_qw_credit", "wx_qw_host_link", "tmdb_h", "tmdb_key_ph", "tmdb_key_save", "tmdb_key_saved", "tmdb_credit", "omdb_key_ph", "omdb_key_save", "omdb_key_saved", "trakt_key_ph", "trakt_key_save", "trakt_key_saved"];
+const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "g_live", "g_live_sub", "g_auto", "toast_wallpaper", "aria_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_haze", "wx_dust", "wx_sand", "wx_wind", "wx_hail", "wx_sleet", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_pinned", "toast_unpinned", "toast_folder_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "toast_tv_updated", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "ss_videos", "hint_videos", "ss_trending", "ss_system", "hint_trending", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "bg_url_ph", "bg_url_hint", "toast_bg_set", "toast_bg_bad", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "tab_slimming", "slimming_h", "slimming_refresh", "slimming_daily_on", "slimming_daily_off", "slimming_no_list", "slimming_list_line", "wx_source", "wx_source_openmeteo", "slim_cmd_h", "slim_cmd_hint", "slim_cmd_mac", "slim_cmd_win", "slim_cmd_ip", "slim_cmd_mac_sub", "wx_source_qweather", "wx_qw_key_ph", "wx_qw_key_save", "wx_qw_key_saved", "wx_qw_host_ph", "wx_qw_host_save", "wx_qw_host_saved", "wx_qw_credit", "wx_qw_host_link", "tmdb_h", "tmdb_key_ph", "tmdb_key_save", "tmdb_key_saved", "tmdb_key_clear", "tmdb_key_cleared", "confirm_tmdb_key_clear", "tmdb_credit", "omdb_key_ph", "omdb_key_save", "omdb_key_saved", "trakt_key_ph", "trakt_key_save", "trakt_key_saved", "icon_more", "icon_more_hint", "icon_more_fail", "video_err_format", "video_err_room", "video_err_send", "icon_search_ph", "icon_search_none", "yt_subs_ph", "yt_subs_hint", "toast_yt_subs_set", "toast_yt_subs_bad", "yt_mode_subs", "yt_mode_keywords", "yt_kw_ph", "yt_kw_hint", "toast_yt_kw_set", "toast_yt_kw_bad", "toast_yt_subs_bad_input", "toast_yt_kw_bad_input"];
 const TEXTS = {
  "zh": [
   "屏幕保护程序",
   "屏保",
   "航拍",
-  "时钟",
   "焦点样式",
   "高对比度",
   "标准",
@@ -457,7 +451,6 @@ const TEXTS = {
   "复制",
   "去 GitHub 反馈",
   "播放 Apple TV 航拍影片，画面会标出所在的地点。",
-  "大号时钟，配合当前壁纸。",
   "动态",
   "航拍和你的视频。航拍在主屏幕上一直播放；你的视频默认停 10 秒后播放，按键停在当前画面。",
   "更多",
@@ -479,7 +472,7 @@ const TEXTS = {
   "显示 {place} 的天气。",
   "改回按网络自动定位",
   "已改回自动定位",
-  "按网络自动定位：{place}。用了代理时常会定错，不对的话输入你所在的城市。",
+  "按网络自动定位：{place}。用了代理，或宽带的出口在外地（常见于联通、移动）时会定错，不对的话输入你所在的城市。",
   "还没有定位到。输入你所在的城市。",
   "信号源",
   "起名字",
@@ -509,6 +502,7 @@ const TEXTS = {
   "视频",
   "离线轮播已添加的视频；没有可播放的视频时黑屏。",
   "资深影迷",
+  "待机显示",
   "资深影迷轮播，8 秒换一张；没拉到内容时黑屏。",
   "我的视频",
   "添加视频",
@@ -518,7 +512,7 @@ const TEXTS = {
   "视频：添加 {n} 段，失败 {failed} 段",
   "无法保存，请检查视频格式和电视剩余空间",
   "正在发送 {n} / {total}…",
-  "在电视的个性化里选了「系统内置」：用电视自带的屏保。在这里选一种就改回 Aerial 的屏保。",
+  "待机显示：纯黑背景，只显示时钟。白天白色，晚上暗红色。",
   "主屏幕",
   "更多",
   "当前壁纸",
@@ -528,7 +522,7 @@ const TEXTS = {
   "给信号源起个名字，留空恢复默认名字。",
   "选一张图片",
   "输入背景图片地址",
-  "建议 3840×2160；焦点停在这个 App 上时显示。",
+  "类似Apple TV的Top Shelf图，建议16:9；焦点停在这个 App 上时显示",
   "背景已保存",
   "背景图片下载失败",
   "这台电视",
@@ -601,23 +595,45 @@ const TEXTS = {
   "Host 已保存",
   "天气数据由和风天气提供",
   "在和风控制台查看 API Host ↗",
-  "TMDB 资深影迷",
+  "私人API，只存在于本机",
   "粘贴 TMDB API Key 或 Read Access Token",
   "保存 Key",
   "Key 已保存",
-  "趋势数据由 TMDB 提供",
+  "清除",
+  "Key 已清除",
+  "确定清除 TMDB Key？清除后海报和剧照不再从 TMDB 拉，要用再重新填。",
+  "数据由您的API提供",
   "粘贴 OMDb API Key",
   "保存 Key",
   "Key 已保存",
   "粘贴 Trakt Client ID",
   "保存 ID",
   "ID 已保存",
+  "从图标库选…",
+  "图标库里所有的图，任何一张都能给这个 App 用。图片从 Aerial 官网加载，手机要能上网。",
+  "图标库没加载出来：电视或手机连不上 Aerial 官网。",
+  "这个视频放不了：电视读不到视频轨道，请换一个 MP4 / MOV 文件",
+  "电视空间不足，存不下这部视频",
+  "上传中断了，请再试一次",
+  "搜索 App 名称或包名",
+  "没有找到。换个叫法试试，或者输入包名。",
+  "输入频道链接",
+  "输入完按回车变成标签，点标签在新窗口打开频道；最多 30 个，Top Shelf 按时间显示最新 30 条视频",
+  "订阅已保存",
+  "订阅保存失败",
+  "订阅频道",
+  "关键词",
+  "输入关键词",
+  "输入完按回车变成标签；最多 10 个，Top Shelf 按时间显示最新 30 条视频",
+  "关键词已保存",
+  "关键词保存失败",
+  "订阅没加上：格式不对，请用 @频道名或频道链接",
+  "关键词没加上：不能带空格"
 ],
  "en": [
   "Screensaver",
   "Screensaver",
   "Aerial",
-  "Clock",
   "Focus Style",
   "High Contrast",
   "Standard",
@@ -630,7 +646,6 @@ const TEXTS = {
   "Copy",
   "Report on GitHub",
   "Plays Apple TV’s aerial films, with the place named on screen.",
-  "A big clock over the current wallpaper.",
   "Moving",
   "Aerial films and your own videos. The aerial films always play on Home; your videos start after 10 seconds still and stop on the frame showing at a key.",
   "More",
@@ -652,7 +667,7 @@ const TEXTS = {
   "Showing the weather for {place}.",
   "Go back to locating by network",
   "Back to locating by network",
-  "Located from the network: {place}. A proxy often throws it off; if it is wrong, enter your city.",
+  "Located from the network: {place}. A proxy, or an internet line that exits in another city, throws it off; if it is wrong, enter your city.",
   "Not located yet. Enter your city.",
   "Input",
   "Rename",
@@ -682,6 +697,7 @@ const TEXTS = {
   "Videos",
   "Loops your videos offline; the screen stays black when none can play.",
   "Trending",
+  "Standby",
   "TMDB trending titles, one every 8 seconds. The screen stays black until the first fetch succeeds.",
   "My videos",
   "Add videos",
@@ -691,7 +707,7 @@ const TEXTS = {
   "Videos: {n} added, {failed} failed",
   "Could not save; check the format and free space on the TV",
   "Sending {n} / {total}…",
-  "“System” is chosen on the TV: the TV's own screensaver. Choose one here to use Aerial's again.",
+  "Standby: a pure black background with only the clock. White by day, dark red at night.",
   "Home Screen",
   "More",
   "Current Wallpaper",
@@ -701,7 +717,7 @@ const TEXTS = {
   "Name this input; leave it empty to restore the default name.",
   "Choose a Picture",
   "Enter background image URL",
-  "3840×2160 recommended; shown while this app is focused.",
+  "Like an Apple TV Top Shelf image, 16:9 recommended; shown while this app is focused",
   "Background saved",
   "Background download failed",
   "This TV",
@@ -774,17 +790,40 @@ const TEXTS = {
   "Host saved",
   "Weather data by QWeather",
   "View API Host in the QWeather console ↗",
-  "TMDB Trending",
+  "Private API, stored only on this device",
   "Paste your TMDB API Key or Read Access Token",
   "Save Key",
   "Key saved",
-  "Trending data by TMDB",
+  "Clear",
+  "Key cleared",
+  "Clear the TMDB key? Posters and stills will no longer come from TMDB until you enter a key again.",
+  "Data provided by your API",
   "Paste your OMDb API Key",
   "Save Key",
   "Key saved",
   "Paste your Trakt Client ID",
   "Save ID",
   "ID saved",
+  "Choose from the Icon Library…",
+  "Every picture in the icon library; any of them can be this app's. They load from Aerial's website, so the phone needs the internet.",
+  "The icon library did not load: the TV or the phone cannot reach Aerial's website.",
+  "This video cannot play: the TV found no video track in it. Try another MP4 / MOV file.",
+  "Not enough room on the TV for this video.",
+  "The upload was interrupted. Please try again.",
+  "Search an app name or package",
+  "Nothing found. Try another name for it, or its package name.",
+  "Type a channel link",
+  "Press Enter to turn a link into a tag; tap a tag to open the channel in a new window. Up to 30 channels; Top Shelf shows the newest 30 videos by time",
+  "Subscriptions saved",
+  "Could not save subscriptions",
+  "Subscribed channels",
+  "Keywords",
+  "Type a keyword",
+  "Press Enter to turn a word into a tag. Up to 10 keywords; Top Shelf shows the newest 30 videos by time",
+  "Keywords saved",
+  "Could not save keywords",
+  "Subscription not added: use @handle or a channel link",
+  "Keyword not added: no spaces allowed"
 ]
 };
 const LANGS = Object.keys(TEXTS);
@@ -822,10 +861,9 @@ function applyI18n() {
 }
 
 
-const hints = { aerial: t('hint_aerial'), clock: t('hint_clock'), videos: t('hint_videos'), system: t('hint_system') };
+const hints = { aerial: t('hint_aerial'), videos: t('hint_videos'), system: t('hint_system') };
 const groups = [
   ['live', t('g_live'), t('g_live_sub')],
-  ['auto', t('g_auto'), ''],
   ['source', t('inputs_h'), '']
 ];
 const ICON = {
@@ -957,7 +995,7 @@ function renderWallpapers() {
   $('#heroTitle').textContent = titleOf(state.selected);
   const root = $('#sections'); root.replaceChildren();
   for (const [kind, title, sub] of groups) {
-    let list = state.wallpapers.filter(w => w.kind === kind || (kind === 'live' && (w.kind === 'video' || w.kind === 'trending')));
+    let list = state.wallpapers.filter(w => w.kind === kind || (kind === 'live' && (w.kind === 'video' || w.kind === 'trending' || w.kind === 'auto')));
     if (kind === 'live' && list.filter(w => w.kind === 'video').length < 3 && state.selected !== 'videos:mine') list = list.filter(w => w.id !== 'videos:mine');
     if (!list.length) continue;
     root.appendChild(el('h2', 'big', title));
@@ -980,7 +1018,7 @@ function renderScreensaver() {
   document.querySelectorAll('#ss [data-mode]').forEach(b => b.setAttribute('aria-checked', b.dataset.mode === state.screensaver ? 'true' : 'false'));
   $('#ssFoot').textContent = state.screensaver === 'system' ? hints.system : '';
   $('#ssFoot').hidden = !$('#ssFoot').textContent;
-  $('#ssTimeBox').hidden = !(state.screensaver === 'aerial' || state.screensaver === 'trending');
+  $('#ssTimeBox').hidden = !(state.screensaver === 'aerial' || state.screensaver === 'trending' || state.screensaver === 'videos');
   $('#swSaverTime').checked = !!state.screensaverClock;
   const list = $('#videoList'); list.replaceChildren();
   const videos = state.videos || [];
@@ -1010,17 +1048,22 @@ async function sendVideos(files) {
   const btn = $('#videoUploadBtn');
   input.disabled = true; btn.setAttribute('disabled', '');
   let added = 0;
+  let failedReason = '';
+  const videoErrKeys = { not_a_video: 'video_err_format', no_room: 'video_err_room', interrupted: 'video_err_send' };
   for (const [i, file] of files.entries()) {
     sendingVideo = t('sending_video', { n: i + 1, total: files.length }); $('#videoUploadLabel').textContent = sendingVideo;
-    if (!file.size || file.size > (state.videoRoom || 0)) continue;
+    if (!file.size) continue;
+    if (file.size > (state.videoRoom || 0)) { if (!failedReason) failedReason = 'no_room'; continue; }
     try {
       const r = await fetch(base + 'api/videos/send?name=' + encodeURIComponent(file.name), { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
       if (!r.ok) throw new Error(r.status);
-      const next = await r.json(); if (next.saved) added++; take(next);
+      const next = await r.json(); if (next.saved) added++; else if (!failedReason) failedReason = next.videoError || ''; take(next);
     } catch (err) {   }
   }
   sendingVideo = ''; input.disabled = false; input.value = ''; btn.removeAttribute('disabled'); stateJson = ''; render();
-  toast(t('toast_videos_added', { n: added, failed: files.length - added }));
+  const failed = files.length - added;
+  if (failed > 0 && videoErrKeys[failedReason]) toast(t(videoErrKeys[failedReason]));
+  else toast(t('toast_videos_added', { n: added, failed }));
 }
 
 let dragDepth = 0;
@@ -1040,8 +1083,10 @@ window.addEventListener('drop', e => {
 
 const weatherNames = { clear: t('wx_clear'), partlycloudy: t('wx_partlycloudy'), cloudy: t('wx_cloudy'), fog: t('wx_fog'), rain: t('wx_rain'), snow: t('wx_snow'), thunder: t('wx_thunder'), lightrain: t('wx_rain'), moderaterain: t('wx_rain'), heavyrain: t('wx_rain'), stormrain: t('wx_rain'), lightsnow: t('wx_snow'), moderatesnow: t('wx_snow'), heavysnow: t('wx_snow'), stormsnow: t('wx_snow'), haze: t('wx_haze'), dust: t('wx_dust'), sand: t('wx_sand'), wind: t('wx_wind'), hail: t('wx_hail'), sleet: t('wx_sleet') };
 function renderMore() {
-  $('#swWeather').checked = state.showWeather !== false;
   document.querySelectorAll('#focus [data-style]').forEach(b => b.setAttribute('aria-checked', b.dataset.style === state.focusStyle ? 'true' : 'false'));
+  const sw = $('#swWeather');
+  if (!sw) return;
+  sw.checked = state.showWeather !== false;
   const w = state.weather || {};
   $('#wxNow').textContent = w.celsius !== undefined ? `${w.celsius}°C ${weatherNames[w.kind] || ''}${w.aqi ? ' · ' + w.aqi : ''}` : '—';
   $('#wxPlace').textContent = w.place ? (w.chosen ? '🗺️ ' + w.place : '📍 ' + w.place) : '';
@@ -1053,10 +1098,10 @@ function renderMore() {
     hint.append(b);
   } else hint.textContent = w.place ? t('wx_guessed', { place: w.place }) : t('wx_none');
 }
-
 function renderSlimming() {
   const sl = state.slimming || {};
-  const count = sl.list ? sl.list.split('\n').filter(x => x.trim()).length : 0;
+  // Same count as the TV's parseDebloat: distinct package names; '#' lines count as optional.
+  const count = sl.list ? (() => { const seen = new Set(); for (const line of sl.list.split('\n')) { let s = line.trim(); if (!s) continue; if (s.startsWith('#')) s = s.substring(1).trim(); const tok = s.split(/[ \t]+/)[0]; if (tok && tok.indexOf('.') >= 0 && /^[A-Za-z0-9._]+$/.test(tok)) seen.add(tok); } return seen.size; })() : 0;
   $('#slimLine').textContent = sl.label ? t('slimming_list_line', { label: sl.label, count, date: sl.date || '—' }) : t('slimming_no_list');
   $('#slimDaily').textContent = t(sl.daily === false ? 'slimming_daily_off' : 'slimming_daily_on');
   $('#slimNotes').textContent = sl.notes || '';
@@ -1093,37 +1138,32 @@ $('#slimRefreshBtn').onclick = async () => {
 };
 function renderWeatherExtra() {
   const w = state.weather || {};
-  const src = $('#wxSource'); src.value = w.source || 'openmeteo';
-  const qweather = src.value === 'qweather';
-  $('#wxQwKeyForm').hidden = !qweather;
-  $('#wxQwHostForm').hidden = !qweather;
-  $('#wxQwCredit').hidden = !qweather;
-  $('#wxQwHostLink').hidden = !qweather;
-  $('#wxQwKey').placeholder = w.qweatherKeySet ? (w.qweatherKeyMasked || '') : t('wx_qw_key_ph');
-  $('#wxQwHost').placeholder = (w.qweatherHostSet && w.qweatherHost) ? w.qweatherHost : t('wx_qw_host_ph');
+  const src = $('#wxSource');
+  if (src) {
+    src.value = w.source || 'openmeteo';
+    const qweather = src.value === 'qweather';
+    $('#wxQwKeyForm').hidden = !qweather;
+    $('#wxQwHostForm').hidden = !qweather;
+    $('#wxQwCredit').hidden = !qweather;
+    $('#wxQwHostLink').hidden = !qweather;
+    $('#wxQwKey').placeholder = w.qweatherKeySet ? (w.qweatherKeyMasked || '') : t('wx_qw_key_ph');
+    $('#wxQwHost').placeholder = (w.qweatherHostSet && w.qweatherHost) ? w.qweatherHost : t('wx_qw_host_ph');
+  }
   const tm = state.tmdb || {};
-  $('#tmdbKey').placeholder = tm.keySet ? (tm.keyMasked || '') : t('tmdb_key_ph');
+  $('#tmdbKey').placeholder = tm.keySet ? ('TMDB ' + (tm.keyMasked || '')) : t('tmdb_key_ph');
+  $('#tmdbKeyClearBtn').hidden = !tm.keySet;
   const rt = state.ratings || {};
-  $('#omdbKey').placeholder = rt.omdbKeySet ? (rt.omdbKeyMasked || '') : t('omdb_key_ph');
-  $('#traktClientId').placeholder = rt.traktClientIdSet ? (rt.traktClientIdMasked || '') : t('trakt_key_ph');
+  $('#omdbKey').placeholder = rt.omdbKeySet ? ('OMDb ' + (rt.omdbKeyMasked || '')) : t('omdb_key_ph');
+  $('#traktClientId').placeholder = rt.traktClientIdSet ? ('Trakt ' + (rt.traktClientIdMasked || '')) : t('trakt_key_ph');
 }
-$('#wxSource').onchange = async e => {
-  try { take(await api('api/weather/source', { source: e.target.value })); } catch (err) { toast(t('toast_set_fail')); }
-};
-$('#wxQwKeyForm').onsubmit = async e => {
-  e.preventDefault();
-  const key = $('#wxQwKey').value.trim(); if (!key) return;
-  try { take(await api('api/weather/qweather-key', { key })); $('#wxQwKey').value = ''; toast(t('wx_qw_key_saved')); } catch (err) { toast(t('toast_set_fail')); }
-};
-$('#wxQwHostForm').onsubmit = async e => {
-  e.preventDefault();
-  const host = $('#wxQwHost').value.trim(); if (!host) return;
-  try { take(await api('api/weather/qweather-host', { host })); $('#wxQwHost').value = ''; toast(t('wx_qw_host_saved')); } catch (err) { toast(t('toast_set_fail')); }
-};
 $('#tmdbKeyForm').onsubmit = async e => {
   e.preventDefault();
   const key = $('#tmdbKey').value.trim(); if (!key) return;
   try { take(await api('api/tmdb-key', { key })); $('#tmdbKey').value = ''; toast(t('tmdb_key_saved')); } catch (err) { toast(t('toast_set_fail')); }
+};
+$('#tmdbKeyClearBtn').onclick = async () => {
+  if (!confirm(t('confirm_tmdb_key_clear'))) return;
+  try { take(await api('api/tmdb-key', { key: '' })); $('#tmdbKey').value = ''; toast(t('tmdb_key_cleared')); } catch (err) { toast(t('toast_set_fail')); }
 };
 $('#omdbKeyForm').onsubmit = async e => {
   e.preventDefault();
@@ -1165,23 +1205,11 @@ async function setting(sw) {
   } catch (e) { sw.checked = !on; toast(t('toast_set_fail')); }
   sw.disabled = false;
 }
-['#swSaverTime', '#swWeather'].forEach(id => $(id).onchange = () => setting($(id)));
+$('#swSaverTime').onchange = () => setting($('#swSaverTime'));
 document.querySelectorAll('#focus [data-style]').forEach(b => b.onclick = async () => {
   if (b.dataset.style === state.focusStyle) return;
   try { take(await api('api/focus', { style: b.dataset.style })); toast(t('toast_tv_updated')); } catch (e) { toast(t('toast_set_fail')); }
 });
-$('#city').oninput = () => $('#cityBtn').disabled = !$('#city').value.trim();
-$('#cityForm').onsubmit = async e => {
-  e.preventDefault();
-  const name = $('#city').value.trim(); if (!name) return;
-  const btn = $('#cityBtn'); btn.disabled = true; $('#city').blur();
-  try {
-    const next = await api('api/weather/city', { name }); take(next);
-    toast(next.found ? t('toast_city_set', { place: next.weather.place }) : t('toast_city_nf', { name }));
-    if (next.found) $('#city').value = '';
-  } catch (err) { toast(t('toast_set_fail')); }
-  btn.disabled = !$('#city').value.trim();
-};
 
 let iconFor = null;
 $('#iconFile').onchange = async e => {
@@ -1214,7 +1242,7 @@ $('#diagGithub').onclick = (e) => {
   const text = $('#diag').textContent, q = new URLSearchParams({ template: 'device.yml' });
   const model = (text.match(/^Device +(.+?) \(device /m) || [])[1]?.split(' / ').pop();
   const version = (text.match(/^Aerial +(\S+) \(/m) || [])[1];
-  const profile = (text.match(/\*\*Device profile\*\* \(ThisTv\)\n```json\n(.+)\n```/) || [])[1];
+  const profile = (text.match(/\*\*Device profile\*\* \([^)]*\)\n```json\n(.+)\n```/) || [])[1];
   if (model) { q.set('title', '[机型] ' + model); q.set('model', model); }
   if (version) q.set('version', 'Aerial ' + version);
   if (profile) q.set('profile', profile);
@@ -1344,14 +1372,100 @@ function placeShelves() {
   document.querySelectorAll('#homeBody .agrid').forEach(g => {
     const shelf = g.querySelector('.shelf'); if (!shelf) return;
     const first = [...g.querySelectorAll('.atile')].slice(0, homeCols());
+    if (!first.length) return;
     const bottom = Math.max(...first.map(t => t.offsetTop + t.offsetHeight));
     shelf.style.height = (bottom + 6 - 4) + 'px';
   });
 }
 addEventListener('resize', placeShelves);
 
+// Weather settings live in the weather tile's sheet (moved from the More tab):
+// built fresh each time the sheet opens, filled from current state, and gone
+// when the sheet closes. Same ids as the old static block, so the shared
+// render functions (renderMore / renderWeatherExtra) keep
+// working; they no-op while the sheet is closed.
+function wxWeatherSection(body) {
+  const list = el('div', 'list'); list.style.marginTop = '12px'; body.appendChild(list);
+  const swLabel = el('label', 'item');
+  swLabel.appendChild(el('span', 'txt', t('sw_weather')));
+  const sw = el('input', 'switch'); sw.type = 'checkbox'; sw.id = 'swWeather'; sw.dataset.setting = 'showWeather';
+  swLabel.appendChild(sw); list.appendChild(swLabel);
+  sw.onchange = () => setting(sw);
+
+  const now = el('div', 'item wx');
+  const nowB = el('b'); nowB.id = 'wxNow'; nowB.textContent = '—';
+  const place = el('span'); place.id = 'wxPlace';
+  now.append(nowB, place); list.appendChild(now);
+
+  const cityForm = el('form', 'item field'); cityForm.id = 'cityForm';
+  const city = el('input'); city.id = 'city'; city.type = 'text'; city.placeholder = t('city_ph');
+  city.setAttribute('enterkeyhint', 'done'); city.autocomplete = 'off';
+  const cityBtn = el('button', 'link', t('set')); cityBtn.id = 'cityBtn'; cityBtn.disabled = true;
+  cityForm.append(city, cityBtn); list.appendChild(cityForm);
+  city.oninput = () => cityBtn.disabled = !city.value.trim();
+  cityForm.onsubmit = async e => {
+    e.preventDefault();
+    const name = city.value.trim(); if (!name) return;
+    cityBtn.disabled = true; city.blur();
+    try {
+      const next = await api('api/weather/city', { name }); take(next);
+      toast(next.found ? t('toast_city_set', { place: next.weather.place }) : t('toast_city_nf', { name }));
+      if (next.found) city.value = '';
+    } catch (err) { toast(t('toast_set_fail')); }
+    cityBtn.disabled = !city.value.trim();
+  };
+
+  const srcForm = el('form', 'item field'); srcForm.id = 'wxSourceForm';
+  const srcLabel = el('label');
+  srcLabel.appendChild(el('span', '', t('wx_source')));
+  const src = el('select'); src.id = 'wxSource';
+  const optOm = el('option'); optOm.value = 'openmeteo'; optOm.textContent = t('wx_source_openmeteo');
+  const optQw = el('option'); optQw.value = 'qweather'; optQw.textContent = t('wx_source_qweather');
+  src.append(optOm, optQw); srcLabel.appendChild(src); srcForm.appendChild(srcLabel); list.appendChild(srcForm);
+  src.onchange = async e => {
+    try { take(await api('api/weather/source', { source: e.target.value })); } catch (err) { toast(t('toast_set_fail')); }
+  };
+
+  const keyForm = el('form', 'item field'); keyForm.id = 'wxQwKeyForm'; keyForm.hidden = true;
+  const keyInput = el('input'); keyInput.id = 'wxQwKey'; keyInput.type = 'password'; keyInput.placeholder = t('wx_qw_key_ph'); keyInput.autocomplete = 'off';
+  const keyBtn = el('button', 'link', t('wx_qw_key_save')); keyBtn.id = 'wxQwKeyBtn';
+  keyForm.append(keyInput, keyBtn); list.appendChild(keyForm);
+  keyForm.onsubmit = async e => {
+    e.preventDefault();
+    const key = keyInput.value.trim(); if (!key) return;
+    try { take(await api('api/weather/qweather-key', { key })); keyInput.value = ''; toast(t('wx_qw_key_saved')); } catch (err) { toast(t('toast_set_fail')); }
+  };
+
+  const hostForm = el('form', 'item field'); hostForm.id = 'wxQwHostForm'; hostForm.hidden = true;
+  const hostInput = el('input'); hostInput.id = 'wxQwHost'; hostInput.type = 'text'; hostInput.placeholder = t('wx_qw_host_ph'); hostInput.autocomplete = 'off';
+  const hostBtn = el('button', 'link', t('wx_qw_host_save')); hostBtn.id = 'wxQwHostBtn';
+  hostForm.append(hostInput, hostBtn); list.appendChild(hostForm);
+  hostForm.onsubmit = async e => {
+    e.preventDefault();
+    const host = hostInput.value.trim(); if (!host) return;
+    try { take(await api('api/weather/qweather-host', { host })); hostInput.value = ''; toast(t('wx_qw_host_saved')); } catch (err) { toast(t('toast_set_fail')); }
+  };
+
+  const hostLink = el('p', 'foot'); hostLink.id = 'wxQwHostLink'; hostLink.hidden = true;
+  const hostA = el('a', 'link', t('wx_qw_host_link')); hostA.href = 'https://console.qweather.com/setting'; hostA.target = '_blank'; hostA.rel = 'noopener';
+  hostLink.appendChild(hostA); body.appendChild(hostLink);
+  const credit = el('p', 'foot', t('wx_qw_credit')); credit.id = 'wxQwCredit'; credit.hidden = true; body.appendChild(credit);
+  const hint = el('p', 'foot'); hint.id = 'wxHint'; body.appendChild(hint);
+
+  renderMore();
+  renderWeatherExtra();
+}
+
 function tileSheet(e, inFolder, hidden) {
   const a = (state.apps || []).find(x => x.key === e.key) || { key: e.key, label: e.label, default: e.label, name: '' };
+  // The weather tile is synthetic: it is not in state.apps, so the lookup
+  // above only finds the fallback object and the icon block below would never
+  // render. Its icon state rides in state.weather instead (see PhoneServer):
+  // the pictures whose name contains 天气 or weather, case-insensitive.
+  if (a.key === 'com.acplus.tv.weather' && state.weather) {
+    const w = state.weather;
+    a.library = w.library; a.choices = w.choices; a.icon = w.icon; a.custom = w.custom; a.stamp = w.stamp;
+  }
   const L = state.layout || {};
   const folders = (L.home || []).filter(x => x.kind === 'folder' && (!inFolder || x.id !== inFolder.id));
   openSheet(body => {
@@ -1389,23 +1503,31 @@ function tileSheet(e, inFolder, hidden) {
       il.appendChild(b);
     }
     if (!a.source && a.library) {
-      const choices = [
-        { pick: 'library', label: t('icon_library'), src: `${base}library/${encodeURIComponent(a.key)}?v=${a.stamp}` },
-        { pick: 'own', label: t('icon_own'), src: `${base}tile/${encodeURIComponent(a.key)}?art=own&v=${a.stamp}` },
+      const lib = `${base}library/${encodeURIComponent(a.key)}`;
+      const from = by => (by && (by[LANG] || by.name)) || '';
+      const library = (a.choices && a.choices.length ? a.choices : [{ id: '', on: a.icon === 'library' }]).map(c => ({
+        pick: 'library', choice: c.id, from: c.from || '', on: c.on, label: t('icon_library'), by: from(c.by),
+        // Weather rows carry their own remote thumbnail (c.src): those pictures
+        // are not on this TV until one is picked. Other apps keep the local URL.
+        src: c.src || (c.id ? `${lib}?c=${encodeURIComponent(c.id)}&v=${a.stamp}` : `${lib}?v=${a.stamp}`),
+      }));
+      const choices = [...library,
+        { pick: 'own', on: a.icon === 'own', label: t('icon_own'), src: `${base}tile/${encodeURIComponent(a.key)}?art=own&v=${a.stamp}` },
       ];
-      if (a.custom) choices.push({ pick: 'custom', label: t('icon_custom'), src: `${base}tile/${encodeURIComponent(a.key)}?v=${a.stamp}` });
+      if (a.custom) choices.push({ pick: 'custom', on: true, label: t('icon_custom'), src: `${base}tile/${encodeURIComponent(a.key)}?v=${a.stamp}` });
       const cl = el('div', 'list'); cl.setAttribute('role', 'radiogroup'); cl.setAttribute('aria-label', t('icon_h'));
       il.before(cl); cl.style.marginBottom = '10px';
       for (const c of choices) {
-        const b = el('button', 'item'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(a.icon === c.pick));
+        const b = el('button', 'item'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(c.on));
         const img = el('img', 'ithumb'); img.alt = ''; img.src = c.src;
         b.append(img, el('span', 'txt', c.label));
+        if (c.by) b.append(el('span', 'val', c.by));
         b.insertAdjacentHTML('beforeend', ICON.tick);
         if (c.pick !== 'custom') b.onclick = async () => {
           closeSheet();
-          if (a.icon === c.pick) return;
+          if (c.on) return;
           try {
-            const next = await api('api/icon/pick', { app: a.key, pick: c.pick });
+            const next = await api('api/icon/pick', { app: a.key, pick: c.pick, choice: c.choice || '', from: c.from || '' });
             if (!next.saved) throw new Error('not saved');
             take(next); toast(t('toast_icon_picked'));
           } catch (err) { toast(t('toast_set_fail')); }
@@ -1413,6 +1535,7 @@ function tileSheet(e, inFolder, hidden) {
         cl.appendChild(b);
       }
     }
+    if (!a.source) action(il, t('icon_more'), 'tint', () => libraryChooser(a));
     action(il, t('change_icon'), 'tint', () => { iconFor = a; $('#iconFile').click(); closeSheet(); });
     if (a.custom) action(il, t('aria_reset_icon'), 'tint', async () => {
       closeSheet();
@@ -1438,7 +1561,156 @@ function tileSheet(e, inFolder, hidden) {
         } catch (err) { toast(t('toast_bg_bad')); }
       };
       body.appendChild(el('p', 'foot', t('bg_url_hint'))).style.marginBottom = '12px';
+      if (['com.google.android.youtube.tv', 'com.google.android.youtube.tvmusic', 'com.amazon.firetv.youtube', 'org.smarttube.stable', 'org.smarttube.beta'].includes(a.key)) {
+        let ytMode = a.ytMode === 'keywords' ? 'keywords' : 'subs';
+        const ml = el('div', 'list'); ml.setAttribute('role', 'radiogroup'); ml.setAttribute('aria-label', 'YouTube'); body.appendChild(ml);
+        const modeBtns = {};
+        for (const [v, label] of [['subs', t('yt_mode_subs')], ['keywords', t('yt_mode_keywords')]]) {
+          const b = el('button', 'item'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(ytMode === v));
+          b.append(el('span', 'txt', label)); b.insertAdjacentHTML('beforeend', ICON.tick);
+          ml.appendChild(b); modeBtns[v] = b;
+        }
+        const sl = el('div', 'list'); sl.style.marginTop = '12px'; body.appendChild(sl);
+        const sf = el('form', 'item field chipsfield');
+        const box = el('div', 'chips');
+        const sinput = el('input'); sinput.type = 'text';
+        sinput.placeholder = t('yt_subs_ph'); sinput.setAttribute('aria-label', t('yt_subs_ph')); sinput.autocomplete = 'off'; sinput.setAttribute('autocapitalize', 'off'); sinput.spellcheck = false; sinput.setAttribute('enterkeyhint', 'done');
+        const ssave = el('button', 'link', t('save'));
+        const orig = (a.subscriptions || []).slice();
+        const titles = a.subscriptionTitles || {};
+        let chips = orig.slice();
+        const norm = raw => {
+          const s = raw.trim().split('?')[0].split('#')[0];
+          if (!s) return null;
+          const dec = h => { try { return decodeURIComponent(h); } catch (e) { return null; } };
+          const ci = s.indexOf('/channel/');
+          if (ci >= 0) {
+            const id = s.slice(ci + 9).split('/')[0];
+            if (/^UC[0-9A-Za-z_-]{22}$/.test(id)) return 'https://www.youtube.com/channel/' + id;
+            return null;
+          }
+          const at = s.indexOf('@');
+          if (at < 0) { const h = dec(s); if (!h || /[\s\/]/.test(h)) return null; return 'https://www.youtube.com/@' + h; }
+          let h = s.slice(at + 1).split('/')[0];
+          if (!h) return null;
+          h = dec(h);
+          if (!h || /[\s\/]/.test(h)) return null;
+          return 'https://www.youtube.com/@' + h;
+        };
+        const labelOf = u => titles[u] || (u.indexOf('@') >= 0 ? '@' + u.slice(u.indexOf('@') + 1) : u.slice(u.indexOf('/channel/') + 9));
+        const render = () => {
+          box.querySelectorAll('.chip').forEach(c => c.remove());
+          for (const u of chips) {
+            const chip = el('span', 'chip');
+            const link = el('a', 'chiplink'); link.href = u; link.target = '_blank'; link.rel = 'noopener';
+            const ic = el('img'); ic.src = 'youtube.png'; ic.width = 14; ic.alt = '';
+            link.appendChild(ic);
+            link.appendChild(el('span', '', labelOf(u)));
+            const x = el('button', 'x'); x.type = 'button'; x.setAttribute('aria-label', t('aria_delete'));
+            x.insertAdjacentHTML('beforeend', ICON.close);
+            x.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); chips = chips.filter(v => v !== u); render(); ssync(); };
+            chip.append(link, x); box.insertBefore(chip, sinput);
+          }
+        };
+        const add = raw => {
+          const u = norm(raw);
+          if (!u || chips.includes(u) || chips.length >= 30) return false;
+          chips.push(u);
+          return true;
+        };
+        const commit = () => { const v = sinput.value.trim(); if (!v) return; if (!norm(v)) { toast(t('toast_yt_subs_bad_input')); return; } if (!add(v)) return; sinput.value = ''; render(); ssync(); };
+        sinput.addEventListener('keydown', ev => {
+          if (ev.isComposing || ev.keyCode === 229) return;
+          if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+          else if (ev.key === 'Backspace' && !sinput.value && chips.length) { chips.pop(); render(); ssync(); }
+        });
+        sinput.addEventListener('paste', ev => {
+          const text = (ev.clipboardData || window.clipboardData).getData('text');
+          if (!text || !/[\r\n]/.test(text)) return;
+          ev.preventDefault();
+          for (const line of text.split(/[\r\n]+/)) add(line);
+          render(); ssync();
+        });
+        const ssync = () => ssave.disabled = chips.join('\n').trim() === orig.join('\n').trim();
+        box.appendChild(sinput); render(); ssync();
+        sf.append(box, ssave); sl.appendChild(sf);
+        sf.onsubmit = async ev => {
+          ev.preventDefault(); commit();
+          const subs = chips.join('\n'); closeSheet();
+          try {
+            const next = await api('api/app/subscriptions', { app: a.key, subs });
+            if (!next.saved) throw new Error('not saved');
+            take(next); toast(t('toast_yt_subs_set'));
+          } catch (err) { toast(t('toast_yt_subs_bad')); }
+        };
+        const subsHint = el('p', 'foot', t('yt_subs_hint')); subsHint.style.marginBottom = '12px'; body.appendChild(subsHint);
+        const kl = el('div', 'list'); kl.style.marginTop = '12px'; body.appendChild(kl);
+        const kf = el('form', 'item field chipsfield');
+        const kbox = el('div', 'chips');
+        const kinput = el('input'); kinput.type = 'text';
+        kinput.placeholder = t('yt_kw_ph'); kinput.setAttribute('aria-label', t('yt_kw_ph')); kinput.autocomplete = 'off'; kinput.setAttribute('autocapitalize', 'off'); kinput.spellcheck = false; kinput.setAttribute('enterkeyhint', 'done');
+        const ksave = el('button', 'link', t('save'));
+        const korig = (a.keywords || []).slice();
+        let kchips = korig.slice();
+        const knorm = raw => { const s = raw.trim(); if (!s || /\s/.test(s)) return null; return s; };
+        const krender = () => {
+          kbox.querySelectorAll('.chip').forEach(c => c.remove());
+          for (const w of kchips) {
+            const chip = el('span', 'chip');
+            chip.appendChild(el('span', '', w));
+            const x = el('button', 'x'); x.type = 'button'; x.setAttribute('aria-label', t('aria_delete'));
+            x.insertAdjacentHTML('beforeend', ICON.close);
+            x.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); kchips = kchips.filter(v => v !== w); krender(); ksync(); };
+            chip.append(x); kbox.insertBefore(chip, kinput);
+          }
+        };
+        const kadd = raw => { const w = knorm(raw); if (!w || kchips.includes(w) || kchips.length >= 10) return false; kchips.push(w); return true; };
+        const kcommit = () => { const v = kinput.value.trim(); if (!v) return; if (!knorm(v)) { toast(t('toast_yt_kw_bad_input')); return; } if (!kadd(v)) return; kinput.value = ''; krender(); ksync(); };
+        kinput.addEventListener('keydown', ev => {
+          if (ev.isComposing || ev.keyCode === 229) return;
+          if (ev.key === 'Enter') { ev.preventDefault(); kcommit(); }
+          else if (ev.key === 'Backspace' && !kinput.value && kchips.length) { kchips.pop(); krender(); ksync(); }
+        });
+        kinput.addEventListener('paste', ev => {
+          const text = (ev.clipboardData || window.clipboardData).getData('text');
+          if (!text || !/[\r\n]/.test(text)) return;
+          ev.preventDefault();
+          for (const line of text.split(/[\r\n]+/)) kadd(line);
+          krender(); ksync();
+        });
+        const ksync = () => ksave.disabled = kchips.join('\n').trim() === korig.join('\n').trim();
+        kbox.appendChild(kinput); krender(); ksync();
+        kf.append(kbox, ksave); kl.appendChild(kf);
+        kf.onsubmit = async ev => {
+          ev.preventDefault(); kcommit();
+          const keywords = kchips.join('\n'); closeSheet();
+          try {
+            const next = await api('api/app/keywords', { app: a.key, keywords });
+            if (!next.saved) throw new Error('not saved');
+            take(next); toast(t('toast_yt_kw_set'));
+          } catch (err) { toast(t('toast_yt_kw_bad')); }
+        };
+        const kwHint = el('p', 'foot', t('yt_kw_hint')); kwHint.style.marginBottom = '12px'; body.appendChild(kwHint);
+        const syncMode = () => {
+          for (const [v, b] of Object.entries(modeBtns)) b.setAttribute('aria-checked', String(ytMode === v));
+          sl.hidden = ytMode !== 'subs'; subsHint.hidden = ytMode !== 'subs';
+          kl.hidden = ytMode !== 'keywords'; kwHint.hidden = ytMode !== 'keywords';
+        };
+        for (const [v, b] of Object.entries(modeBtns)) {
+          b.onclick = async () => {
+            if (ytMode === v) return;
+            try {
+              const next = await api('api/app/ytmode', { app: a.key, mode: v });
+              if (!next.saved) throw new Error('not saved');
+              take(next); ytMode = v; syncMode();
+            } catch (err) { toast(t('toast_set_fail')); }
+          };
+        }
+        syncMode();
+      }
     }
+
+    if (e.key === 'com.acplus.tv.weather') wxWeatherSection(body);
 
     const pl = el('div', 'list'); pl.style.marginTop = '12px'; body.appendChild(pl);
     if (hidden) {
@@ -1451,6 +1723,53 @@ function tileSheet(e, inFolder, hidden) {
     const c = el('div', 'list'); c.style.marginTop = '12px'; body.appendChild(c);
     action(c, t('cancel'), 'tint', closeSheet).style.fontWeight = '600';
   });
+}
+async function libraryChooser(a) {
+  const body = $('#sheetBody'); body.replaceChildren();
+  body.appendChild(el('h3', '', t('icon_more'))); body.appendChild(el('p', 'meta', a.label));
+  const search = el('label', 'field libsearch'); const q = el('input');
+  q.type = 'search'; q.placeholder = t('icon_search_ph'); q.autocomplete = 'off'; q.enterKeyHint = 'search';
+  q.setAttribute('autocapitalize', 'off'); q.spellcheck = false;
+  search.appendChild(q); body.appendChild(search);
+  const scroll = el('div', 'libscroll'); const grid = el('div', 'libgrid'); scroll.appendChild(grid); body.appendChild(scroll);
+  const none = el('p', 'empty', t('icon_search_none')); none.hidden = true; body.appendChild(none);
+  const foot = body.appendChild(el('p', 'foot', t('icon_more_hint'))); foot.style.marginBottom = '12px';
+  const c = el('div', 'list'); body.appendChild(c);
+  action(c, t('cancel'), 'tint', closeSheet).style.fontWeight = '600';
+  let lib;
+  try { lib = await api('api/library/all'); } catch (err) { foot.textContent = t('icon_more_fail'); return; }
+  const names = new Map((state.apps || []).map(x => [x.key, [x.label, x.default, x.name].filter(Boolean)]));
+  const named = n => n ? (LANG === 'zh' ? [n.zh, n.en] : [n.en, n.zh]).filter(Boolean) : [];
+  const rank = x => x.app === a.key ? 0 : names.has(x.app) ? 1 : 2;
+  const apps = (lib.apps || []).slice().sort((x, y) => rank(x) - rank(y));
+  for (const app of apps) for (const pic of app.choices) {
+    const label = (names.get(app.app) || [])[0] || named(app.name)[0] || '';
+    const b = el('button', 'libpic'); b.setAttribute('aria-label', label || app.app);
+    b.dataset.find = [app.app, ...(names.get(app.app) || []), ...named(app.name), (app.name || {}).also || ''].join(' ').toLowerCase();
+    const img = el('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = lib.base + pic.p;
+    img.onerror = () => b.remove();
+    b.appendChild(img);
+    if (label) b.appendChild(el('span', '', label));
+    b.onclick = async () => {
+      closeSheet(); toast(t('toast_sending_icon'));
+      try {
+        const next = await api('api/icon/pick', { app: a.key, pick: 'library', choice: pic.id, from: app.app === a.key ? '' : app.app });
+        if (!next.saved) throw new Error('not saved');
+        take(next); toast(t('toast_icon_picked'));
+      } catch (err) { toast(t('toast_set_fail')); }
+    };
+    grid.appendChild(b);
+  }
+  if (!grid.children.length) { foot.textContent = t('icon_more_fail'); return; }
+  q.oninput = () => {
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const b of grid.children) {
+      const on = words.every(w => b.dataset.find.includes(w));
+      b.hidden = !on; if (on) shown++;
+    }
+    none.hidden = shown > 0; scroll.hidden = shown === 0; scroll.scrollTop = 0;
+  };
 }
 function deviceChooser(a, e) {
   const body = $('#sheetBody'); body.replaceChildren();

@@ -6,6 +6,7 @@ tests/build/
 
 # Local config (SDK path, machine-specific)
 local.properties
+local/
 
 # Android Studio
 .idea/

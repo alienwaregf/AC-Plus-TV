@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <sync-adapter xmlns:android="http://schemas.android.com/apk/res/android"
     android:contentAuthority="settings"
-    android:accountType="com.gathin.slimtv"
+    android:accountType="com.acplus.tv"
     android:userVisible="false"
     android:supportsUploading="true"
     android:allowParallelSyncs="false"

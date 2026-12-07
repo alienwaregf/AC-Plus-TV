@@ -1,0 +1,786 @@
+package com.acplus.tv.ui.control
+
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.launch
+import android.view.KeyEvent as NativeKeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.acplus.tv.ui.components.smoothBackground
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.acplus.tv.CcPage
+import com.acplus.tv.ControlCenterFocus
+import com.acplus.tv.HomeViewModel
+import com.acplus.tv.Overlay
+import com.acplus.tv.R
+import com.acplus.tv.apps.SourceLooks
+import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.system.HisenseLaserPanel
+import com.acplus.tv.system.HomeStatus
+import com.acplus.tv.system.LaunchFallback
+import com.acplus.tv.system.NetKind
+import com.acplus.tv.system.OutputDevice
+import com.acplus.tv.system.SourceKind
+import com.acplus.tv.system.Sounds
+import com.acplus.tv.system.SystemProbe
+import com.acplus.tv.ui.components.Pressable
+import com.acplus.tv.ui.components.consumeTaps
+import com.acplus.tv.ui.components.dismissOnTap
+import com.acplus.tv.ui.components.liquidGlass
+import com.acplus.tv.ui.home.MenuRow
+import com.acplus.tv.ui.home.VpnBadge
+import com.acplus.tv.ui.home.dateText
+import com.acplus.tv.ui.home.timeText
+import com.acplus.tv.ui.theme.Glyph
+import com.acplus.tv.ui.theme.GlyphIcon
+import com.acplus.tv.ui.theme.Motion
+import com.acplus.tv.ui.theme.Palette
+import com.acplus.tv.ui.theme.Type
+import com.acplus.tv.update.ReleaseNotes
+import com.acplus.tv.update.SelfCompile
+import com.acplus.tv.update.Updates
+import com.acplus.tv.wallpaper.PhoneServer
+import java.time.LocalDateTime
+
+@Composable
+fun ControlCenter(
+    visible: Boolean,
+    page: CcPage,
+    vm: HomeViewModel,
+    now: LocalDateTime,
+    onOpen: (android.content.Intent) -> Unit,
+    onClose: () -> Unit,
+    warm: Boolean = false,
+    onShelf: Boolean = false,
+    focusInputSettings: Boolean = false,
+    focus: ControlCenterFocus = ControlCenterFocus.Default,
+) {
+    BackHandler(enabled = visible) {
+        when (page) {
+            CcPage.Main -> onClose()
+            CcPage.Inputs -> vm.overlay = Overlay.ControlCenter(CcPage.Main)
+            CcPage.InputSettings -> vm.overlay = Overlay.ControlCenter(CcPage.Inputs, focusInputSettings = true)
+            CcPage.Update, CcPage.Setup -> vm.overlay = Overlay.ControlCenter(CcPage.Main)
+        }
+    }
+
+    LaunchedEffect(visible) { if (visible) Updates.checkIfStale(maxAgeMs = Updates.CONTROL_CENTER_MAX_AGE_MS) }
+    LaunchedEffect(visible) { if (visible) vm.refreshPanel() }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(220, easing = Motion.EaseOut)),
+        exit = fadeOut(tween(180, easing = Motion.EaseOut)),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(Modifier.fillMaxSize().dismissOnTap(onClose).background(Color.Black.copy(alpha = 0.28f)))
+    }
+
+    Box(Modifier.fillMaxSize().padding(top = 24.dp, end = 32.dp), contentAlignment = Alignment.TopEnd) {
+        if (warm && !visible) {
+            Column(Modifier.graphicsLayer { alpha = 0.01f }.width(300.dp).liquidGlass(24.dp).padding(16.dp)) {
+                MainPage(vm, now, takeFocus = false, poll = false, onOpen = onOpen)
+            }
+        }
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(200, easing = Motion.EaseOut)) + scaleIn(tween(280, easing = Motion.Drawer), initialScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f)),
+            exit = fadeOut(tween(160, easing = Motion.EaseOut)) + scaleOut(tween(160, easing = Motion.EaseOut), targetScale = 0.95f, transformOrigin = TransformOrigin(1f, 0f)),
+        ) {
+            Column(
+                Modifier
+                    .width(300.dp)
+                    .consumeTaps()
+                    .liquidGlass(24.dp, seeThroughFilm = onShelf),
+            ) {
+                AnimatedContent(
+                    targetState = page,
+                    transitionSpec = {
+                        (fadeIn(tween(130, easing = Motion.EaseOut)) togetherWith fadeOut(tween(110, easing = Motion.EaseOut)))
+                            .using(SizeTransform { _, _ -> tween(0) })
+                    },
+                    label = "cc-page",
+                ) { p ->
+                    Box(Modifier.padding(16.dp)) {
+                        when (p) {
+                            CcPage.Main -> MainPage(vm, now, takeFocus = visible, focus = focus, poll = visible, onOpen = onOpen)
+                            CcPage.Inputs -> InputsPage(vm, visible && page == p, focusInputSettings, onOpen)
+                            CcPage.InputSettings -> InputSettingsPage(vm, visible && page == p)
+                            CcPage.Setup -> SetupPage(vm, visible, onOpen)
+                            CcPage.Update -> UpdatePage(vm, visible)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MainPage(
+    vm: HomeViewModel,
+    now: LocalDateTime,
+    takeFocus: Boolean,
+    focus: ControlCenterFocus = ControlCenterFocus.Default,
+    poll: Boolean,
+    onOpen: (android.content.Intent) -> Unit,
+) {
+    val context = LocalContext.current
+    val laser = remember { HisenseLaserPanel.usable(context) }
+    val showsVolume = remember { OutputDevice.showsVolume(context) }
+    val showsBrightness = remember { OutputDevice.showsBrightness() && !SystemProbe.hidesBrightness(context) }
+    PollBrightness(vm, laser, poll)
+    val first = remember { FocusRequester() }
+    val personalizeFocus = remember { FocusRequester() }
+    val networkFocus = remember { FocusRequester() }
+    val settingsFocus = remember { FocusRequester() }
+    var cameFrom by remember { mutableStateOf(first) }
+    LaunchedEffect(poll) {
+        if (!poll) return@LaunchedEffect
+        // Once as it opens: what is plugged in may have changed since the list was read.
+        vm.refreshSources(again = true)
+        while (vm.sources.isEmpty()) {
+            vm.refreshSources()
+            delay(3000)
+        }
+    }
+    LaunchedEffect(takeFocus, focus) {
+        if (!takeFocus) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching {
+            if (focus == ControlCenterFocus.Personalize) personalizeFocus.requestFocus()
+            else first.requestFocus()
+        }
+    }
+
+    Column {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                BasicText(timeText(now), style = Type.SmallClock.copy(fontSize = Type.LargeTitle.fontSize * 1.05f))
+                BasicText(dateText(now), style = Type.Callout)
+            }
+            val net = vm.network
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GlyphIcon(
+                    when (net.kind) { NetKind.Wifi -> Glyph.Wifi; NetKind.Ethernet -> Glyph.Ethernet; NetKind.Offline -> Glyph.Offline; NetKind.Other -> Glyph.Globe },
+                    Palette.SecondaryLabel, 14.dp, level = net.level,
+                )
+                BasicText(
+                    when (net.kind) {
+                        NetKind.Wifi -> net.name ?: stringResource(R.string.net_wifi)
+                        NetKind.Ethernet -> stringResource(R.string.net_ethernet)
+                        NetKind.Offline -> stringResource(R.string.net_offline)
+                        NetKind.Other -> stringResource(R.string.net_other)
+                    },
+                    style = Type.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 110.dp),
+                )
+                if (net.vpn) VpnBadge(Palette.SecondaryLabel, fontSize = 9.sp)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            RoundButton(
+                Glyph.Input, stringResource(R.string.cc_inputs),
+                focusRequester = first,
+                modifier = Modifier.onFocusChanged { if (it.isFocused) cameFrom = first },
+            ) {
+                vm.overlay = if (vm.sources.isEmpty() && SystemProbe.openInputPicker(context)) Overlay.None
+                else Overlay.ControlCenter(CcPage.Inputs)
+            }
+            RoundButton(
+                when (vm.network.kind) { NetKind.Ethernet -> Glyph.Ethernet; NetKind.Offline -> Glyph.Offline; NetKind.Other -> Glyph.Globe; else -> Glyph.Wifi },
+                stringResource(R.string.cc_network),
+                focusRequester = networkFocus,
+                modifier = Modifier.onFocusChanged { if (it.isFocused) cameFrom = networkFocus },
+            ) {
+                vm.whenUnlocked {
+                    val pages = SystemProbe.networkSettingsIntents(context, ethernet = vm.network.kind == NetKind.Ethernet)
+                    LaunchFallback.arm(pages.drop(1))
+                    onOpen(pages.first())
+                }
+            }
+            RoundButton(
+                Glyph.Gear, stringResource(R.string.cc_settings),
+                focusRequester = settingsFocus,
+                modifier = Modifier.onFocusChanged { if (it.isFocused) cameFrom = settingsFocus },
+            ) {
+                vm.whenUnlocked {
+                    LaunchFallback.arm(SystemProbe.settingsFallbacks(context))
+                    onOpen(SystemProbe.settingsIntent(context))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        if (showsVolume) {
+            VolumeRow(vm, cameFrom)
+            Spacer(Modifier.height(6.dp))
+        }
+        if (showsBrightness) BrightnessRow(vm, laser)
+
+        Spacer(Modifier.height(6.dp))
+        MenuRow(
+            Glyph.Photo,
+            stringResource(R.string.cc_personalize),
+            focusRequester = personalizeFocus,
+            onClick = { vm.overlay = Overlay.Wallpaper() },
+        )
+        vm.bootTargetLabel()?.let { name ->
+            MenuRow(
+                Glyph.Power,
+                stringResource(R.string.cc_boot),
+                onClick = { vm.overlay = Overlay.ControlCenter(CcPage.InputSettings) },
+                trailing = "$name ›",
+            )
+        }
+        if (vm.homeStatus == HomeStatus.NotDefault) {
+            MenuRow(Glyph.Shield, stringResource(R.string.cc_setup_title), onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Setup) }, trailing = "›")
+        }
+
+        LaunchedEffect(Unit) { SelfCompile.recheck(context) }
+        if (SelfCompile.offered) {
+            MenuRow(Glyph.Download, stringResource(R.string.cc_self_compile), onClick = { SelfCompile.run(context, auto = false) })
+        }
+        Updates.available?.let { latest ->
+            MenuRow(
+                Glyph.Download,
+                stringResource(R.string.cc_update_to, latest),
+                onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Update) },
+                dot = Palette.Blue,
+                trailing = "›",
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        val (dot, text) = when (vm.homeStatus) {
+            HomeStatus.Default -> Palette.Green to stringResource(R.string.cc_home_default)
+            HomeStatus.Guarded -> Palette.Green to stringResource(R.string.cc_home_guarded)
+            HomeStatus.NotDefault -> Palette.Orange to stringResource(R.string.cc_home_not_default)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp)) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(8.dp))
+            BasicText(text, style = Type.Caption, modifier = Modifier.weight(1f))
+            BasicText(stringResource(R.string.app_name), style = Type.Caption.copy(color = Palette.TertiaryLabel), modifier = Modifier.padding(end = 14.dp))
+        }
+    }
+}
+
+@Composable
+private fun SetupPage(vm: HomeViewModel, takeFocus: Boolean, onOpen: (android.content.Intent) -> Unit) {
+    val context = LocalContext.current
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (!takeFocus) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
+    val guard = remember { SystemProbe.guardSettingsIntent(context) }
+    val home = remember { SystemProbe.homeSettingsIntent(context) }
+    val revival = remember { SystemProbe.revivalSettingsIntent(context) }
+    Column {
+        MenuRow(Glyph.ChevronLeft, stringResource(R.string.cc_setup_title), focusRequester = first, onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Main) })
+        BasicText(stringResource(R.string.cc_setup_body), style = Type.Caption, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+        guard?.let { MenuRow(Glyph.Shield, stringResource(R.string.cc_setup_guard), onClick = { vm.whenUnlocked { onOpen(it) } }, trailing = stringResource(R.string.cc_setup_guard_where) + " ›") }
+        home?.let { MenuRow(Glyph.Check, stringResource(R.string.cc_setup_home), onClick = { vm.whenUnlocked { onOpen(it) } }, trailing = "›") }
+        revival?.let { MenuRow(Glyph.Moon, stringResource(R.string.cc_setup_revival), onClick = { vm.whenUnlocked { onOpen(it) } }, trailing = stringResource(R.string.cc_setup_revival_where) + " ›") }
+    }
+}
+
+
+@Composable
+private fun UpdatePage(vm: HomeViewModel, takeFocus: Boolean) {
+    val context = LocalContext.current
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (!takeFocus) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
+    DisposableEffect(Unit) { onDispose { Updates.resetInstall() } }
+    val canInstall = remember { Updates.canInstall(context) }
+    var qr by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(Unit) {
+        val url = "https://github.com/alienwaregf/Aeria-CleanYourTV/releases/latest"
+        qr = withContext(Dispatchers.Default) { PhoneServer.qr(url).asImageBitmap() }
+    }
+    Column {
+        MenuRow(
+            Glyph.ChevronLeft, stringResource(R.string.cc_update_title, Updates.available ?: Updates.current),
+            focusRequester = if (canInstall) null else first,
+            onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Main) },
+        )
+        if (canInstall) {
+            val state = Updates.install
+            MenuRow(
+                Glyph.Download,
+                when (state) {
+                    is Updates.Install.Downloading -> stringResource(R.string.cc_update_downloading, (state.fraction * 100).toInt())
+                    Updates.Install.Waiting -> stringResource(R.string.cc_update_waiting)
+                    else -> stringResource(R.string.cc_update_install)
+                },
+                focusRequester = first,
+                onClick = { Updates.install(context) },
+            )
+        }
+        Column(Modifier.padding(horizontal = 14.dp)) {
+            Spacer(Modifier.height(10.dp))
+            val status = when (val state = Updates.install) {
+                Updates.Install.Waiting -> stringResource(R.string.cc_update_waiting)
+                Updates.Install.Opened -> stringResource(R.string.cc_update_opened)
+                Updates.Install.NeedsPermission -> stringResource(R.string.cc_update_permission)
+                is Updates.Install.Failed -> stringResource(
+                    when (state.reason) {
+                        Updates.Failure.Download -> R.string.cc_update_failed_download
+                        Updates.Failure.Blocked -> R.string.cc_update_failed_blocked
+                        Updates.Failure.NotOfficial -> R.string.cc_update_failed_signature
+                        Updates.Failure.NotNewer -> R.string.cc_update_failed_older
+                    },
+                )
+                else -> stringResource(R.string.cc_update_current, Updates.current)
+            }
+            BasicText(status, style = Type.Caption)
+        }
+        LaunchedEffect(Unit) { if (Updates.notes.isEmpty()) Updates.loadNotes() }
+        Updates.notes.takeIf { it.isNotEmpty() }?.let { notes ->
+            Spacer(Modifier.height(10.dp))
+            UpdateNotes(notes)
+        }
+        Column(Modifier.padding(horizontal = 14.dp)) {
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(104.dp).smoothBackground(Color.White, 12.dp).padding(8.dp)) {
+                    qr?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize()) }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    BasicText(stringResource(if (canInstall) R.string.cc_update_scan_else else R.string.cc_update_scan), style = Type.Body)
+                    Spacer(Modifier.height(6.dp))
+                    BasicText(stringResource(R.string.cc_update_keeps), style = Type.Caption)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateNotes(notes: List<ReleaseNotes>) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
+    val step = with(LocalDensity.current) { 64.dp.toPx() }
+    val glow by animateFloatAsState(if (focused) 1f else 0f, tween(140, easing = Motion.EaseOut), label = "notes-focus")
+    val scrollable = scroll.maxValue > 0
+    Box(Modifier.fillMaxWidth()) {
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = glow }.smoothBackground(Palette.Fill, 12.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 164.dp)
+                .onFocusChanged { focused = it.isFocused }
+                .onKeyEvent { e ->
+                    val down = when (e.nativeKeyEvent.keyCode) {
+                        NativeKeyEvent.KEYCODE_DPAD_DOWN -> true
+                        NativeKeyEvent.KEYCODE_DPAD_UP -> false
+                        else -> return@onKeyEvent false
+                    }
+                    if (if (down) scroll.value >= scroll.maxValue else scroll.value <= 0) return@onKeyEvent false
+                    if (e.type == KeyEventType.KeyDown) {
+                        Sounds.step()
+                        scope.launch { scroll.animateScrollBy(if (down) step else -step, spring(dampingRatio = 1f, stiffness = 500f)) }
+                    }
+                    true
+                }
+                .focusProperties { canFocus = scrollable }
+                .focusable()
+                .drawWithContent {
+                    drawContent()
+                    if (scroll.maxValue <= 0) return@drawWithContent
+                    val track = size.height - 16.dp.toPx()
+                    val thumb = (track * size.height / (size.height + scroll.maxValue)).coerceAtLeast(12.dp.toPx())
+                    val top = 8.dp.toPx() + (track - thumb) * scroll.value / scroll.maxValue
+                    drawRoundRect(
+                        if (focused) Palette.SecondaryLabel else Palette.TertiaryLabel,
+                        topLeft = Offset(size.width - 6.dp.toPx(), top),
+                        size = Size(2.5.dp.toPx(), thumb),
+                        cornerRadius = CornerRadius(1.25.dp.toPx()),
+                    )
+                }
+                .verticalScroll(scroll)
+                .padding(start = 14.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+            notes.forEachIndexed { i, release ->
+                if (i > 0) Spacer(Modifier.height(10.dp))
+                BasicText(stringResource(R.string.cc_update_notes, release.version), style = Type.Callout.copy(color = Palette.Label))
+                release.changes.forEach { line ->
+                    Row(Modifier.padding(top = 4.dp)) {
+                        BasicText("•", style = Type.Caption, modifier = Modifier.width(10.dp))
+                        BasicText(line, style = Type.Caption, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(
+    glyph: Glyph,
+    label: String,
+    focusRequester: FocusRequester? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Pressable(onClick = onClick, modifier = modifier, focusRequester = focusRequester, focusedScale = 1.1f) { state ->
+        val bg by animateColorAsState(if (state.focused) Palette.Focus else Palette.Fill, tween(140, easing = Motion.EaseOut), label = "round-bg")
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
+            Box(Modifier.size(48.dp).clip(CircleShape).drawBehind { drawRect(bg) }, contentAlignment = Alignment.Center) {
+                GlyphIcon(glyph, if (state.focused) Palette.OnFocus else Palette.Label, 20.dp)
+            }
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = Type.Caption.copy(color = if (state.focused) Palette.Label else Palette.SecondaryLabel, textAlign = TextAlign.Center),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SliderRow(
+    glyph: Glyph,
+    level: Float,
+    value: String,
+    steps: Int,
+    onStep: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val atLevel by rememberUpdatedState(level)
+    val doStep by rememberUpdatedState(onStep)
+    val step = { by: Int ->
+        if ((by > 0 && atLevel >= 0.999f) || (by < 0 && atLevel <= 0.001f)) Sounds.limit() else Sounds.step()
+        doStep(by)
+    }
+    val stepCount by rememberUpdatedState(steps.coerceAtLeast(1))
+    Pressable(
+        onClick = onClick,
+        focusedScale = 1.03f,
+        modifier = modifier.fillMaxWidth(),
+        onKey = { e ->
+            val code = e.nativeKeyEvent.keyCode
+            if (code != NativeKeyEvent.KEYCODE_DPAD_LEFT && code != NativeKeyEvent.KEYCODE_DPAD_RIGHT) return@Pressable false
+            if (e.type == KeyEventType.KeyDown) step(if (code == NativeKeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+            true
+        },
+    ) { state ->
+        val bg by animateColorAsState(if (state.focused) Palette.Focus else Palette.Fill, tween(140, easing = Motion.EaseOut), label = "slider-bg")
+        val fg = if (state.focused) Palette.OnFocus else Palette.Label
+        val fraction by animateFloatAsState(level, spring(dampingRatio = 1f, stiffness = 700f), label = "slider-level")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    var travelled = 0f
+                    detectHorizontalDragGestures(onDragStart = { travelled = 0f }) { change, dx ->
+                        change.consume()
+                        travelled += dx
+                        val pitch = size.width.toFloat() / stepCount
+                        while (travelled >= pitch) { step(1); travelled -= pitch }
+                        while (travelled <= -pitch) { step(-1); travelled += pitch }
+                    }
+                }
+                .smoothBackground({ bg }, 14.dp).height(40.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlyphIcon(glyph, fg, 18.dp, level = level)
+            Canvas(Modifier.weight(1f).height(6.dp)) {
+                val r = CornerRadius(size.height / 2)
+                drawRoundRect(fg.copy(alpha = 0.2f), cornerRadius = r)
+                drawRoundRect(fg, size = Size(size.width * fraction, size.height), cornerRadius = r)
+            }
+            BasicText(
+                value,
+                style = Type.Headline.copy(color = fg, textAlign = TextAlign.End),
+                modifier = Modifier.widthIn(min = 28.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester) {
+    val volume = vm.volume
+    SliderRow(
+        glyph = if (volume.muted && !volume.external) Glyph.SpeakerMuted else Glyph.Speaker,
+        level = if (volume.muted || volume.external) 0f else volume.fraction,
+        value = when {
+            volume.external -> stringResource(R.string.cc_volume_external)
+            volume.muted -> stringResource(R.string.cc_muted)
+            else -> volume.level.toString()
+        },
+        steps = volume.max,
+        onStep = vm::adjustVolume,
+        modifier = Modifier.focusProperties { up = returnTo },
+        onClick = vm::toggleMute,
+    )
+}
+
+@Composable
+private fun PollBrightness(vm: HomeViewModel, laser: Boolean, enabled: Boolean) {
+    val context = LocalContext.current
+    val xgimi = remember { SystemProbe.xgimiBrightnessLevel() != null }
+    LaunchedEffect(xgimi, laser, enabled) {
+        if (!enabled || (!xgimi && !laser)) return@LaunchedEffect
+        if (xgimi) vm.discoverBrightnessBoost()
+        while (isActive) {
+            delay(700)
+            vm.refreshBrightness()
+        }
+    }
+}
+
+@Composable
+private fun BrightnessRow(vm: HomeViewModel, laser: Boolean) {
+    val context = LocalContext.current
+    val xgimi = remember { SystemProbe.xgimiBrightnessLevel() != null }
+    val level = vm.brightness
+    if (level == null) {
+        MenuRow(Glyph.Sun, stringResource(R.string.cc_brightness), onClick = {
+            vm.overlay = Overlay.None
+            SystemProbe.openPictureSettings(context)
+        }, trailing = stringResource(R.string.cc_brightness_in_settings) + " ›")
+    } else {
+        SliderRow(
+            glyph = Glyph.Sun,
+            level = level,
+            value = when {
+                vm.brightnessBoost == true -> "10+"
+                laser -> Math.round(level * HisenseLaserPanel.LEVEL_MAX).toString()
+                else -> Math.round(level * 100).toString()
+            },
+            steps = when {
+                laser -> HisenseLaserPanel.LEVEL_MAX
+                xgimi -> SystemProbe.xgimiBrightnessMax
+                else -> 20
+            },
+            onStep = vm::adjustBrightness,
+            onClick = {},
+        )
+    }
+}
+
+@Composable
+private fun InputsPage(
+    vm: HomeViewModel,
+    takeFocus: Boolean,
+    focusInputSettings: Boolean,
+    onOpen: (android.content.Intent) -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    val settings = remember { FocusRequester() }
+    LaunchedEffect(takeFocus, focusInputSettings) {
+        if (!takeFocus) return@LaunchedEffect
+        withFrameNanos { }
+        val target = if ((focusInputSettings || vm.sources.isEmpty()) && vm.sources.isNotEmpty()) settings else first
+        runCatching { target.requestFocus() }
+    }
+    Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
+        MenuRow(Glyph.ChevronLeft, stringResource(R.string.cc_inputs), onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Main) })
+        Spacer(Modifier.height(8.dp))
+        if (vm.sources.isEmpty()) {
+            BasicText(stringResource(R.string.cc_no_inputs), style = Type.Callout, modifier = Modifier.padding(14.dp))
+        }
+        val connected = stringResource(R.string.input_connected)
+        vm.sources.forEachIndexed { i, source ->
+            MenuRow(
+                glyph = when (source.kind) {
+                    SourceKind.Hdmi, SourceKind.DisplayPort -> Glyph.Hdmi
+                    SourceKind.Tuner -> Glyph.Antenna
+                    SourceKind.Av -> Glyph.Av
+                    SourceKind.Usb -> Glyph.Usb
+                    SourceKind.Other -> Glyph.Input
+                },
+                text = source.label,
+                trailing = SourceLooks.of(source.id)?.let { it.name ?: it.device?.let { d -> stringResource(d.label) } }
+                    ?: source.deviceName ?: if (source.connected) connected else null,
+                focusRequester = if (i == 0) first else null,
+                onClick = { onOpen(source.intent) },
+            )
+        }
+        if (vm.sources.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            MenuRow(
+                Glyph.Gear, stringResource(R.string.cc_inputs_settings),
+                onClick = { vm.overlay = Overlay.ControlCenter(CcPage.InputSettings) },
+                focusRequester = settings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InputSettingsPage(vm: HomeViewModel, takeFocus: Boolean) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(takeFocus) {
+        if (!takeFocus) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
+    fun name(source: com.acplus.tv.system.TvSource) = source.deviceName?.let { "${source.label} · $it" } ?: source.label
+    Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
+        MenuRow(Glyph.ChevronLeft, stringResource(R.string.cc_inputs_settings), onClick = {
+            vm.overlay = Overlay.ControlCenter(CcPage.Inputs, focusInputSettings = true)
+        })
+
+        Spacer(Modifier.height(10.dp))
+        BasicText(stringResource(R.string.cc_inputs_pin), style = Type.Callout, modifier = Modifier.padding(start = 14.dp, bottom = 6.dp))
+        vm.sources.forEachIndexed { i, source ->
+            val pinned = source.id in AerialSettings.pinnedSources
+            ChoiceRow(
+                text = name(source),
+                selected = pinned,
+                focusRequester = if (i == 0) first else null,
+                onClick = { vm.setSourcePinned(source, !pinned) },
+            )
+        }
+        BasicText(
+            stringResource(R.string.cc_inputs_pin_hint),
+            style = Type.Caption,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
+        )
+
+        Spacer(Modifier.height(18.dp))
+        BasicText(stringResource(R.string.cc_inputs_boot), style = Type.Callout, modifier = Modifier.padding(start = 14.dp, bottom = 6.dp))
+        ChoiceRow(
+            text = stringResource(R.string.cc_inputs_boot_none),
+            selected = !AerialSettings.hasBootTarget,
+            focusRequester = null,
+            onClick = { vm.chooseBootTarget() },
+        )
+        AerialSettings.bootApp?.let { pkg ->
+            ChoiceRow(
+                text = vm.entry(pkg)?.label ?: pkg,
+                selected = true,
+                focusRequester = null,
+                onClick = {},
+            )
+        }
+        vm.sources.forEach { source ->
+            ChoiceRow(
+                text = name(source),
+                selected = source.id == AerialSettings.bootSource,
+                focusRequester = null,
+                onClick = { vm.chooseBootTarget(sourceId = source.id) },
+            )
+        }
+        BasicText(
+            stringResource(R.string.cc_inputs_boot_hint),
+            style = Type.Caption,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
+        )
+
+        Spacer(Modifier.height(18.dp))
+        BasicText(stringResource(R.string.cc_inputs_cec), style = Type.Callout, modifier = Modifier.padding(start = 14.dp, bottom = 6.dp))
+        ChoiceRow(stringResource(R.string.st_on), AerialSettings.cecSwitch, null) { AerialSettings.chooseCecSwitch(true) }
+        ChoiceRow(stringResource(R.string.st_off), !AerialSettings.cecSwitch, null) { AerialSettings.chooseCecSwitch(false) }
+        BasicText(
+            stringResource(R.string.cc_inputs_cec_hint),
+            style = Type.Caption,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun ChoiceRow(text: String, selected: Boolean, focusRequester: FocusRequester?, onClick: () -> Unit) {
+    Pressable(onClick = onClick, focusRequester = focusRequester, focusedScale = 1.03f, modifier = Modifier.fillMaxWidth()) { state ->
+        val bg by animateColorAsState(if (state.focused) Palette.Focus else Color.Transparent, tween(140, easing = Motion.EaseOut), label = "choice-bg")
+        val fg = if (state.focused) Palette.OnFocus else Palette.Label
+        Row(
+            Modifier.fillMaxWidth().smoothBackground({ bg }, 12.dp).height(44.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(text, style = Type.Body.copy(color = fg), modifier = Modifier.weight(1f))
+            if (selected) GlyphIcon(Glyph.Check, fg, 16.dp)
+        }
+    }
+}

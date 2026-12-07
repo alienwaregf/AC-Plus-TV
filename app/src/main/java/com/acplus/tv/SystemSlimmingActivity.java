@@ -1,0 +1,1022 @@
+package com.acplus.tv;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.util.Log;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.widget.Toast;
+
+import androidx.activity.ComponentActivity;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+public final class SystemSlimmingActivity extends ComponentActivity {
+    private static final String TAG = "TvHome.SystemSlimming";
+    private static final String UPSTREAM_REPO = "Gathin23/cleanyourtv";
+
+    private static final String EXAMPLES_API =
+            "https://api.github.com/repos/" + UPSTREAM_REPO + "/contents/examples";
+    private static final String EXAMPLES_RAW =
+            "https://raw.githubusercontent.com/" + UPSTREAM_REPO + "/main/examples/";
+    private static final long MAX_LIST_BYTES = 256 * 1024;
+
+    // User-visible messages with no strings.xml entry yet (this change was
+    // limited to the .java files); move them to strings.xml when resources
+    // are next touched, instead of adding more literals here.
+    private static final String MSG_RATE_LIMITED =
+            "\u26a0\uFE0F GitHub is rate-limiting requests, please try again later";
+    private static final String MSG_LIST_TOO_LARGE =
+            "\u26a0\uFE0F The list file is too large, please try again later";
+    private static final String MSG_LIST_UNREADABLE =
+            "\u26a0\uFE0F Could not read the list from GitHub, please try again later";
+
+    private static final String KEY_FOLDER = "slimming_folder";
+    public static final String KEY_LIST = "slimming_list";
+    public static final String KEY_DATE = "slimming_date";
+    public static final String KEY_LABEL = "slimming_label";
+    public static final String KEY_NOTES = "slimming_notes";
+    public static final String KEY_SLIMMING_DAILY = "slimming_daily_check";
+    private static final String KEY_SLIMMING_LAST_DAILY = "slimming_last_daily_check";
+
+    static final int STATE_INSTALLED = 0;
+    static final int STATE_DISABLED = 1;
+    static final int STATE_NOT_INSTALLED = 2;
+
+    private final SlimmingUiState ui = new SlimmingUiState();
+
+    private List<String> folders;
+    private String currentLabel;
+    private boolean loading;
+    private int loadGen;
+    private String pendingFolder;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        SlimmingScreenKt.showSlimmingScreen(this, ui, new SlimmingCallbacks() {
+            @Override public void onDailyToggle() { toggleDaily(); }
+            @Override public void onPick() { showFolderPicker(); }
+            @Override public void onRetry() {
+                if (pendingFolder != null) loadList(pendingFolder, false);
+                else loadAll();
+            }
+            @Override public void onRow(String pkg) { toggleRow(pkg); }
+            @Override public void onDisable(boolean includeOptional) { disableRecommended(includeOptional); }
+            @Override public void onRestore(boolean includeOptional) { enableRecommended(includeOptional); }
+            @Override public void onPickerPick(String folder) {
+                ui.setShowPicker(false);
+                loadList(folder, false);
+            }
+            @Override public void onPickerDismiss() { ui.setShowPicker(false); }
+        });
+        ui.setDevice(getString(R.string.slimming_device, deviceName()));
+        renderDaily();
+        if (!showCached()) ui.setStatusText(getString(R.string.slimming_loading));
+        loadAll();
+        slimmingDailyCheckIfDue(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        adbAuthResumed = true;
+        checkAdbAuth();
+        if (!ui.getRecommended().isEmpty() || !ui.getOptional().isEmpty()) refreshStates();
+    }
+
+    @Override
+    protected void onPause() {
+        adbAuthResumed = false;
+        super.onPause();
+    }
+
+    private void toggleDaily() {
+        boolean next = !Config.prefs(this).getBoolean(KEY_SLIMMING_DAILY, true);
+        Config.prefs(this).edit().putBoolean(KEY_SLIMMING_DAILY, next).apply();
+        renderDaily();
+    }
+
+    private void renderDaily() {
+        ui.setDailyText(getString(R.string.slimming_daily_state,
+                getString(Config.prefs(this).getBoolean(KEY_SLIMMING_DAILY, true)
+                        ? R.string.on : R.string.off)));
+    }
+
+    private static String deviceName() {
+        String maker = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim();
+        String model = Build.MODEL == null ? "" : Build.MODEL.trim();
+        if (model.isEmpty()) model = Build.DEVICE == null ? "" : Build.DEVICE.trim();
+        if (model.isEmpty()) model = Build.PRODUCT == null ? "" : Build.PRODUCT.trim();
+        if (maker.isEmpty()) return model;
+        if (model.isEmpty()) return maker;
+        return maker + " " + model;
+    }
+
+    private boolean showCached() {
+        String folder = Config.prefs(this).getString(KEY_FOLDER, null);
+        String list = Config.prefs(this).getString(KEY_LIST, null);
+        String date = Config.prefs(this).getString(KEY_DATE, null);
+        if (folder == null || list == null) return false;
+        Debloat debloat = parseDebloat(list);
+        if (debloat.isEmpty()) return false;
+        currentLabel = Config.prefs(this).getString(KEY_LABEL, folder);
+        setRows(debloat);
+        ui.setListText(getString(R.string.slimming_list, currentLabel,
+                debloat.recommended.size(), debloat.optional.size()));
+        ui.setSourceText(getString(R.string.slimming_cached, date == null ? "" : date));
+        return true;
+    }
+
+    private void loadAll() {
+        if (loading) return;
+        loading = true;
+        loadGen++;
+        final int gen = loadGen;
+        runOnUiThread(() -> {
+            ui.setShowRetry(false);
+            if (ui.getRecommended().isEmpty() && ui.getOptional().isEmpty()) ui.setStatusText(getString(R.string.slimming_loading));
+        });
+        new Thread(() -> {
+            FoldersResult result = liveFolders();
+            final List<String> found = result.folders;
+            final int foundFailure = result.failure;
+            final int foundHttpCode = result.httpCode;
+            runOnUiThread(() -> {
+                if (gen != loadGen) { return; }
+                folders = found;
+                if (folders == null) {
+                    ui.setStatusText(fetchFailureText(foundFailure, foundHttpCode));
+                    ui.setShowRetry(true);
+                    loading = false;
+                    return;
+                }
+                ui.setShowPick(true);
+                Match match = matchDevice(folders);
+                if (match.level == Match.HIGH) {
+                    loadList(match.folder, true);
+                } else {
+                    String makerNorm = normalise(Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
+                    List<String> makerTokens = tokens(Build.MANUFACTURER);
+                    boolean sameBrand = false;
+                    for (String folder : folders) {
+                        if (!makerNorm.isEmpty() && normalise(folder).contains(makerNorm)) { sameBrand = true; break; }
+                        if (!makerTokens.isEmpty() && !java.util.Collections.disjoint(tokens(folder), makerTokens)) { sameBrand = true; break; }
+                    }
+                    if (sameBrand) {
+                        ui.setStatusText(getString(R.string.slimming_no_model_same_brand));
+                    } else {
+                        ui.setStatusText(getString(R.string.slimming_no_brand));
+                    }
+                    ui.setListText(getString(R.string.slimming_list_none));
+                    ui.setSourceText("");
+                    loading = false;
+                }
+            });
+        }).start();
+    }
+
+    private void loadList(String folder, boolean autoHigh) {
+        pendingFolder = folder;
+        loading = true;
+        loadGen++;
+        final int gen = loadGen;
+        new Thread(() -> {
+            String today = LocalDate.now().toString();
+            String label = folder;
+            String tvJson = fetchText(EXAMPLES_RAW + folder + "/tv.json");
+            if (tvJson != null) {
+                try {
+                    JSONObject o = new JSONObject(tvJson);
+                    String tv = o.optString("tv");
+                    if (!tv.isEmpty()) label = tv;
+                } catch (Exception ignored) {
+                }
+            }
+            if (label.equals(folder) && folder.equals(Config.prefs(this).getString(KEY_FOLDER, ""))) {
+                String cachedLabel = Config.prefs(this).getString(KEY_LABEL, "");
+                if (!cachedLabel.isEmpty()) label = cachedLabel;
+            }
+            FetchResult liveResult = fetchBytesResult(EXAMPLES_RAW + folder + "/debloat.txt", MAX_LIST_BYTES);
+            byte[] live = liveResult.body;
+            final int liveFailure = liveResult.failure;
+            final int liveHttpCode = liveResult.httpCode;
+            String source;
+            String date;
+            Debloat debloat = null;
+            String liveText = null;
+            if (live != null) {
+                liveText = new String(live, StandardCharsets.UTF_8);
+                debloat = parseDebloat(liveText);
+                source = getString(R.string.slimming_live, today);
+                date = today;
+            } else if (folder.equals(Config.prefs(this).getString(KEY_FOLDER, ""))) {
+                String cached = Config.prefs(this).getString(KEY_LIST, null);
+                if (cached != null) {
+                    Debloat parsed = parseDebloat(cached);
+                    if (!parsed.isEmpty()) debloat = parsed;
+                }
+                source = getString(R.string.slimming_cached,
+                        Config.prefs(this).getString(KEY_DATE, ""));
+                date = null;
+            } else {
+                // Live fetch failed and this is not the cached folder: nothing to show.
+                // The caller reports the failure (slimming_failed) and offers a retry.
+                source = null;
+                date = null;
+            }
+            final String useLabel = label;
+            final String useSource = source;
+            final int useFetchFailure = liveFailure;
+            final int useHttpCode = liveHttpCode;
+            final Debloat useDebloat = debloat;
+            final String useLiveText = liveText;
+            final String useFolder = folder;
+            final String useDate = date;
+            final boolean useAutoHigh = autoHigh;
+            runOnUiThread(() -> {
+                if (gen != loadGen) { return; }
+                loading = false;
+                if (useDebloat == null) {
+                    // No live list and no usable cache: report why the fetch
+                    // failed. A network failure keeps the old message; rate
+                    // limiting, an oversize file or another HTTP error each
+                    // get their own text instead.
+                    if (useFetchFailure == FETCH_NETWORK) {
+                        ui.setStatusText(getString(R.string.slimming_failed, useFolder));
+                    } else {
+                        ui.setStatusText(fetchFailureText(useFetchFailure, useHttpCode));
+                    }
+                    ui.setShowRetry(true);
+                    return;
+                }
+                currentLabel = useLabel;
+                setRows(useDebloat);
+                ui.setListText(getString(R.string.slimming_list, useLabel,
+                        useDebloat.recommended.size(), useDebloat.optional.size()));
+                ui.setSourceText(useSource == null ? "" : useSource);
+                if (useDebloat.isEmpty()) {
+                    ui.setStatusText(getString(R.string.slimming_empty));
+                } else if (useAutoHigh) {
+                    ui.setStatusText(getString(R.string.slimming_match_high));
+                } else {
+                    ui.setStatusText("");
+                }
+                if (useDate != null && !useDebloat.isEmpty() && useLiveText != null) {
+                    Config.prefs(this).edit()
+                            .putString(KEY_FOLDER, useFolder)
+                            .putString(KEY_LIST, useLiveText)
+                            .putString(KEY_DATE, useDate)
+                            .putString(KEY_LABEL, useLabel)
+                            .apply();
+                }
+                refreshStates();
+            });
+        }).start();
+    }
+
+    private void setRows(Debloat debloat) {
+        refreshGen++;
+        ui.getRecommended().clear();
+        for (String pkg : debloat.recommended) ui.getRecommended().add(new Row(pkg));
+        ui.getOptional().clear();
+        for (String pkg : debloat.optional) ui.getOptional().add(new Row(pkg));
+    }
+
+    // Generation of the row lists: setRows() bumps it, so a refresh whose
+    // snapshot predates the latest setRows() can tell its result is stale.
+    private int refreshGen;
+
+    private void refreshStates() {
+        // Snapshot the package names on the calling (main) thread, query
+        // PackageManager on a worker thread into plain lists, and only touch
+        // the SnapshotStateLists back on the main thread. The old code called
+        // list.set(i, row) on the worker thread while setRows() could
+        // clear()/add() the same lists on the main thread, which could throw
+        // IndexOutOfBoundsException and kill the refresh thread mid-list.
+        final int gen = refreshGen;
+        final List<String> recPkgs = pkgNames(ui.getRecommended());
+        final List<String> optPkgs = pkgNames(ui.getOptional());
+        new Thread(() -> {
+            PackageManager pm = getPackageManager();
+            final List<Row> rec = buildStateList(pm, recPkgs);
+            final List<Row> opt = buildStateList(pm, optPkgs);
+            runOnUiThread(() -> {
+                if (gen != refreshGen) return; // rows were replaced meanwhile
+                replaceRows(ui.getRecommended(), rec);
+                replaceRows(ui.getOptional(), opt);
+            });
+        }).start();
+    }
+
+    private static List<String> pkgNames(List<Row> rows) {
+        List<String> out = new ArrayList<>(rows.size());
+        for (Row row : rows) out.add(row.pkg);
+        return out;
+    }
+
+    private static void replaceRows(List<Row> list, List<Row> rows) {
+        list.clear();
+        list.addAll(rows);
+    }
+
+    // Same per-row lookup the old refreshStateList() did, but it builds a
+    // plain list instead of mutating the UI list, and a broken icon no
+    // longer kills the whole refresh: the label/state are set first and the
+    // icon load has its own guard.
+    private static List<Row> buildStateList(PackageManager pm, List<String> pkgs) {
+        List<Row> out = new ArrayList<>(pkgs.size());
+        for (String pkg : pkgs) {
+            Row row = new Row(pkg);
+            try {
+                ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                row.label = String.valueOf(pm.getApplicationLabel(ai));
+                row.state = ai.enabled ? STATE_INSTALLED : STATE_DISABLED;
+                try {
+                    row.icon = drawableToBitmap(ai.loadIcon(pm));
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "refreshStates icon " + pkg + ": " + e.getMessage());
+                }
+            } catch (PackageManager.NameNotFoundException e) {
+                row.label = pkg;
+                row.state = STATE_NOT_INSTALLED;
+            }
+            out.add(row);
+        }
+        return out;
+    }
+
+    private volatile boolean busy;
+    private final java.util.concurrent.atomic.AtomicBoolean adbAuthWatching = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private volatile boolean adbAuthResumed;
+
+    private void setBusy(boolean value) {
+        busy = value;
+        runOnUiThread(() -> ui.setBusy(value));
+    }
+
+    private void checkAdbAuth() {
+        if (!adbAuthWatching.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            try {
+                while (!isFinishing() && !isDestroyed()) {
+                    boolean ok = probeAdbAuth();
+                    runOnUiThread(() -> ui.setAdbAuthorized(ok));
+                    if (ok) break;
+                    if (!adbAuthResumed) break;
+                    try {
+                        Thread.sleep(3000);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                }
+            } finally {
+                adbAuthWatching.set(false);
+            }
+        }).start();
+    }
+
+    private boolean probeAdbAuth() {
+        try (Adb adb = Adb.connect(getApplicationContext(), 8000, null)) {
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private Toast disableToast;
+
+    private void toastDisable(String line, int duration) {
+        runOnUiThread(() -> {
+            if (disableToast != null) disableToast.cancel();
+            disableToast = Toast.makeText(SystemSlimmingActivity.this, line, duration);
+            disableToast.show();
+        });
+    }
+
+    private static String appName(PackageManager pm, ApplicationInfo ai, String pkg) {
+        if (ai == null) return pkg;
+        CharSequence label = pm.getApplicationLabel(ai);
+        if (label == null || label.length() == 0) return pkg;
+        return label.toString();
+    }
+
+    private static int adbFailureRes(String msg) {
+        if (msg.contains(Adb.MSG_PORT_CLOSED)) return R.string.slimming_disable_no_adb;
+        if (msg.contains(Adb.MSG_NOT_ACCEPTED)) return R.string.slimming_disable_not_accepted;
+        return R.string.slimming_disable_failed;
+    }
+
+    /**
+     * What one slimming action does to a single package: whether the package
+     * is already in the wanted state, which shell commands move it there,
+     * and how to tell afterwards whether it worked. Disable and enable are
+     * the two cases; the batch loop below is the same for both.
+     */
+    private enum PkgOp {
+        DISABLE {
+            @Override
+            boolean alreadyDone(ApplicationInfo ai) {
+                return !ai.enabled;
+            }
+
+            @Override
+            void apply(Adb adb, String pkg) throws IOException {
+                // Batch disable clears data on purpose, unlike the single-row
+                // switch (toggleRow), which only disables: clearing is what
+                // frees space, which is the point of slimming. It is
+                // irreversible, so disableRecommended() confirms first.
+                adb.shell("am force-stop " + pkg);
+                adb.shell("pm clear " + pkg);
+                adb.shell("pm disable-user " + pkg);
+            }
+
+            @Override
+            boolean succeeded(PackageManager pm, String pkg) {
+                try {
+                    return !pm.getApplicationInfo(pkg, 0).enabled;
+                } catch (PackageManager.NameNotFoundException e) {
+                    return true;
+                }
+            }
+        },
+        ENABLE {
+            @Override
+            boolean alreadyDone(ApplicationInfo ai) {
+                return ai.enabled;
+            }
+
+            @Override
+            void apply(Adb adb, String pkg) throws IOException {
+                adb.shell("pm enable " + pkg);
+            }
+
+            @Override
+            boolean succeeded(PackageManager pm, String pkg) {
+                try {
+                    return pm.getApplicationInfo(pkg, 0).enabled;
+                } catch (PackageManager.NameNotFoundException e) {
+                    return false;
+                }
+            }
+        };
+
+        abstract boolean alreadyDone(ApplicationInfo ai);
+
+        abstract void apply(Adb adb, String pkg) throws IOException;
+
+        abstract boolean succeeded(PackageManager pm, String pkg);
+    }
+
+    private interface AdbTask {
+        void run(Adb adb) throws IOException;
+    }
+
+    private interface AdbFailureHandler {
+        void onFailure(int res, String msg);
+    }
+
+    /**
+     * The shell every slimming action shares: mark busy, open one ADB
+     * connection on a background thread (waiting status while connecting,
+     * failure status if connecting fails), run the task, then clear busy
+     * and re-check ADB authorization. The failure handler runs on the UI
+     * thread right after the failure status, only if the caller wants
+     * extra feedback (toggleRow shows a toast as well).
+     */
+    private void runWithAdb(AdbTask task, AdbFailureHandler onFailure) {
+        setBusy(true);
+        new Thread(() -> {
+            try {
+                try (Adb adb = Adb.connect(getApplicationContext(), 120_000, () ->
+                        runOnUiThread(() -> ui.setStatusText(getString(R.string.slimming_disable_waiting))))) {
+                    task.run(adb);
+                } catch (IOException e) {
+                    String msg = e.getMessage() == null ? "" : e.getMessage();
+                    final int res = adbFailureRes(msg);
+                    runOnUiThread(() -> {
+                        ui.setStatusText(getString(res, msg));
+                        if (onFailure != null) onFailure.onFailure(res, msg);
+                    });
+                    return;
+                }
+            } finally {
+                setBusy(false);
+                checkAdbAuth();
+            }
+        }).start();
+    }
+
+    /**
+     * The batch loop disable and enable share: per package, look it up,
+     * skip it when missing or already in the wanted state, run the
+     * package's commands, then judge the result by its state afterwards
+     * (a failed shell call alone does not count as a failure). The
+     * connection, failure status and busy flag come from runWithAdb.
+     */
+    private void runPkgBatch(List<String> pkgs, int runningRes, int doneRes, PkgOp op) {
+        final int total = pkgs.size();
+        runWithAdb(adb -> {
+            int done = 0;
+            int skipped = 0;
+            List<String> failed = new ArrayList<>();
+            PackageManager pm = getPackageManager();
+            for (int i = 0; i < pkgs.size(); i++) {
+                String pkg = pkgs.get(i);
+                final int index = i;
+                ApplicationInfo ai;
+                try {
+                    ai = pm.getApplicationInfo(pkg, 0);
+                } catch (PackageManager.NameNotFoundException e) {
+                    ai = null;
+                }
+                final String name = appName(pm, ai, pkg);
+                if (ai == null) {
+                    skipped++;
+                    continue;
+                }
+                if (op.alreadyDone(ai)) {
+                    skipped++;
+                    continue;
+                }
+                runOnUiThread(() -> ui.setStatusText(getString(runningRes, index + 1, total, name)));
+                try {
+                    op.apply(adb, pkg);
+                } catch (IOException e) {
+                    // Judged by the post-state check below, not here: one failure per package.
+                }
+                if (op.succeeded(pm, pkg)) {
+                    done++;
+                } else {
+                    failed.add(pkg);
+                }
+            }
+            final int useDone = done;
+            final int useSkipped = skipped;
+            final int useFailed = failed.size();
+            runOnUiThread(() -> {
+                ui.setStatusText(getString(doneRes, useDone, useSkipped, useFailed));
+                refreshStates();
+            });
+        }, null);
+    }
+
+    private List<String> collectRecommended(boolean includeOptional) {
+        List<String> pkgs = new ArrayList<>();
+        for (Row row : ui.getRecommended()) pkgs.add(row.pkg);
+        if (includeOptional) {
+            for (Row row : ui.getOptional()) pkgs.add(row.pkg);
+        }
+        return pkgs;
+    }
+
+    private void disableRecommended(boolean includeOptional) {
+        if (busy) return;
+        List<String> pkgs = collectRecommended(includeOptional);
+        if (pkgs.isEmpty()) {
+            ui.setStatusText(getString(R.string.slimming_disable_nothing));
+            return;
+        }
+        // Batch disable force-stops and clears each app's data (see
+        // PkgOp.DISABLE), while the single-row switch only disables.
+        // Cleared data cannot be recovered — restoring only re-enables the
+        // app — so ask first instead of silently wiping data.
+        final List<String> usePkgs = pkgs;
+        String noun = usePkgs.size() == 1 ? "app" : "apps";
+        new AlertDialog.Builder(this)
+                .setMessage("Batch deactivation will force-stop " + usePkgs.size() + " " + noun
+                        + " and clear their data to free space. Cleared data cannot be recovered;"
+                        + " restoring only re-enables the app.")
+                .setPositiveButton("Deactivate", (dialog, which) ->
+                        runPkgBatch(usePkgs, R.string.slimming_disable_running,
+                                R.string.slimming_disable_done, PkgOp.DISABLE))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void enableRecommended(boolean includeOptional) {
+        if (busy) return;
+        List<String> pkgs = collectRecommended(includeOptional);
+        if (pkgs.isEmpty()) {
+            ui.setStatusText(getString(R.string.slimming_restore_nothing));
+            return;
+        }
+        runPkgBatch(pkgs, R.string.slimming_restore_running, R.string.slimming_restore_done, PkgOp.ENABLE);
+    }
+
+    private void toggleRow(String pkg) {
+        if (busy) return;
+        PackageManager pm = getPackageManager();
+        ApplicationInfo ai;
+        try {
+            ai = pm.getApplicationInfo(pkg, 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            ai = null;
+        }
+        final String name = appName(pm, ai, pkg);
+        if (ai == null) {
+            toastDisable(getString(R.string.slimming_toast_not_installed, name), Toast.LENGTH_SHORT);
+            return;
+        }
+        final boolean enable = !ai.enabled;
+        runWithAdb(adb -> {
+            adb.shell((enable ? "pm enable " : "pm disable-user ") + pkg);
+            boolean nowEnabled = false;
+            try {
+                nowEnabled = getPackageManager().getApplicationInfo(pkg, 0).enabled;
+            } catch (PackageManager.NameNotFoundException e) {
+                nowEnabled = false;
+            }
+            if (enable == nowEnabled) {
+                toastDisable(getString(enable ? R.string.slimming_toast_enabled : R.string.slimming_toast_row_disabled, name), Toast.LENGTH_SHORT);
+            } else {
+                toastDisable(getString(enable ? R.string.slimming_toast_enable_failed : R.string.slimming_toast_disable_failed, name), Toast.LENGTH_SHORT);
+            }
+            runOnUiThread(() -> refreshStates());
+        }, (res, msg) -> Toast.makeText(SystemSlimmingActivity.this, getString(res, msg), Toast.LENGTH_LONG).show());
+    }
+
+    private static Bitmap drawableToBitmap(Drawable d) {
+        if (d == null) return null;
+        if (d instanceof BitmapDrawable) return ((BitmapDrawable) d).getBitmap();
+        int w = Math.max(1, d.getIntrinsicWidth());
+        int h = Math.max(1, d.getIntrinsicHeight());
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        d.setBounds(0, 0, w, h);
+        d.draw(c);
+        return b;
+    }
+
+    private void showFolderPicker() {
+        if (folders == null || folders.isEmpty()) {
+            Toast.makeText(this, R.string.slimming_loading, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ui.setPickerFolders(sortFolders(folders));
+        ui.setShowPicker(true);
+    }
+
+    private static List<String> sortFolders(List<String> folders) {
+        String brand = normalise(Build.BRAND == null ? "" : Build.BRAND);
+        List<String> same = new ArrayList<>();
+        for (String f : folders) {
+            if (!brand.isEmpty() && normalise(f).startsWith(brand)) same.add(f);
+        }
+        java.util.Collections.sort(same);
+        if (!same.isEmpty()) return same;
+        List<String> all = new ArrayList<>(folders);
+        java.util.Collections.sort(all);
+        return all;
+    }
+
+    private static final class FoldersResult {
+        final List<String> folders;
+        final int failure;
+        final int httpCode;
+
+        FoldersResult(List<String> folders, int failure, int httpCode) {
+            this.folders = folders;
+            this.failure = failure;
+            this.httpCode = httpCode;
+        }
+    }
+
+    private static FoldersResult liveFolders() {
+        FetchResult r = fetchBytesResult(EXAMPLES_API, 1024 * 1024);
+        if (r.body == null) return new FoldersResult(null, r.failure, r.httpCode);
+        try {
+            JSONArray arr = new JSONArray(new String(r.body, StandardCharsets.UTF_8));
+            List<String> out = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && "dir".equals(o.optString("type"))) out.add(o.optString("name"));
+            }
+            // An empty listing is not a connection failure: the API answered
+            // but there is nothing to pick from.
+            if (out.isEmpty()) return new FoldersResult(null, FETCH_BAD_DATA, 200);
+            return new FoldersResult(out, FETCH_OK, 200);
+        } catch (Exception e) {
+            return new FoldersResult(null, FETCH_BAD_DATA, 200);
+        }
+    }
+
+    // Why a list fetch failed, so the status can say what actually happened
+    // instead of blaming the connection for every cause.
+    private static final int FETCH_OK = 0;
+    private static final int FETCH_NETWORK = 1;      // could not connect / I/O error
+    private static final int FETCH_HTTP = 2;         // non-200 response (not 429)
+    private static final int FETCH_RATE_LIMITED = 3; // HTTP 429
+    private static final int FETCH_TOO_LARGE = 4;    // body over maxBytes
+    private static final int FETCH_BAD_DATA = 5;     // body unusable (bad JSON / empty)
+
+    /** Result of a fetch: body on success, otherwise why it failed. */
+    private static final class FetchResult {
+        final byte[] body;
+        final int failure;
+        final int httpCode;
+
+        FetchResult(byte[] body, int failure, int httpCode) {
+            this.body = body;
+            this.failure = failure;
+            this.httpCode = httpCode;
+        }
+    }
+
+    private static byte[] fetchBytes(String urlStr, long maxBytes) {
+        return fetchBytesResult(urlStr, maxBytes).body;
+    }
+
+    private static FetchResult fetchBytesResult(String urlStr, long maxBytes) {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(15000);
+            conn.setRequestProperty("User-Agent", "cleanyourtv-fork-websettings");
+            try {
+                int code = conn.getResponseCode();
+                if (code == 429) return new FetchResult(null, FETCH_RATE_LIMITED, code);
+                if (code != 200) return new FetchResult(null, FETCH_HTTP, code);
+                try (InputStream in = conn.getInputStream()) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    long total = 0;
+                    while ((n = in.read(buf)) != -1) {
+                        total += n;
+                        if (total > maxBytes) return new FetchResult(null, FETCH_TOO_LARGE, code);
+                        out.write(buf, 0, n);
+                    }
+                    return new FetchResult(out.toByteArray(), FETCH_OK, code);
+                }
+            } finally {
+                conn.disconnect();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "fetchBytes " + urlStr + ": " + e.getMessage());
+            return new FetchResult(null, FETCH_NETWORK, 0);
+        }
+    }
+
+    /** Status text for a failed list fetch, by cause. */
+    private String fetchFailureText(int failure, int httpCode) {
+        switch (failure) {
+            case FETCH_RATE_LIMITED:
+                return MSG_RATE_LIMITED;
+            case FETCH_TOO_LARGE:
+                return MSG_LIST_TOO_LARGE;
+            case FETCH_HTTP:
+                return "\u26a0\uFE0F GitHub returned an error (HTTP " + httpCode
+                        + "), please try again later";
+            case FETCH_BAD_DATA:
+                return MSG_LIST_UNREADABLE;
+            case FETCH_NETWORK:
+            default:
+                return getString(R.string.slimming_no_github);
+        }
+    }
+
+    private static String fetchText(String urlStr) {
+        byte[] b = fetchBytes(urlStr, 1024 * 1024);
+        if (b == null) return null;
+        try {
+            return new String(b, "UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static final class Debloat {
+        final List<String> recommended;
+        final List<String> optional;
+
+        Debloat(List<String> recommended, List<String> optional) {
+            this.recommended = recommended;
+            this.optional = optional;
+        }
+
+        boolean isEmpty() {
+            return recommended.isEmpty() && optional.isEmpty();
+        }
+    }
+
+    static Debloat parseDebloat(String text) {
+        LinkedHashSet<String> rec = new LinkedHashSet<>();
+        LinkedHashSet<String> opt = new LinkedHashSet<>();
+        for (String line : text.split("\n")) {
+            String s = line.trim();
+            if (s.isEmpty()) continue;
+            if (s.startsWith("#")) {
+                String t = s.substring(1).trim();
+                int space = t.indexOf(' ');
+                if (space > 0) t = t.substring(0, space);
+                int tab = t.indexOf('\t');
+                if (tab > 0) t = t.substring(0, tab);
+                if (isPackageName(t)) opt.add(t);
+                continue;
+            }
+            int space = s.indexOf(' ');
+            if (space > 0) s = s.substring(0, space);
+            int tab = s.indexOf('\t');
+            if (tab > 0) s = s.substring(0, tab);
+            if (isPackageName(s)) rec.add(s);
+        }
+        opt.removeAll(rec);
+        return new Debloat(new ArrayList<>(rec), new ArrayList<>(opt));
+    }
+
+    static boolean isPackageName(String s) {
+        if (s == null || s.isEmpty() || s.indexOf('.') < 0) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '.' || c == '_')) return false;
+        }
+        return true;
+    }
+
+    static String normalise(String s) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = Character.toLowerCase(s.charAt(i));
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out.append(c);
+        }
+        return out.toString();
+    }
+
+    static List<String> tokens(String s) {
+        List<String> out = new ArrayList<>();
+        if (s == null) return out;
+        for (String t : s.toLowerCase(java.util.Locale.ROOT).split("[^a-z0-9]+")) {
+            if (!t.isEmpty()) out.add(t);
+        }
+        return out;
+    }
+
+    static boolean containsInOrder(List<String> have, List<String> need) {
+        int i = 0;
+        for (String h : have) {
+            if (i < need.size() && h.equals(need.get(i))) i++;
+        }
+        return i == need.size();
+    }
+
+    static final class Match {
+        static final int HIGH = 2;
+        static final int NONE = 0;
+        final int level;
+        final String folder;
+
+        Match(int level, String folder) {
+            this.level = level;
+            this.folder = folder;
+        }
+    }
+
+    static Match matchDevice(List<String> folders) {
+        return matchDevice(Build.MANUFACTURER, Build.MODEL, Build.DEVICE, Build.PRODUCT, folders);
+    }
+
+    static Match matchDevice(String maker, String model, String device, String product,
+                             List<String> folders) {
+        List<String> makerTokens = tokens(maker);
+        Set<String> candidates = new LinkedHashSet<>();
+        for (String base : new String[]{model, device, product}) {
+            if (base == null || base.trim().isEmpty()) continue;
+            candidates.add(normalise(maker + base));
+            candidates.add(normalise(base));
+        }
+        List<List<String>> codenameTokens = new ArrayList<>();
+        for (String base : new String[]{device, product}) {
+            List<String> t = tokens(base);
+            if (!t.isEmpty()) codenameTokens.add(t);
+        }
+        List<String> highs = new ArrayList<>();
+        for (String folder : folders) {
+            String f = normalise(folder);
+            List<String> ft = tokens(folder);
+            if (f.isEmpty()) continue;
+            boolean high = false;
+            for (String c : candidates) {
+                if (!c.isEmpty() && c.equals(f)) high = true;
+            }
+            if (!high) {
+                for (List<String> ct : codenameTokens) {
+                    if (containsInOrder(ft, ct)
+                            && (makerTokens.isEmpty() || !java.util.Collections.disjoint(ft, makerTokens))) {
+                        high = true;
+                        break;
+                    }
+                }
+            }
+            if (high) {
+                if (!highs.contains(folder)) highs.add(folder);
+                continue;
+            }
+        }
+        if (highs.size() == 1) return new Match(Match.HIGH, highs.get(0));
+        if (highs.size() > 1) {
+            String base = null;
+            for (String h : highs) {
+                List<String> ht = tokens(h);
+                boolean prefixOfAll = true;
+                for (String o : highs) {
+                    if (o.equals(h)) continue;
+                    List<String> ot = tokens(o);
+                    if (ot.size() <= ht.size()
+                            || !ot.subList(0, ht.size()).equals(ht)) {
+                        prefixOfAll = false;
+                        break;
+                    }
+                }
+                if (prefixOfAll) {
+                    if (base != null) return new Match(Match.NONE, null);
+                    base = h;
+                }
+            }
+            if (base != null) return new Match(Match.HIGH, base);
+        }
+        return new Match(Match.NONE, null);
+    }
+
+
+    static void slimmingDailyCheckIfDue(Context ctx) {
+        if (!Config.prefs(ctx).getBoolean(KEY_SLIMMING_DAILY, true)) return;
+        long last = Config.prefs(ctx).getLong(KEY_SLIMMING_LAST_DAILY, 0);
+        if (System.currentTimeMillis() - last < 24L * 60 * 60 * 1000) return;
+        new Thread(() -> {
+            if (refreshSlimmingCache(ctx.getApplicationContext())) {
+                Config.prefs(ctx).edit()
+                        .putLong(KEY_SLIMMING_LAST_DAILY, System.currentTimeMillis()).apply();
+            }
+        }).start();
+    }
+
+    public static boolean refreshSlimmingCache(Context ctx) {
+        String folder = Config.prefs(ctx).getString(KEY_FOLDER, null);
+        if (folder == null) return false;
+        byte[] live = fetchBytes(EXAMPLES_RAW + folder + "/debloat.txt", MAX_LIST_BYTES);
+        if (live == null) return false;
+        String liveText = new String(live, StandardCharsets.UTF_8);
+        Debloat debloat = parseDebloat(liveText);
+        if (debloat.isEmpty()) return false;
+        String label = folder;
+        String tvJson = fetchText(EXAMPLES_RAW + folder + "/tv.json");
+        if (tvJson != null) {
+            try {
+                JSONObject o = new JSONObject(tvJson);
+                String tv = o.optString("tv");
+                if (!tv.isEmpty()) label = tv;
+            } catch (Exception ignored) {
+            }
+        }
+        if (label.equals(folder)) {
+            String cachedLabel = Config.prefs(ctx).getString(KEY_LABEL, "");
+            if (!cachedLabel.isEmpty()) label = cachedLabel;
+        }
+        String cached = Config.prefs(ctx).getString(KEY_LIST, null);
+        if (cached != null) {
+            Debloat cachedDebloat = parseDebloat(cached);
+            if (debloat.recommended.equals(cachedDebloat.recommended)
+                    && debloat.optional.equals(cachedDebloat.optional)
+                    && label.equals(Config.prefs(ctx).getString(KEY_LABEL, ""))) return true;
+        }
+        Config.prefs(ctx).edit()
+                .putString(KEY_LIST, liveText)
+                .putString(KEY_DATE, LocalDate.now().toString())
+                .putString(KEY_LABEL, label)
+                .apply();
+        return true;
+    }
+
+    public static final class Row {
+        final String pkg;
+        String label;
+        int state = STATE_NOT_INSTALLED;
+        Bitmap icon;
+
+        Row(String pkg) {
+            this.pkg = pkg;
+            this.label = pkg;
+        }
+    }
+}
