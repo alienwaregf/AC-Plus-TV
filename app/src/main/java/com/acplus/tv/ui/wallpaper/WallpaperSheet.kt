@@ -261,12 +261,12 @@ fun WallpaperSheet(
                     )
                     Choices(
                         R.string.st_sounds, null, note,
-                        listOf(UiSounds.Tv to R.string.st_sounds_tv, UiSounds.Aerial to R.string.st_sounds_aerial, UiSounds.Off to R.string.st_off),
+                        listOf(UiSounds.Tv to R.string.st_sounds_tv, UiSounds.AcPlus to R.string.st_sounds_acplus, UiSounds.Off to R.string.st_off),
                         AerialSettings.uiSounds, { AerialSettings.chooseUiSounds(it); Sounds.prepare() },
                         hintOf = {
                             when (it) {
                                 UiSounds.Tv -> stringResource(R.string.st_sounds_tv_hint)
-                                UiSounds.Aerial -> stringResource(R.string.st_sounds_hint)
+                                UiSounds.AcPlus -> stringResource(R.string.st_sounds_hint)
                                 UiSounds.Off -> null
                             }
                         },

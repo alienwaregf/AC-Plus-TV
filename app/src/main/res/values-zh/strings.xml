@@ -31,7 +31,7 @@
     <string name="cc_update_failed_signature">这台电视上的 Aerial 和官方版本签名不同，不能直接覆盖。</string>
     <string name="cc_update_failed_older">GitHub 上的版本还不比这台电视上的新，过一会儿再试。</string>
     <string name="cc_update_to">更新到 %1$s</string>
-    <string name="cc_about">关于 Aerial</string>
+    <string name="cc_about">关于 AC+ TV Launcher</string>
     <string name="cc_about_update">软件更新</string>
     <string name="cc_about_latest">已是最新</string>
     <string name="cc_about_version">版本 %1$s</string>
@@ -173,9 +173,9 @@
     <string name="st_plate_none">不显示</string>
     <string name="st_sounds">按键声音</string>
     <string name="st_sounds_hint">移动焦点、确认、返回时发出声音，像 Apple TV 一样。</string>
-    <string name="st_sounds_tv_hint">用电视系统自带的按键音，和电视菜单里一样。电视设置里关了按键音时不会响，这时请选「Aerial」。</string>
+    <string name="st_sounds_tv_hint">用电视系统自带的按键音，和电视菜单里一样。电视设置里关了按键音时不会响，这时请选「AC+」。</string>
     <string name="st_sounds_tv">电视</string>
-    <string name="st_sounds_aerial">Aerial</string>
+    <string name="st_sounds_acplus">AC+</string>
     <string name="st_on">开</string>
     <string name="st_off">关</string>
     <string name="st_hidden_apps">隐藏的 App</string>

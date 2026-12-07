@@ -11,7 +11,9 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.view.KeyEvent as NativeKeyEvent
+import android.view.animation.OvershootInterpolator
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.VectorConverter
@@ -119,6 +121,8 @@ fun Rect.asFocusedTile(): Rect {
 }
 
 private val SineEasing = Easing { t -> (1f - cos(PI * t).toFloat()) / 2f }
+private val TvOsLiftEasing = OvershootInterpolator(1.3f).let { interp -> Easing { interp.getInterpolation(it) } }
+private val TvOsEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val Corner = 12.dp
 private const val RIM_AT_REST = 0.07f
 
@@ -171,7 +175,11 @@ fun AppTile(
             focused || moving -> FOCUSED_SCALE
             else -> 1f
         },
-        animationSpec = if (pressed) tween(110, easing = Motion.EaseOut) else spring(dampingRatio = 1f, stiffness = 520f),
+        animationSpec = when {
+            pressed -> tween(110, easing = Motion.EaseOut)
+            focused || moving -> tween(180, easing = TvOsLiftEasing)
+            else -> tween(140, easing = TvOsEase)
+        },
         label = "tile-scale",
     )
     val liftState = animateFloatAsState(

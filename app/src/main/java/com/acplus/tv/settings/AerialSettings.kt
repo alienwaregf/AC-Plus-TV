@@ -23,7 +23,7 @@ enum class FocusStyle(val key: String) {
 }
 
 enum class UiSounds(val key: String) {
-    Tv("tv"), Aerial("aerial"), Off("off");
+    Tv("tv"), AcPlus("acplus"), Off("off");
 
     companion object {
         fun of(key: String?) = entries.firstOrNull { it.key == key }
@@ -163,7 +163,7 @@ object AerialSettings {
         uiSounds = UiSounds.of(str("ui_sounds_kind")) ?: when {
             !bool("ui_sounds", true) -> UiSounds.Off
             Settings.System.getInt(app.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 1) == 1 -> UiSounds.Tv
-            else -> UiSounds.Aerial
+            else -> UiSounds.AcPlus
         }
         backStartsScreensaver = bool("back_starts_screensaver", true)
         screensaverMinutes = int("screensaver_minutes", DEFAULT_SCREENSAVER_MINUTES).takeIf { it in screensaverChoices } ?: DEFAULT_SCREENSAVER_MINUTES

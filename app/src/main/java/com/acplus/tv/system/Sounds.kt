@@ -31,7 +31,7 @@ object Sounds {
     }
 
     fun prepare() {
-        if (AerialSettings.uiSounds == UiSounds.Aerial) ownPool()
+        if (AerialSettings.uiSounds == UiSounds.AcPlus) ownPool()
     }
 
     private fun ownPool(): SoundPool? {
@@ -96,7 +96,7 @@ object Sounds {
         when (AerialSettings.uiSounds) {
             UiSounds.Off -> Unit
             UiSounds.Tv -> playTvEffect(effect)
-            UiSounds.Aerial -> {
+            UiSounds.AcPlus -> {
                 val p = ownPool() ?: return
                 val (id, volume) = when (kind) {
                     Kind.Move -> move to 0.7f

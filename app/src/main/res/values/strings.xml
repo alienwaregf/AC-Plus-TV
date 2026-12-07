@@ -31,7 +31,7 @@
     <string name="cc_update_failed_signature">The Aerial on this TV is signed differently from the official one, so it cannot be updated over.</string>
     <string name="cc_update_failed_older">GitHub does not have a newer version yet. Try again in a while.</string>
     <string name="cc_update_to">Update to %1$s</string>
-    <string name="cc_about">About Aerial</string>
+    <string name="cc_about">About AC+ TV Launcher</string>
     <string name="cc_about_update">Software Update</string>
     <string name="cc_about_latest">Up to Date</string>
     <string name="cc_about_version">Version %1$s</string>
@@ -173,9 +173,9 @@
     <string name="st_plate_none">None</string>
     <string name="st_sounds">Sounds</string>
     <string name="st_sounds_hint">A sound as focus moves, and on select and Back, as on Apple TV.</string>
-    <string name="st_sounds_tv_hint">The TV\'s own key sounds, as in its menus. Silent if key sounds are off in the TV\'s settings: choose Aerial then.</string>
+    <string name="st_sounds_tv_hint">The TV\'s own key sounds, as in its menus. Silent if key sounds are off in the TV\'s settings: choose AC+ then.</string>
     <string name="st_sounds_tv">TV</string>
-    <string name="st_sounds_aerial">Aerial</string>
+    <string name="st_sounds_acplus">AC+</string>
     <string name="st_on">On</string>
     <string name="st_off">Off</string>
     <string name="st_hidden_apps">Hidden Apps</string>

@@ -913,13 +913,9 @@ class MainActivity : ComponentActivity() {
         if (HomeGuardService.isStockHome(app.packageName) &&
             HomeGuardService.openStockLauncher(app.packageName, this) { startStockLauncher(app) }
         ) return
-        val options = bounds?.asFocusedTile()?.let {
-            ActivityOptions.makeScaleUpAnimation(
-                window.decorView, it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt(),
-            ).toBundle().apply {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) remove("android:activity.packageName")
-            }
-        }
+        val options = ActivityOptions.makeCustomAnimation(
+            this, R.anim.app_open_enter, R.anim.app_open_exit,
+        ).toBundle()
         LaunchFallback.arm(if (app.packageName == "com.xiaomi.mitv.settings") SystemProbe.settingsFallbacks(this) else emptyList())
         if (app.source != null && KonkaSources.needsSwitch(app.launchIntent())) {
             open(app.launchIntent())
