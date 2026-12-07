@@ -659,6 +659,7 @@ class MainActivity : ComponentActivity() {
             if (value) openedAppAt = SystemClock.uptimeMillis()
         }
     private var openedAppAt = Long.MIN_VALUE / 2
+    private var pausedWhileAwake = false
 
     private fun restartIdleTimer() {
         vm.lastInputAt = SystemClock.uptimeMillis()
@@ -774,13 +775,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (locked) return
         DiagLog.i("onNewIntent ${intent.action}")
-        if (intent.getBooleanExtra(EXTRA_WOKE, false)) openBootSource("brought back on wake")
+        if (intent.getBooleanExtra(EXTRA_WOKE, false)) {
+            pausedWhileAwake = false
+            openBootSource("brought back on wake")
+        }
         if (intent.getBooleanExtra(EXTRA_REOPEN_BOOT, false)) openBootSource("covered by the stock launcher", again = true)
         if (intent.action == ACTION_PREVIEW_SCREENSAVER) {
             idleHandler.post { startScreensaver(asked = true) }
             return
         }
         if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
+            if (vm.resumed && !pausedWhileAwake) Sounds.back()
             vm.onHomePressed(resetFocus = !openedAppSinceHome)
             openedAppSinceHome = false
         }
@@ -833,6 +838,12 @@ class MainActivity : ComponentActivity() {
         vm.resumed = true
         // Where a screen-on broadcast was missed: the screen's own state.
         vm.screenOff = getSystemService<PowerManager>()?.isInteractive == false
+        if (pausedWhileAwake && !vm.screenOff) {
+            pausedWhileAwake = false
+            Sounds.back()
+        } else {
+            pausedWhileAwake = false
+        }
         CecSwitch.register(this)
         idleHandler.removeCallbacks(endHomeBounce)
         vm.homeBounce = false
@@ -874,6 +885,7 @@ class MainActivity : ComponentActivity() {
         if (locked) return
         vm.resumed = false
         DiagLog.i("onPause")
+        pausedWhileAwake = !vm.screenOff && getSystemService<PowerManager>()?.isInteractive != false
         leftForAnApp = openedAppSinceHome
         GuardSetup.setHomeInFront(this, false)
         Updates.onHomePaused()

@@ -58,7 +58,7 @@ object Sounds {
             KeyEvent.KEYCODE_DPAD_LEFT -> AudioManager.FX_FOCUS_NAVIGATION_LEFT
             KeyEvent.KEYCODE_DPAD_RIGHT -> AudioManager.FX_FOCUS_NAVIGATION_RIGHT
             KeyEvent.KEYCODE_BACK -> {
-                if (event.repeatCount == 0) play(if (Build.VERSION.SDK_INT >= 33) AudioManager.FX_BACK else AudioManager.FX_KEY_CLICK, Kind.Back)
+                if (event.repeatCount == 0) back()
                 return
             }
             else -> return
@@ -80,6 +80,8 @@ object Sounds {
     }
 
     fun select() = play(AudioManager.FX_KEY_CLICK, Kind.Select)
+
+    fun back() = play(if (Build.VERSION.SDK_INT >= 33) AudioManager.FX_BACK else AudioManager.FX_KEY_CLICK, Kind.Back)
 
     fun step() = play(lastMove, Kind.Move)
 
