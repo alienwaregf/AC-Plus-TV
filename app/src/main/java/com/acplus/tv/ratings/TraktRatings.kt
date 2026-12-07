@@ -24,6 +24,7 @@ object TraktRatings {
         if (!::launcherPrefs.isInitialized) return
         val v = id.trim()
         launcherPrefs.edit { if (v.isEmpty()) remove(KEY_TRAKT_CLIENT_ID) else putString(KEY_TRAKT_CLIENT_ID, v) }
+        if (v.isEmpty()) com.acplus.tv.tmdb.TmdbTrending.clearTraktRatings()
     }
 
     fun clientIdSet(): Boolean =

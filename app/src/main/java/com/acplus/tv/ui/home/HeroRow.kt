@@ -239,13 +239,15 @@ internal object HeroPosters {
     }
 }
 
-private fun downloadBitmap(url: String, maxWidthPx: Int): Bitmap? {
+private fun downloadBitmap(url: String, maxWidthPx: Int = Int.MAX_VALUE): Bitmap? {
     val bytes = TrendingImages.bytesFor(url) ?: return null
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
-    while (bounds.outWidth / sample > maxWidthPx || bounds.outHeight / sample > maxWidthPx) sample *= 2
+    if (maxWidthPx < Int.MAX_VALUE) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        while (bounds.outWidth / sample > maxWidthPx || bounds.outHeight / sample > maxWidthPx) sample *= 2
+    }
     return BitmapFactory.decodeByteArray(
         bytes, 0, bytes.size,
         BitmapFactory.Options().apply {
@@ -264,7 +266,7 @@ internal object TitleLogos {
 
     fun load(url: String): Bitmap? {
         synchronized(cache) { cache.get(url)?.let { return it } }
-        val bmp = downloadBitmap(url, 2560) ?: return null
+        val bmp = downloadBitmap(url) ?: return null
         synchronized(cache) {
             cache.get(url)?.let { bmp.recycle(); return it }
             cache.put(url, bmp)

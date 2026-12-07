@@ -260,7 +260,67 @@ object TmdbTrending {
         launcherPrefs.edit { if (k.isEmpty()) remove(KEY_TMDB_KEY) else putString(KEY_TMDB_KEY, k) }
         lastAttempt = 0L
         failed = false
-        refresh()
+        if (k.isEmpty()) {
+            clearAllCache()
+        } else {
+            refresh()
+        }
+    }
+
+    fun clearAllCache() {
+        if (!started) return
+        job?.cancel()
+        prefetchJob?.cancel()
+        ratingsFlushJob?.cancel()
+        TrendingImages.cancelPrefetch()
+        scope.launch {
+            items = emptyList()
+            currentIndex = 0
+            com.acplus.tv.ui.home.HeroPosters.trimMemory()
+            com.acplus.tv.ui.home.TitleLogos.trimMemory()
+            com.acplus.tv.ui.home.ProviderLogos.trimMemory()
+        }
+        scope.launch(cacheWriteDispatcher) {
+            synchronized(cacheLock) {
+                runCatching { trendingCacheFile().delete() }
+            }
+            TrendingImages.prune(emptySet())
+            com.acplus.tv.ui.home.HeroPosters.pruneDisk(emptySet(), Wallpapers.screenW, Wallpapers.screenH)
+        }
+    }
+
+    fun clearOmdbRatings() {
+        if (!started) return
+        scope.launch {
+            val current = items
+            if (current.isEmpty()) return@launch
+            val cleared = current.map { it.copy(imdbRating = "", omdbFetchedAt = 0L) }
+            if (cleared == current) return@launch
+            items = cleared
+            writeTrendingCache(null, itemsToJson(cleared))
+        }
+    }
+
+    fun clearTraktRatings() {
+        if (!started) return
+        scope.launch {
+            val current = items
+            if (current.isEmpty()) return@launch
+            val cleared = current.map {
+                it.copy(
+                    rtPercent = -1,
+                    rtState = "",
+                    rtAudiencePercent = -1,
+                    rtAudienceState = "",
+                    traktRating = -1.0,
+                    traktVotes = 0,
+                    traktFetchedAt = 0L,
+                )
+            }
+            if (cleared == current) return@launch
+            items = cleared
+            writeTrendingCache(null, itemsToJson(cleared))
+        }
     }
 
     fun keySet(): Boolean =
@@ -835,7 +895,7 @@ internal object TrendingImages {
                 .createDataSource()
             val spec = DataSpec.Builder().setUri(Uri.parse(url)).setKey(url).build()
             val expected = ContentMetadata.getContentLength(cache.getContentMetadata(url))
-            val initCap = if (expected in 1L..(20L * 1024 * 1024)) expected.toInt() else 64 * 1024
+            val initCap = if (expected in 1L..Int.MAX_VALUE.toLong()) expected.toInt() else 64 * 1024
             val out = object : ByteArrayOutputStream(initCap) {
                 fun exactBytes(): ByteArray = if (count == buf.size) buf else toByteArray()
             }
@@ -845,10 +905,7 @@ internal object TrendingImages {
                 while (true) {
                     val n = source.read(buf, 0, buf.size)
                     if (n == C.RESULT_END_OF_INPUT) break
-                    if (n > 0) {
-                        if (out.size() + n > 20 * 1024 * 1024) return@runCatching null
-                        out.write(buf, 0, n)
-                    }
+                    if (n > 0) out.write(buf, 0, n)
                 }
             } finally {
                 source.close()

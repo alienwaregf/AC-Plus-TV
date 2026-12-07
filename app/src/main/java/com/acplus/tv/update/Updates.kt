@@ -543,7 +543,7 @@ object Updates {
             }.onFailure { Log.w(TAG, "could not copy test apk", it) }.isSuccess
             if (copied) return verify(context, file)
         }
-        val name = if (BuildConfig.FLAVOR == "guard") "Aeria-CleanYourTV-NoHome.apk" else "Aeria-CleanYourTV.apk"
+        val name = if (BuildConfig.FLAVOR == "guard") "ACPlus-TV-Launcher-NoHome.apk" else "ACPlus-TV-Launcher.apk"
         val url = "https://github.com/alienwaregf/Aeria-CleanYourTV/releases/latest/download/$name"
         val ok = runCatching { download(url, file) }
             .onFailure { Log.w(TAG, "could not download $url", it) }

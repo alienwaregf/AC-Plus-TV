@@ -34,6 +34,7 @@ object OmdbRatings {
         if (!::launcherPrefs.isInitialized) return
         val k = key.trim()
         launcherPrefs.edit { if (k.isEmpty()) remove(KEY_OMDB_KEY) else putString(KEY_OMDB_KEY, k) }
+        if (k.isEmpty()) TmdbTrending.clearOmdbRatings()
     }
 
     fun keySet(): Boolean =
