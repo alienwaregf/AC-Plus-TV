@@ -342,18 +342,23 @@ object Wallpapers {
     }
 
     /**
-     * Puts the last baked backdrop up at once, on the main thread, so Home's first frame has it. Even
+     * Puts the last baked backdrop up as soon as it is decoded, so Home's first frame has it. Even
      * one that is out of date (a new day's photo): it is the picture Home last showed, and the fresh
-     * one crossfades in once baked. Not in "Follow App", which has no backdrop.
+     * one crossfades in once baked. Not in "Follow App", which has no backdrop. The two full-screen
+     * bitmaps are decoded on IO (user 2026-12-07 perf fix): decoding them on the main thread blocked
+     * the UI thread at startup.
      *
      */
-    private fun loadBaked() {
+    private suspend fun loadBaked() {
         if (selectedId == AUTO) return
 
         runCatching {
             val key = File(bakedDir, "key").takeIf { it.exists() }?.readText() ?: return
-            val home = BitmapFactory.decodeFile(File(bakedDir, "home.jpg").path) ?: return
-            val frost = BitmapFactory.decodeFile(File(bakedDir, "frost.png").path) ?: return
+            val (home, frost) = withContext(Dispatchers.IO) {
+                val home = BitmapFactory.decodeFile(File(bakedDir, "home.jpg").path) ?: return@withContext null
+                val frost = BitmapFactory.decodeFile(File(bakedDir, "frost.png").path) ?: return@withContext null
+                home to frost
+            } ?: return
             if (home.width != screenW || home.height != screenH) return
 
             backdrop = home.asImageBitmap()
