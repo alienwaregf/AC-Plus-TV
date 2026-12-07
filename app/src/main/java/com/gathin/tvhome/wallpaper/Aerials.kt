@@ -127,7 +127,7 @@ object Aerials {
                             val text = c.inputStream.use { it.readBytes().decodeToString() }
                             val films = parse(text)
                             if (films.isEmpty()) return@runCatching
-                            val dir = app.filesDir
+                            val dir = app.cacheDir
                             val tmp = File(dir, "aerials.json.tmp")
                             tmp.writeText(text)
                             if (!tmp.renameTo(File(dir, "aerials.json"))) tmp.delete()
@@ -149,7 +149,7 @@ object Aerials {
     private const val CATALOG_URL = "https://raw.githubusercontent.com/pengchujin/aerial-tv/main/app/src/main/assets/aerials.json"
 
     private fun load(context: Context): List<Aerial> {
-        val cached = File(context.filesDir, "aerials.json")
+        val cached = File(context.cacheDir, "aerials.json")
         val text = if (cached.exists()) {
             runCatching { cached.readText() }.getOrNull()?.takeIf { runCatching { parse(it) }.getOrNull()?.isNotEmpty() == true }
                 ?: run { cached.delete(); null }
