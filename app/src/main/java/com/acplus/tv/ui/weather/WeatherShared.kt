@@ -1035,7 +1035,7 @@ private fun WeatherShelfTop(
             // is missing, so the fixed total is not always 214dp): hero
             // 48 + dividers 1 + 1 + city 28 = 78, each index row 20, sun
             // chips 24, warning pill 32. Gaps present: the fixed spacers
-            // (15.75 + 5 + 3 + 15.75) + 13 + 8 = 60.5, plus 5 per gap
+            // (15.75 + 4 + 4 + 15.75) + 13 + 8 = 60.5, plus 5 per gap
             // between index rows. Scaling the gaps by this keeps the
             // column exactly heroHeight tall, so the pill always lands
             // on the AQI bar. At full presence this is the old
@@ -1092,7 +1092,7 @@ private fun WeatherShelfTop(
                 // Divider 1 (mockup: y=144dp, between the hero
                 // row and the city row).
                 Box(Modifier.width(220.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-                Spacer(Modifier.height(5.dp * gapScale))
+                Spacer(Modifier.height(4.dp * gapScale))
                 // City row (mockup: city + temp 20sp semibold,
                 // date 14sp secondary on the right; the date is
                 // today’s ISO date straight from the forecast,
@@ -1125,7 +1125,7 @@ private fun WeatherShelfTop(
                         )
                     }
                 }
-                Spacer(Modifier.height(3.dp * gapScale))
+                Spacer(Modifier.height(4.dp * gapScale))
                 // Divider 2 (mockup: y=180dp, between the city
                 // row and the index rows).
                 Box(Modifier.width(220.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
