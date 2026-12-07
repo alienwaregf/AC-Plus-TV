@@ -936,7 +936,7 @@ fun HomeScreen(
                         saving = vm.screensaverVisible,
                         away = carrying,
                     )
-                } else if (!clockRight && !shelfUp && !weatherShelfVisible && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
+                } else if (!clockRight && !shelfUp && !weatherShelfVisible && !heroVisible && !Wallpapers.isTrending() && Wallpapers.selectedId != Wallpapers.LIVE && !inGrid && !previewActive) {
                     CornerClock(
                         now = now,
                         modifier = Modifier
@@ -1045,7 +1045,7 @@ fun HomeScreen(
                 .graphicsLayer { alpha = if (overlay is Overlay.ControlCenter) 0f else 1f },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!AerialSettings.largeClock && AerialSettings.clockRight && !shelfUp && !weatherShelfVisible && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
+            if (!AerialSettings.largeClock && AerialSettings.clockRight && !shelfUp && !weatherShelfVisible && !heroVisible && !Wallpapers.isTrending() && Wallpapers.selectedId != Wallpapers.LIVE && !inGrid && !previewActive) {
                 CornerClock(
                     now = now,
                     modifier = Modifier
@@ -1063,7 +1063,7 @@ fun HomeScreen(
                 now = now,
                 network = vm.network,
                 // aerial wallpaper (user 2026-12-06): the capsule also shows time + weather
-                showTime = shelfHasCards || heroVisible || previewActive || weatherShelfVisible || Wallpapers.selectedId == Wallpapers.LIVE || (if (dragged) pastShelf else inGrid),
+                showTime = shelfHasCards || heroVisible || previewActive || weatherShelfVisible || (Wallpapers.selectedId == Wallpapers.LIVE && !AerialSettings.largeClock) || (if (dragged) pastShelf else inGrid),
                 enabled = gridEnabled && moving == null,
                 focusRequester = pillRequester,
                 modifier = Modifier
