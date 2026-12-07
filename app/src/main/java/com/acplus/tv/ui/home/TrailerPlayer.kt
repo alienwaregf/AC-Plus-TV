@@ -139,10 +139,13 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
             if (src && src.is_translateable !== false) {
               var zhLang = pickZhTranslationLang(mod);
               player.setOption(mod, 'track', buildTrackOpt(src, zhLang));
-              captionPicked = true;
-              return true;
+              var cur = player.getOption(mod, 'track');
+              if (cur && cur.is_servable !== false) {
+                captionPicked = true;
+                return true;
+              }
             }
-            t = findTrack(tracks, ['en'], true, false) || findTrack(tracks, ['en'], false, false);
+            t = findTrack(tracks, ['en'], true, false) || findTrack(tracks, ['en'], false, false) || src;
             if (t) {
               player.setOption(mod, 'track', buildTrackOpt(t, null));
               captionPicked = true;
