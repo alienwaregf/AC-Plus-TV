@@ -94,35 +94,49 @@ private fun trailerHtml(key: String, muted: Boolean): String {
         <script>
         var player;
         var captionPicked = false;
-        function pickCaptionTrack() {
-          if (captionPicked) return;
+        var captionRetryScheduled = false;
+        function pickCaptionTrack(force) {
+          if (captionPicked && !force) return true;
           try {
+            var mod = 'captions';
             var tracks = player.getOption('captions', 'tracklist');
-            if (!tracks || !tracks.length) return;
+            if (!tracks || !tracks.length) {
+              mod = 'cc';
+              tracks = player.getOption('cc', 'tracklist');
+            }
+            if (!tracks || !tracks.length) return false;
             var t = findTrack(tracks, ['zh-CN', 'zh-Hans', 'zh-SG'], true, false)
               || findTrack(tracks, ['zh'], true, true)
               || findTrack(tracks, ['zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO'], true, false)
               || findTrack(tracks, ['zh'], true, false);
             if (t) {
-              player.setOption('captions', 'track', {languageCode: t.languageCode});
+              player.setOption(mod, 'track', {languageCode: t.languageCode});
               captionPicked = true;
-              return;
+              return true;
             }
             var src = defaultTrack(tracks);
             if (src) {
               var opt = {languageCode: src.languageCode, translationLanguage: {languageCode: 'zh-Hans', languageName: 'Chinese (Simplified)'}};
               if (src.kind) { opt.kind = src.kind; }
-              player.setOption('captions', 'track', opt);
+              player.setOption(mod, 'track', opt);
               captionPicked = true;
-              return;
+              return true;
             }
             t = findTrack(tracks, ['en'], true, false) || findTrack(tracks, ['en'], false, false);
             if (t) {
-              player.setOption('captions', 'track', {languageCode: t.languageCode});
+              player.setOption(mod, 'track', {languageCode: t.languageCode});
               captionPicked = true;
-              return;
+              return true;
             }
           } catch (e) {}
+          return false;
+        }
+        function scheduleCaptionRetries() {
+          if (captionPicked || captionRetryScheduled) return;
+          captionRetryScheduled = true;
+          try { player.loadModule('captions'); } catch (e) {}
+          setTimeout(function(){ if (!captionPicked) pickCaptionTrack(false); }, 1500);
+          setTimeout(function(){ if (!captionPicked) pickCaptionTrack(false); }, 3500);
         }
         function findTrack(tracks, langs, manualOnly, exactOnly) {
           for (var i = 0; i < langs.length; i++) {
@@ -158,10 +172,13 @@ private fun trailerHtml(key: String, muted: Boolean): String {
             videoId: '$safeKey',
             playerVars: {autoplay:1, mute:$muteVar, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, cc_load_policy:1, cc_lang_pref:'zh-CN', hl:'zh-CN', origin:'https://com.acplus.tv'},
             events: {
-              onReady: function(e){ TrailerBridge.onReady(); e.target.playVideo(); player.loadModule('captions'); pickCaptionTrack(); },
-              onApiChange: function(){ pickCaptionTrack(); },
+              onReady: function(e){ TrailerBridge.onReady(); e.target.playVideo(); player.loadModule('captions'); pickCaptionTrack(false); },
+              onApiChange: function(){ pickCaptionTrack(false); },
               onStateChange: function(e){
-                if(e.data === YT.PlayerState.PLAYING){ TrailerBridge.onPlaying(); pickCaptionTrack(); }
+                if(e.data === YT.PlayerState.PLAYING){
+                  TrailerBridge.onPlaying();
+                  if (!pickCaptionTrack(true)) scheduleCaptionRetries();
+                }
                 else if(e.data === YT.PlayerState.PAUSED){ TrailerBridge.onPaused(); }
                 else if(e.data === YT.PlayerState.ENDED){ TrailerBridge.onEnded(); }
               },
