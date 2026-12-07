@@ -80,6 +80,7 @@ data class TmdbItem(
     // backfillDetails must know which one it is, or it can never tell
     // a still-backfilled item from one that still needs backfilling.
     val customBackdrop: Boolean = false,
+    val originalLanguage: String = "",
 )
 
 object TmdbTrending {
@@ -753,6 +754,7 @@ object TmdbTrending {
                 voteAverage = obj.optDouble("vote_average", 0.0),
                 backdropUrl = IMAGE_BASE + backdropPath,
                 year = year,
+                originalLanguage = (if (obj.isNull("original_language")) "" else obj.optString("original_language", "")).trim(),
             )
         }
         return out
@@ -786,6 +788,7 @@ object TmdbTrending {
                     put("trakt_votes", item.traktVotes)
                     put("trakt_fetched_at", item.traktFetchedAt)
                     put("year", item.year)
+                    put("original_language", item.originalLanguage)
                 },
             )
         }
@@ -827,6 +830,7 @@ object TmdbTrending {
                     traktVotes = obj.optInt("trakt_votes", 0),
                     traktFetchedAt = obj.optLong("trakt_fetched_at", 0),
                     year = obj.optString("year", ""),
+                    originalLanguage = obj.optString("original_language", ""),
                 )
             }
             out

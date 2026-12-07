@@ -385,6 +385,7 @@ fun HeroRow(
     // current slide; if the slide did not change, the paused video simply
     // resumes in place.
     var activeTrailerKey by remember { mutableStateOf("") }
+    var activeTrailerLang by remember { mutableStateOf("") }
     // True while waiting out the 2s settle after a slide change. The held
     // trailer stays composed, paused and hidden, until the user has sat
     // on one slide for two full seconds: every slide change restarts this
@@ -411,6 +412,7 @@ fun HeroRow(
             settling = true
             delay(2000)
             activeTrailerKey = ""
+            activeTrailerLang = ""
             showTrailer = false
             settling = false
             if (trailerPlaying) {
@@ -430,6 +432,7 @@ fun HeroRow(
             onTrailerPlayingChanged(false)
         }
         activeTrailerKey = displayedItem.trailerKey
+        activeTrailerLang = displayedItem.originalLanguage
         showTrailer = true
         settling = false
     }
@@ -481,6 +484,7 @@ fun HeroRow(
             key(activeTrailerKey) {
                 TrailerPlayer(
                     trailerKey = activeTrailerKey,
+                    originalLanguage = activeTrailerLang,
                     // While settling, the held trailer stays composed but
                     // hidden, so the new slide's still shows through; it
                     // is paused in place (see `paused` below) and resumes

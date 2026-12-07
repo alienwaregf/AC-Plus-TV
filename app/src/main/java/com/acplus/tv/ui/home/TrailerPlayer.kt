@@ -82,8 +82,9 @@ private class TrailerBridge(
 
 private class WebViewHolder(var view: WebView? = null)
 
-private fun trailerHtml(key: String, muted: Boolean): String {
+private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): String {
     val safeKey = key.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+    val safeOrigLang = originalLanguage.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
     val muteVar = if (muted) 1 else 0
     return """
         <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="origin"><style>
@@ -93,8 +94,28 @@ private fun trailerHtml(key: String, muted: Boolean): String {
         <script src="https://www.youtube.com/iframe_api"></script>
         <script>
         var player;
+        var ORIG_LANG = '$safeOrigLang';
         var captionPicked = false;
         var captionRetryScheduled = false;
+        function pickZhTranslationLang(mod) {
+          try {
+            var langs = player.getOption(mod, 'translationLanguages');
+            if (langs && langs.length) {
+              for (var i = 0; i < langs.length; i++) {
+                var c = langs[i].languageCode;
+                if (c === 'zh-Hans' || c === 'zh-CN') return langs[i];
+              }
+            }
+          } catch (e) {}
+          return {languageCode: 'zh-Hans', languageName: 'Chinese (Simplified)'};
+        }
+        function buildTrackOpt(track, translationLang) {
+          var opt = {languageCode: track.languageCode};
+          if (track.kind) { opt.kind = track.kind; }
+          if (track.vss_id) { opt.vss_id = track.vss_id; }
+          if (translationLang) { opt.translationLanguage = translationLang; }
+          return opt;
+        }
         function pickCaptionTrack(force) {
           if (captionPicked && !force) return true;
           try {
@@ -108,23 +129,22 @@ private fun trailerHtml(key: String, muted: Boolean): String {
             var t = findTrack(tracks, ['zh-CN', 'zh-Hans', 'zh-SG'], true, false)
               || findTrack(tracks, ['zh'], true, true)
               || findTrack(tracks, ['zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO'], true, false)
-              || findTrack(tracks, ['zh'], true, false);
+              || findTrack(tracks, ['zh'], false, false);
             if (t) {
-              player.setOption(mod, 'track', {languageCode: t.languageCode});
+              player.setOption(mod, 'track', buildTrackOpt(t, null));
               captionPicked = true;
               return true;
             }
-            var src = defaultTrack(tracks);
-            if (src) {
-              var opt = {languageCode: src.languageCode, translationLanguage: {languageCode: 'zh-Hans', languageName: 'Chinese (Simplified)'}};
-              if (src.kind) { opt.kind = src.kind; }
-              player.setOption(mod, 'track', opt);
+            var src = defaultTrack(tracks, ORIG_LANG);
+            if (src && src.is_translateable !== false) {
+              var zhLang = pickZhTranslationLang(mod);
+              player.setOption(mod, 'track', buildTrackOpt(src, zhLang));
               captionPicked = true;
               return true;
             }
             t = findTrack(tracks, ['en'], true, false) || findTrack(tracks, ['en'], false, false);
             if (t) {
-              player.setOption(mod, 'track', {languageCode: t.languageCode});
+              player.setOption(mod, 'track', buildTrackOpt(t, null));
               captionPicked = true;
               return true;
             }
@@ -149,7 +169,7 @@ private fun trailerHtml(key: String, muted: Boolean): String {
           }
           return null;
         }
-        function defaultTrack(tracks) {
+        function defaultTrack(tracks, origLang) {
           var asr = null;
           var manual = [];
           for (var j = 0; j < tracks.length; j++) {
@@ -161,6 +181,11 @@ private fun trailerHtml(key: String, muted: Boolean): String {
               if (matchLang(manual[j].languageCode, asr.languageCode)) return manual[j];
             }
             return asr;
+          }
+          if (origLang) {
+            for (var j = 0; j < manual.length; j++) {
+              if (matchLang(manual[j].languageCode, origLang)) return manual[j];
+            }
           }
           return manual.length === 1 ? manual[0] : null;
         }
@@ -194,6 +219,7 @@ private fun trailerHtml(key: String, muted: Boolean): String {
 @Composable
 internal fun TrailerPlayer(
     trailerKey: String,
+    originalLanguage: String = "",
     modifier: Modifier = Modifier,
     muted: Boolean = true,
     // Paused when the user is deep in the app grid (2nd row and below):
@@ -379,7 +405,7 @@ internal fun TrailerPlayer(
                     // app as the embedder, which YouTube accepts.
                     loadDataWithBaseURL(
                         "https://com.acplus.tv/",
-                        trailerHtml(trailerKey, latestMuted.value),
+                        trailerHtml(trailerKey, originalLanguage, latestMuted.value),
                         "text/html",
                         "UTF-8",
                         null,
