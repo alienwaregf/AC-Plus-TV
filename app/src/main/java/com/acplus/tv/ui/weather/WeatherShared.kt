@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1106,10 +1107,7 @@ private fun WeatherShelfTop(
                             style = Type.Title.copy(color = palette.text, fontSize = 20.sp, lineHeight = 28.sp, fontFamily = PingFang, fontWeight = FontWeight.W600),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            // Single flexible child (fill = true): it takes all the
-                            // leftover width, so the date lands on the 220dp edge
-                            // and long city names get the full width (user 2026-12-06).
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.widthIn(max = 100.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                     }
@@ -1119,10 +1117,7 @@ private fun WeatherShelfTop(
                         maxLines = 1,
                     )
                     if (cityDate != null) {
-                        if (cityName == null) {
-                            // No city: only the spacer can push the date right.
-                            Spacer(Modifier.weight(1f))
-                        }
+                        Spacer(Modifier.weight(1f))
                         BasicText(
                             cityDate,
                             style = Type.Callout.copy(color = palette.secondary, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = PingFang, fontWeight = FontWeight.W400),
