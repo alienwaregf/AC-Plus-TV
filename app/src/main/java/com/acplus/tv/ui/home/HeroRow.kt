@@ -264,7 +264,7 @@ internal object TitleLogos {
 
     fun load(url: String): Bitmap? {
         synchronized(cache) { cache.get(url)?.let { return it } }
-        val bmp = downloadBitmap(url, 1280) ?: return null
+        val bmp = downloadBitmap(url, 2560) ?: return null
         synchronized(cache) {
             cache.get(url)?.let { bmp.recycle(); return it }
             cache.put(url, bmp)

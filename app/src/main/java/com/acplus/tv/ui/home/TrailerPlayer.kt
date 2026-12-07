@@ -99,9 +99,10 @@ private fun trailerHtml(key: String, muted: Boolean): String {
           try {
             var tracks = player.getOption('captions', 'tracklist');
             if (!tracks || !tracks.length) return;
-            var t = findTrack(tracks, ['zh-CN', 'zh-Hans', 'zh-SG'], true)
-              || findTrack(tracks, ['zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO'], true)
-              || findTrack(tracks, ['zh'], true);
+            var t = findTrack(tracks, ['zh-CN', 'zh-Hans', 'zh-SG'], true, false)
+              || findTrack(tracks, ['zh'], true, true)
+              || findTrack(tracks, ['zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO'], true, false)
+              || findTrack(tracks, ['zh'], true, false);
             if (t) {
               player.setOption('captions', 'track', {languageCode: t.languageCode});
               captionPicked = true;
@@ -115,7 +116,7 @@ private fun trailerHtml(key: String, muted: Boolean): String {
               captionPicked = true;
               return;
             }
-            t = findTrack(tracks, ['en'], true) || findTrack(tracks, ['en'], false);
+            t = findTrack(tracks, ['en'], true, false) || findTrack(tracks, ['en'], false, false);
             if (t) {
               player.setOption('captions', 'track', {languageCode: t.languageCode});
               captionPicked = true;
@@ -123,11 +124,13 @@ private fun trailerHtml(key: String, muted: Boolean): String {
             }
           } catch (e) {}
         }
-        function findTrack(tracks, langs, manualOnly) {
+        function findTrack(tracks, langs, manualOnly, exactOnly) {
           for (var i = 0; i < langs.length; i++) {
             for (var j = 0; j < tracks.length; j++) {
               if (manualOnly && tracks[j].kind === 'asr') continue;
-              if (matchLang(tracks[j].languageCode, langs[i])) return tracks[j];
+              var code = tracks[j].languageCode;
+              var hit = exactOnly ? (code === langs[i]) : matchLang(code, langs[i]);
+              if (hit) return tracks[j];
             }
           }
           return null;
