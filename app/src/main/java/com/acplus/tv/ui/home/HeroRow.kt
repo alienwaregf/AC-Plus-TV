@@ -377,13 +377,13 @@ fun HeroRow(
     var showTrailer by remember { mutableStateOf(false) }
     var trailerPlaying by remember { mutableStateOf(false) }
     // The key the WebView is actually showing. It only follows the current
-    // slide while the app is on the desktop (resumed) and the screensaver
-    // is off. Off the desktop, or behind the screensaver, the slide may
-    // change (8s timer), but the WebView is left alone -- paused in
-    // place -- so it never tries to load a video in the background.
-    // Returning to the desktop / dismissing the screensaver lets it catch
-    // up to the current slide; if the slide did not change, the paused
-    // video simply resumes in place.
+    // slide while the app is on the desktop (resumed), the screensaver is
+    // off, and the trailer is not paused (not in the grid, no overlay, no
+    // dock signal-source preview). Otherwise the slide may change (8s timer),
+    // but the WebView is left alone -- paused in place -- so it never tries
+    // to load a video in the background. Returning lets it catch up to the
+    // current slide; if the slide did not change, the paused video simply
+    // resumes in place.
     var activeTrailerKey by remember { mutableStateOf("") }
     // True while waiting out the 2s settle after a slide change. The held
     // trailer stays composed, paused and hidden, until the user has sat
@@ -394,8 +394,8 @@ fun HeroRow(
     // a timer alone -- so pressing back to the held slide resumes it in
     // place instead of reloading it.
     var settling by remember { mutableStateOf(false) }
-    LaunchedEffect(displayedItem.mediaType, displayedItem.id, displayedItem.trailerKey, resumed, screensaverVisible) {
-        if (!resumed || screensaverVisible) return@LaunchedEffect
+    LaunchedEffect(displayedItem.mediaType, displayedItem.id, displayedItem.trailerKey, resumed, screensaverVisible, paused) {
+        if (!resumed || screensaverVisible || paused) return@LaunchedEffect
         // Back on the slide whose trailer is still held: stop waiting and
         // resume it in place -- no reload, no new attempt.
         if (activeTrailerKey == displayedItem.trailerKey && showTrailer) {
