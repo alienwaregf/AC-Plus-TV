@@ -11,9 +11,12 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
+
+import com.acplus.tv.system.Sounds;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -69,6 +72,12 @@ public final class SystemSlimmingActivity extends ComponentActivity {
     private boolean loading;
     private int loadGen;
     private String pendingFolder;
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        Sounds.INSTANCE.onKey(event);
+        return super.dispatchKeyEvent(event);
+    }
 
     @Override
     protected void onCreate(Bundle state) {

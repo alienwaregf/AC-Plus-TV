@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.acplus.tv.tmdb.TrendingImages
+import com.acplus.tv.system.Sounds
 import com.acplus.tv.tmdb.TmdbItem
 import com.acplus.tv.ui.components.isSelect
 import com.acplus.tv.ui.theme.LocalReducedMotion
@@ -474,7 +475,10 @@ fun HeroRow(
         modifier.fillMaxWidth().clipToBounds().focusRequester(focusRequester).focusable()
             .onKeyEvent { e ->
                 if (!e.isSelect()) return@onKeyEvent false
-                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onOk()
+                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                    Sounds.select()
+                    onOk()
+                }
                 true
             }
             .graphicsLayer { alpha = heroAlpha }

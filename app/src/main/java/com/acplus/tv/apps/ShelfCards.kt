@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.acplus.tv.R
+import com.acplus.tv.system.Sounds
 import com.acplus.tv.tmdb.TmdbAfuseArt
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -652,6 +653,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                 setOnFocusChangeListener { view, focused ->
                     if (focused) {
                         val oldMorph = morphAt
+                        Sounds.focusMoved()
                         at = i
                         morphAt = i
                         view.bringToFront()
@@ -757,6 +759,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                     }
                 }
                 setOnClickListener { view ->
+                    Sounds.select()
                     if (!actions.open(show, view)) {
                         Toast.makeText(context, context.getString(R.string.launch_failed, show.title), Toast.LENGTH_SHORT).show()
                     }
@@ -834,6 +837,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         if (event.action == KeyEvent.ACTION_DOWN) {
             val focused = findFocus()
             if (focused != null && cards.contains(focused)) {
+                val idx = cards.indexOf(focused)
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP -> {
                         onExitUp?.invoke()
@@ -842,6 +846,12 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         onExitDown?.invoke()
                         return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (idx == 0 && event.repeatCount == 0) {
+                        Sounds.limit()
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (idx == cards.lastIndex && event.repeatCount == 0) {
+                        Sounds.limit()
                     }
                 }
             }

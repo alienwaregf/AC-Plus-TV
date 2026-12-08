@@ -109,6 +109,7 @@ import com.acplus.tv.ui.components.diagLayer
 import androidx.compose.runtime.snapshotFlow
 import com.acplus.tv.system.DiagLog
 import com.acplus.tv.system.LaunchFallback
+import com.acplus.tv.system.Sounds
 import com.acplus.tv.system.SystemProbe
 import com.acplus.tv.tmdb.TmdbTrending
 import androidx.compose.ui.graphics.ImageBitmap
@@ -752,6 +753,7 @@ fun HomeScreen(
                                 if (count > 0) {
                                     heroDir = -1
                                     TmdbTrending.currentIndex = (TmdbTrending.currentIndex - 1 + count) % count
+                                    if (count > 1) Sounds.step() else Sounds.limit()
                                 }
                                 heroTimerReset++
                                 return@onPreviewKeyEvent true
@@ -761,6 +763,7 @@ fun HomeScreen(
                                 if (count > 0) {
                                     heroDir = 1
                                     TmdbTrending.currentIndex = (TmdbTrending.currentIndex + 1) % count
+                                    if (count > 1) Sounds.step() else Sounds.limit()
                                 }
                                 heroTimerReset++
                                 return@onPreviewKeyEvent true
@@ -769,6 +772,7 @@ fun HomeScreen(
                         }
                     }
                     if (heroVisible && isDockApp && e.nativeKeyEvent.keyCode == NativeKeyEvent.KEYCODE_DPAD_UP) {
+                        Sounds.focusMoved()
                         heroTimerReset++
                         heroFocused = true
                         return@onPreviewKeyEvent true
