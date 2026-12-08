@@ -23,7 +23,6 @@ object Sounds {
     private var lastDpadAt = 0L
     private var lastMove = AudioManager.FX_FOCUS_NAVIGATION_DOWN
     private var tickedFor = -1L
-    private var lastBackAt = 0L
 
     fun init(context: Context) {
         if (audio == null) audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -82,12 +81,7 @@ object Sounds {
 
     fun select() = play(AudioManager.FX_KEY_CLICK, Kind.Select)
 
-    fun back() {
-        val now = SystemClock.uptimeMillis()
-        if (now - lastBackAt < 300L) return
-        lastBackAt = now
-        play(if (Build.VERSION.SDK_INT >= 33) AudioManager.FX_BACK else AudioManager.FX_KEY_CLICK, Kind.Back)
-    }
+    fun back() = play(if (Build.VERSION.SDK_INT >= 33) AudioManager.FX_BACK else AudioManager.FX_KEY_CLICK, Kind.Back)
 
     fun step() = play(lastMove, Kind.Move)
 

@@ -838,7 +838,9 @@ class MainActivity : ComponentActivity() {
         vm.resumed = true
         // Where a screen-on broadcast was missed: the screen's own state.
         vm.screenOff = getSystemService<PowerManager>()?.isInteractive == false
-        if (pausedWhileAwake && !vm.screenOff) {
+        val suppressBack = suppressNextResumeBack
+        suppressNextResumeBack = false
+        if (pausedWhileAwake && !vm.screenOff && !suppressBack) {
             pausedWhileAwake = false
             Sounds.back()
         } else {
@@ -1011,6 +1013,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        @JvmField @Volatile var suppressNextResumeBack = false
+
         private const val HOME_BOUNCE_MS = 500L
 
         private const val FALLBACK_FOCUS_MS = 400L

@@ -80,6 +80,12 @@ public final class SystemSlimmingActivity extends ComponentActivity {
     }
 
     @Override
+    public void finish() {
+        MainActivity.suppressNextResumeBack = true;
+        super.finish();
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         SlimmingScreenKt.showSlimmingScreen(this, ui, new SlimmingCallbacks() {
