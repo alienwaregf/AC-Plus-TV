@@ -42,7 +42,7 @@ import org.json.JSONObject
 object Updates {
     private const val TAG = "AerialUpdates"
     private const val PREFS = "updates"
-    private const val API_URL = "https://api.github.com/repos/alienwaregf/Aeria-CleanYourTV/releases/latest"
+    private const val API_URL = "https://api.github.com/repos/alienwaregf/AC-Plus-TV/releases/latest"
 
 
     private const val STALL_MS = 30_000L
@@ -544,7 +544,7 @@ object Updates {
             if (copied) return verify(context, file)
         }
         val name = if (BuildConfig.FLAVOR == "guard") "ACPlus-TV-Launcher-NoHome.apk" else "ACPlus-TV-Launcher.apk"
-        val url = "https://github.com/alienwaregf/Aeria-CleanYourTV/releases/latest/download/$name"
+        val url = "https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/$name"
         val ok = runCatching { download(url, file) }
             .onFailure { Log.w(TAG, "could not download $url", it) }
             .isSuccess

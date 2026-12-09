@@ -1,21 +1,29 @@
+<div align="center">
+
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="AC+ TV Launcher 图标">
+
 # AC+ TV Launcher
 
-### Aerial + CleanYourTV，二合一，一次装好。
+**Aerial + CleanYourTV，二合一，一次装好。**
 
-**打开电视，先看到想看的；系统臃肿，电视上自己就能瘦。**
-
-原 CleanYourTV 懒人版，电视上现在叫 AC+ TV Launcher；仓库名还是 Aeria-CleanYourTV。
+打开电视，先看到想看的；系统臃肿，电视上自己就能瘦。<br>
+无广告、无推荐流，带资深影迷预告片轮播、Top Shelf 订阅卡片、和风天气与内置系统瘦身。
 
 [四大原创](#四大原创) · [对比](#对比) · [安装](#安装) · [致谢](#致谢)
 
-![版本](https://img.shields.io/badge/版本-软件内更新-2997ff?style=flat-square)
-![包名](https://img.shields.io/badge/包名-com.acplus.tv-555555?style=flat-square)
-![Android](https://img.shields.io/badge/Android%20TV-5.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
-![鸣谢](https://img.shields.io/badge/鸣谢-Aerial·CleanYourTV-555555?style=flat-square)
+<a href="https://github.com/alienwaregf/AC-Plus-TV/releases/latest"><img alt="下载 APK" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-34a853?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="#安装"><img alt="安装" src="https://img.shields.io/badge/%E5%AE%89%E8%A3%85-d97757?style=for-the-badge&logo=gnubash&logoColor=white"></a>
+
+<a href="https://github.com/alienwaregf/AC-Plus-TV/releases/latest"><img alt="版本" src="https://img.shields.io/github/v/release/alienwaregf/AC-Plus-TV?style=flat-square&label=%E7%89%88%E6%9C%AC&color=2997ff"></a>
+<img alt="包名 com.acplus.tv" src="https://img.shields.io/badge/%E5%8C%85%E5%90%8D-com.acplus.tv-555555?style=flat-square">
+<img alt="Android TV 5.0+" src="https://img.shields.io/badge/Android%20TV-5.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white">
+<a href="#致谢"><img alt="鸣谢 Aerial·CleanYourTV" src="https://img.shields.io/badge/%E9%B8%A3%E8%B0%A2-Aerial%C2%B7CleanYourTV-555555?style=flat-square"></a>
 
 ![AC+ TV Launcher 主屏幕实拍：YouTube Top Shelf 大卡片](screenshot/TopShelf_YouTube_115XR90M2.png)
 
-<p align="center"><em>打开电视就是这样：YouTube 订阅卡片在上，玻璃底板在下</em></p>
+*打开电视就是这样：YouTube 订阅卡片在上，玻璃底板在下*
+
+</div>
 
 ---
 
@@ -164,14 +172,14 @@ Aerial 那套：航拍片单每天现拉新目录；屏保还有视频、资深�
 
 | 电视 | 下载 |
 |---|---|
-| 📺 支持换桌面（大多数电视，如索尼） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8%20%7C%20x64-green?logo=android)](https://github.com/alienwaregf/Aeria-CleanYourTV/releases/latest/download/Aeria-CleanYourTV.apk) |
-| 📺 不支持换桌面（装不上桌面类 App，如部分 TCL、海信） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8%20%7C%20x64-green?logo=android)](https://github.com/alienwaregf/Aeria-CleanYourTV/releases/latest/download/Aeria-CleanYourTV-NoHome.apk) |
+| 📺 支持换桌面（大多数电视，如索尼） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8%20%7C%20x64-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
+| 📺 不支持换桌面（装不上桌面类 App，如部分 TCL、海信） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8%20%7C%20x64-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
 然后装到电视上（文件名换成你下的那个）：
 
 ```bash
 adb kill-server && adb start-server && adb connect <电视IP>:5555
-adb -s <电视IP>:5555 install -r Aeria-CleanYourTV.apk
+adb -s <电视IP>:5555 install -r ACPlus-TV-Launcher.apk
 ```
 
 装完按主页键，进的就是 AC+ TV Launcher。NoHome 版靠无障碍服务接管主页键，开机自动进。
