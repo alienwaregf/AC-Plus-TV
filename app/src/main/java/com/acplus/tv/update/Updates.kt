@@ -132,9 +132,19 @@ object Updates {
                     val tag = api.optString("tag_name").removePrefix("v")
                     val lines = JSONArray()
                     val raw = api.optString("body").split("\n").map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("|") }
-                    val head = raw.indexOfFirst { it.trimStart('#').trim() == "更新日志" }
-                    val shown = raw.drop(if (head < 0) 0 else head + 1).takeWhile { !(it.startsWith("##") && !it.startsWith("###")) }
-                    shown.map { it.removePrefix("·").trim() }.filter { it.isNotEmpty() }.forEach { lines.put(it) }
+                    val head = raw.indexOfFirst {
+                        val h = it.trimStart('#').trim()
+                        h == "更新日志" || h == "更新内容"
+                    }
+                    val start = when {
+                        head >= 0 -> head + 1
+                        raw.firstOrNull()?.startsWith("##") == true -> 1
+                        else -> 0
+                    }
+                    val shown = raw.drop(start).takeWhile { !(it.startsWith("##") && !it.startsWith("###")) }
+                    shown.map {
+                        it.removePrefix("·").removePrefix("-").removePrefix("*").trim().replace("**", "")
+                    }.filter { it.isNotEmpty() }.forEach { lines.put(it) }
                     JSONObject().put("releases", JSONArray().put(JSONObject().put("v", tag).put("en", lines))).toString()
                 }
             }.onFailure { Log.i(TAG, "release notes: ${it.javaClass.simpleName}") }.getOrNull()
