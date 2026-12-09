@@ -27,6 +27,14 @@
 
 ---
 
+## 为什么叫 AC+
+
+- **A** = **[Aerial](https://github.com/pengchujin/aerial-tv)**：干净的 Apple TV 风格 Android TV 桌面底子
+- **C** = **[CleanYourTV](https://github.com/Gathin23/cleanyourtv)**：按电视型号匹配的内置系统瘦身能力
+- **+** = **两者都没有的独占功能**：资深影迷预告片自动轮播、Top Shelf 订阅大卡片、和风天气页、电视端免电脑一键瘦身等原创体验
+
+---
+
 ## 四大原创
 
 下面四样，Aerial 和 CleanYourTV 原版都没有，是这个版本自己做的。
