@@ -89,7 +89,7 @@ import com.acplus.tv.Overlay
 import com.acplus.tv.R
 import com.acplus.tv.apps.SourceLooks
 import com.acplus.tv.settings.AerialSettings
-import com.acplus.tv.system.HisenseLaserPanel
+import com.acplus.tv.system.Brightness
 import com.acplus.tv.system.HomeStatus
 import com.acplus.tv.system.LaunchFallback
 import com.acplus.tv.system.NetKind
@@ -201,10 +201,10 @@ private fun MainPage(
     onOpen: (android.content.Intent) -> Unit,
 ) {
     val context = LocalContext.current
-    val laser = remember { HisenseLaserPanel.usable(context) }
+    val notches = remember { Brightness.notches(context) }
     val showsVolume = remember { OutputDevice.showsVolume(context) }
     val showsBrightness = remember { OutputDevice.showsBrightness() && !SystemProbe.hidesBrightness(context) }
-    PollBrightness(vm, laser, poll)
+    PollBrightness(vm, notches != null, poll)
     val first = remember { FocusRequester() }
     val personalizeFocus = remember { FocusRequester() }
     val networkFocus = remember { FocusRequester() }
@@ -293,7 +293,7 @@ private fun MainPage(
             VolumeRow(vm, cameFrom)
             Spacer(Modifier.height(6.dp))
         }
-        if (showsBrightness) BrightnessRow(vm, laser)
+        if (showsBrightness) BrightnessRow(vm, notches)
 
         Spacer(Modifier.height(6.dp))
         MenuRow(
@@ -605,11 +605,11 @@ private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester) {
 }
 
 @Composable
-private fun PollBrightness(vm: HomeViewModel, laser: Boolean, enabled: Boolean) {
+private fun PollBrightness(vm: HomeViewModel, native: Boolean, enabled: Boolean) {
     val context = LocalContext.current
     val xgimi = remember { SystemProbe.xgimiBrightnessLevel() != null }
-    LaunchedEffect(xgimi, laser, enabled) {
-        if (!enabled || (!xgimi && !laser)) return@LaunchedEffect
+    LaunchedEffect(xgimi, native, enabled) {
+        if (!enabled || (!xgimi && !native)) return@LaunchedEffect
         if (xgimi) vm.discoverBrightnessBoost()
         while (isActive) {
             delay(700)
@@ -619,7 +619,7 @@ private fun PollBrightness(vm: HomeViewModel, laser: Boolean, enabled: Boolean) 
 }
 
 @Composable
-private fun BrightnessRow(vm: HomeViewModel, laser: Boolean) {
+private fun BrightnessRow(vm: HomeViewModel, notches: Int?) {
     val context = LocalContext.current
     val xgimi = remember { SystemProbe.xgimiBrightnessLevel() != null }
     val level = vm.brightness
@@ -634,11 +634,11 @@ private fun BrightnessRow(vm: HomeViewModel, laser: Boolean) {
             level = level,
             value = when {
                 vm.brightnessBoost == true -> "10+"
-                laser -> Math.round(level * HisenseLaserPanel.LEVEL_MAX).toString()
+                notches != null -> Math.round(level * notches).toString()
                 else -> Math.round(level * 100).toString()
             },
             steps = when {
-                laser -> HisenseLaserPanel.LEVEL_MAX
+                notches != null -> notches
                 xgimi -> SystemProbe.xgimiBrightnessMax
                 else -> 20
             },

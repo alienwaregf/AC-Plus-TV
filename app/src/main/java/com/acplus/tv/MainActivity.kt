@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
         DiagLog.i("onCreate before the user is unlocked; ${if (started) "left to" else "could not start"} ${fallback.packageName}/${fallback.name}")
         if (started) {
             handedOverAtBoot = true
+            closingItself = true
             finish()
             watchHandOver(applicationContext)
         }
@@ -216,6 +217,7 @@ class MainActivity : ComponentActivity() {
         DiagLog.i("started as ${started.categories} in task $taskId; reopening as Home")
         return runCatching {
             startActivity(again)
+            closingItself = true
             finishAndRemoveTask()
             true
         }.getOrDefault(false)
@@ -375,7 +377,13 @@ class MainActivity : ComponentActivity() {
         com.acplus.tv.ui.weather.trimWeatherBitmapCache()
     }
 
+    private var closingItself = false
+
     override fun onDestroy() {
+        if (isFinishing && !isChangingConfigurations && !closingItself) {
+            DiagLog.i("Home closed from outside")
+            HomeGuardService.onAerialHomeRemoved()
+        }
         if (locked) runCatching { unregisterReceiver(unlocked) }
         runCatching { unregisterReceiver(screenOnReceiver) }
         runCatching { unregisterReceiver(externalAppsReceiver) }
@@ -605,6 +613,14 @@ class MainActivity : ComponentActivity() {
 
     private val prepareScreensaver = Runnable {
         if (vm.resumed && !vm.screensaverVisible) lifecycleScope.launch { AerialStart.prepareAhead(this@MainActivity, SAVER_AHEAD_MS) }
+    }
+
+    private val releaseInput = Runnable {
+        if (!vm.resumed || Wallpapers.sourceInput != null) return@Runnable
+        val app = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (vm.resumed) HisenseSources.releaseToAndroid(app)
+        }
     }
 
     private val endHomeBounce = Runnable {
@@ -880,6 +896,11 @@ class MainActivity : ComponentActivity() {
             }, FALLBACK_FOCUS_MS)
         }
         GuardSetup.rebindForJmgoKeys(this)
+        if (HisenseSources.switchesThroughTransition(this)) {
+            idleHandler.removeCallbacks(releaseInput)
+            idleHandler.postDelayed(releaseInput, 150)
+            idleHandler.postDelayed(releaseInput, 850)
+        }
     }
 
     override fun onPause() {
@@ -898,6 +919,7 @@ class MainActivity : ComponentActivity() {
         }
         idleHandler.removeCallbacks(showScreensaver)
         idleHandler.removeCallbacks(dreamCheck)
+        idleHandler.removeCallbacks(releaseInput)
         hideScreensaver()
     }
 
@@ -1082,13 +1104,17 @@ class MainActivity : ComponentActivity() {
 
         fun bringBackIntent(context: Context): Intent {
             val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            val intent = if (hidesStandardTasks(context) && isSystemHome(context)) {
+            val intent = if ((hidesStandardTasks(context) && isSystemHome(context)) || jmgoHidesStandardTasks(context)) {
                 home.setPackage(context.packageName)
             } else {
                 Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
             }
             return intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         }
+
+        internal fun jmgoHidesStandardTasks(context: Context): Boolean =
+            Build.VERSION.SDK_INT >= 33 &&
+                runCatching { context.packageManager.getPackageInfo("com.jmgo.launcher", 0) }.isSuccess
 
         internal fun hidesStandardTasks(context: Context): Boolean =
             Build.VERSION.SDK_INT >= 33 &&

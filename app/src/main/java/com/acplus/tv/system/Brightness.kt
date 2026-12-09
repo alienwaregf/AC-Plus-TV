@@ -59,10 +59,17 @@ object Brightness {
 
     fun level(context: Context): Float? = level(context, probeSkyworth = true)
 
+    fun notches(context: Context): Int? = when {
+        HisenseLaserPanel.usable(context) -> HisenseLaserPanel.LEVEL_MAX
+        VidaaBacklight.active -> VidaaBacklight.LEVEL_MAX
+        else -> null
+    }
+
     private fun level(context: Context, probeSkyworth: Boolean): Float? {
         SystemProbe.noteXgimiFirmware(context)
         if (SystemProbe.hidesBrightness(context)) return null
         HisenseLaserPanel.level(context)?.let { return it }
+        VidaaBacklight.level(context)?.let { return it }
         SystemProbe.xgimiBrightnessLevel()?.let { return it }
         // JMGO projectors: the light engine's level from the firmware middleware. Writing
         // screen_brightness there is accepted and the picture does not move (issue #1887).
@@ -110,6 +117,10 @@ object Brightness {
             val next = HisenseLaserPanel.step(current, direction)
             HisenseLaserPanel.setLevel(context, next)
             return next
+        }
+        VidaaBacklight.level(context)?.let { current ->
+            val next = VidaaBacklight.step(current, direction)
+            return if (VidaaBacklight.setLevel(context, next)) next else current
         }
         SystemProbe.xgimiBrightnessLevel()?.let { current ->
             val next = xgimiStep(current, direction) ?: return current

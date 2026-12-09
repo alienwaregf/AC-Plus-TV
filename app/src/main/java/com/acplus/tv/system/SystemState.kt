@@ -246,6 +246,10 @@ object SystemProbe {
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName(SKYWORTH_DIGITAL_SETTINGS, "$SKYWORTH_DIGITAL_SETTINGS.activity.MainActivity")),
             // Baofeng AML_T962 (issue #1339): see BAOFENG_SETTINGS.
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName(BAOFENG_SETTINGS, "$BAOFENG_SETTINGS.MainActivity")),
+            // Fire OS 8 (Amazon AFTTOR001, Panasonic-built, Android 11): ACTION_SETTINGS lands on a
+            // CTS stub that sends Home to Amazon's launcher; MainSettingsActivity is the real page (#1947).
+            Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_SETTINGS")
+                .setComponent(ComponentName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.MainSettingsActivity")),
             Intent(Settings.ACTION_SETTINGS),
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.konka.systemsetting", "com.konka.systemsetting.MainActivity")),
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName(

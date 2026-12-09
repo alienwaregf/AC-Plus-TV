@@ -179,8 +179,12 @@ internal object FilmKeyFrame {
 
     private class Decoded(val bitmap: Bitmap, val codec: String, val decodeMs: Long, val convertMs: Long)
 
-    private val installedCodecs: Set<String>? by lazy {
-        runCatching { MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.filter { !it.isEncoder }.map { it.name }.toSet() }.getOrNull()
+    private val installedCodecs: Map<String, Set<String>>? by lazy {
+        runCatching {
+            MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
+                .filter { !it.isEncoder }
+                .associate { info -> info.name to info.supportedTypes.map { it.lowercase() }.toSet() }
+        }.getOrNull()
     }
 
     private val decoders = mapOf(
@@ -189,15 +193,22 @@ internal object FilmKeyFrame {
         MimeTypes.VIDEO_AV1 to listOf("c2.android.av1.decoder", "c2.android.av1-dav1d.decoder"),
     )
 
+    internal fun softwareDecoders(mime: String, listed: Map<String, Set<String>>?): List<String> {
+        val known = decoders[mime].orEmpty()
+        if (listed == null) return known
+        val type = mime.lowercase()
+        val others = listed.filter { (name, types) ->
+            name !in known && type in types && (name.startsWith("OMX.google.") || name.startsWith("c2.android."))
+        }.keys.sorted()
+        return known.filter { it in listed } + others
+    }
+
     private fun decodeSample(sample: Sample, w: Int, h: Int): Decoded {
         val started = SystemClock.elapsedRealtime()
         val mime = sample.format.sampleMimeType!!
-        val names = decoders[mime] ?: error("no software decoder for $mime")
         var codec: MediaCodec? = null
         var name = ""
-        val listed = installedCodecs
-        for (n in names) {
-            if (listed != null && n !in listed) continue
+        for (n in softwareDecoders(mime, installedCodecs)) {
             codec = runCatching { MediaCodec.createByCodecName(n) }.getOrNull()
             if (codec != null) { name = n; break }
         }
