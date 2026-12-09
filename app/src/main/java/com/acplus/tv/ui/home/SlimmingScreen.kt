@@ -210,6 +210,7 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
                         modifier = Modifier.padding(top = 10.dp),
                     )
                 }
+            val canAct = ui.adbAuthorized == true
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(top = 8.dp).suppressBringIntoView().onFocusChanged {
@@ -220,36 +221,36 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
                         SlimmingChoice(
                             stringResource(R.string.slimming_disable_recommended),
                             focusRequester = firstRequester,
-                            onClick = { ui.confirm = SlimmingConfirm.DISABLE },
+                            onClick = { if (!ui.busy) ui.confirm = SlimmingConfirm.DISABLE },
                             modifier = Modifier.weight(1f),
                             onKey = scrollTop,
-                            enabled = !ui.busy && ui.adbAuthorized == true,
+                            enabled = canAct,
                         )
                     }
                     if (ui.showPick) {
                         SlimmingChoice(
                             stringResource(R.string.slimming_pick),
                             focusRequester = pickRequester,
-                            onClick = { cb.onPick() },
+                            onClick = { if (!ui.busy) cb.onPick() },
                             modifier = Modifier.weight(1f),
                             onKey = scrollTop,
-                            enabled = !ui.busy && ui.adbAuthorized == true,
+                            enabled = canAct,
                         )
                     }
                     if (ui.recommended.isNotEmpty() || ui.optional.isNotEmpty()) {
                         SlimmingChoice(
                             stringResource(R.string.slimming_restore),
                             focusRequester = restoreRequester,
-                            onClick = { ui.confirm = SlimmingConfirm.RESTORE },
+                            onClick = { if (!ui.busy) ui.confirm = SlimmingConfirm.RESTORE },
                             modifier = Modifier.weight(1f),
                             onKey = scrollTop,
-                            enabled = !ui.busy && ui.adbAuthorized == true,
+                            enabled = canAct,
                         )
                     }
-                    SlimmingChoice(ui.dailyText, onClick = { cb.onDailyToggle() }, modifier = Modifier.weight(1f), onKey = scrollTop, enabled = !ui.busy && ui.adbAuthorized == true)
+                    SlimmingChoice(ui.dailyText, onClick = { if (!ui.busy) cb.onDailyToggle() }, modifier = Modifier.weight(1f), onKey = scrollTop, enabled = canAct)
                 }
             if (ui.showRetry) {
-                SlimmingChoice(stringResource(R.string.slimming_retry), onClick = { cb.onRetry() }, modifier = Modifier.suppressBringIntoView(), enabled = !ui.busy)
+                SlimmingChoice(stringResource(R.string.slimming_retry), onClick = { if (!ui.busy) cb.onRetry() }, modifier = Modifier.suppressBringIntoView(), enabled = true)
             }
             if (ui.recommended.isNotEmpty() || ui.optional.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -276,12 +277,12 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Box(Modifier.weight(1f)) {
                             ui.recommended.getOrNull(i)?.let { row ->
-                                SlimmingRow(row, onClick = { cb.onRow(row.pkg) }, enabled = !ui.busy && ui.adbAuthorized == true)
+                                SlimmingRow(row, onClick = { if (!ui.busy) cb.onRow(row.pkg) }, enabled = canAct)
                             }
                         }
                         Box(Modifier.weight(1f)) {
                             ui.optional.getOrNull(i)?.let { row ->
-                                SlimmingRow(row, onClick = { cb.onRow(row.pkg) }, enabled = !ui.busy && ui.adbAuthorized == true)
+                                SlimmingRow(row, onClick = { if (!ui.busy) cb.onRow(row.pkg) }, enabled = canAct)
                             }
                         }
                     }

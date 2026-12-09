@@ -350,8 +350,12 @@ public final class SystemSlimmingActivity extends ComponentActivity {
     }
 
     private static void replaceRows(List<Row> list, List<Row> rows) {
-        list.clear();
-        list.addAll(rows);
+        if (list.size() == rows.size()) {
+            for (int i = 0; i < rows.size(); i++) list.set(i, rows.get(i));
+        } else {
+            list.clear();
+            list.addAll(rows);
+        }
     }
 
     // Same per-row lookup the old refreshStateList() did, but it builds a
