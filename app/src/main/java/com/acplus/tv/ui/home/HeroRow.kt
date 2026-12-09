@@ -3,10 +3,8 @@ package com.acplus.tv.ui.home
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.Shader
 import android.util.LruCache
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -119,7 +117,7 @@ internal object HeroPosters {
         synchronized(lockObj) {
             if (java.io.File(dir, "$stem.jpg").exists() && java.io.File(dir, "$stem.frost.png").exists()) return
             try {
-                val still = downloadCover(url, w, h)?.let { bakeScrims(it) } ?: return
+                val still = downloadCover(url, w, h) ?: return
                 val frost = Images.frost(still)
                 writeBaked(key, still, frost)
                 still.recycle()
@@ -150,7 +148,7 @@ internal object HeroPosters {
             synchronized(cache) { cache.get(key)?.let { return it.still } }
             try {
                 val entry = readBaked(key, w, h) ?: run {
-                    val still = downloadCover(url, w, h)?.let { bakeScrims(it) } ?: return null
+                    val still = downloadCover(url, w, h) ?: return null
                     val frost = Images.frost(still)
                     writeBaked(key, still, frost)
                     Entry(still, frost)
@@ -164,38 +162,6 @@ internal object HeroPosters {
                 inFlight.remove(key, lockObj)
             }
         }
-    }
-
-    private fun bakeScrims(src: Bitmap): Bitmap {
-        val b = if (src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true)
-        if (b !== src) src.recycle()
-        val w = b.width.toFloat()
-        val h = b.height.toFloat()
-        val c = Canvas(b)
-        val p = Paint(Paint.DITHER_FLAG)
-        p.shader = LinearGradient(
-            0f, 0f, w * 0.75f, 0f,
-            intArrayOf(0xCC000000.toInt(), 0x66000000, 0x00000000),
-            null, Shader.TileMode.CLAMP,
-        )
-        c.drawRect(0f, 0f, w * 0.75f, h, p)
-        p.shader = LinearGradient(
-            0f, 0f, 0f, h,
-            intArrayOf(0x14000000, 0x40000000, 0xB3000000.toInt()),
-            null, Shader.TileMode.CLAMP,
-        )
-        c.drawRect(0f, 0f, w, h, p)
-        topShade(c, w, h)
-        return b
-    }
-
-    private fun topShade(c: Canvas, w: Float, h: Float) {
-        val p = Paint(Paint.DITHER_FLAG)
-        p.shader = LinearGradient(
-            0f, 0f, 0f, h * 0.2f,
-            0x66000000, 0x00000000, Shader.TileMode.CLAMP,
-        )
-        c.drawRect(0f, 0f, w, h * 0.2f, p)
     }
 
     private fun downloadCover(url: String, w: Int, h: Int): Bitmap? {
