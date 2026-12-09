@@ -176,6 +176,8 @@ class LayoutStore(context: Context) {
 
 private object Defaults {
     private val preferred = listOf(
+        "com.acplus.tv.weather",
+        "com.acplus.tv.store",
         "com.ktcp.video",
         "com.gitvdemo.video",
         "com.cibn.tv",
