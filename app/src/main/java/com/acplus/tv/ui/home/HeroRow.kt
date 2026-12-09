@@ -2,6 +2,7 @@ package com.acplus.tv.ui.home
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -233,7 +234,8 @@ internal object TitleLogos {
 
     fun load(url: String): Bitmap? {
         synchronized(cache) { cache.get(url)?.let { return it } }
-        val bmp = downloadBitmap(url) ?: return null
+        val raw = downloadBitmap(url) ?: return null
+        val bmp = addDropShadow(raw, radiusFraction = 0.045f, minRadius = 6f, maxRadius = 28f, alpha = 205)
         synchronized(cache) {
             cache.get(url)?.let { bmp.recycle(); return it }
             cache.put(url, bmp)
@@ -255,7 +257,8 @@ internal object ProviderLogos {
 
     fun load(url: String): Bitmap? {
         synchronized(cache) { cache.get(url)?.let { return it } }
-        val bmp = downloadBitmap(url, 256) ?: return null
+        val raw = downloadBitmap(url, 256) ?: return null
+        val bmp = addDropShadow(raw, radiusFraction = 0.06f, minRadius = 3f, maxRadius = 10f, alpha = 175)
         synchronized(cache) {
             cache.get(url)?.let { bmp.recycle(); return it }
             cache.put(url, bmp)
@@ -266,6 +269,42 @@ internal object ProviderLogos {
     fun trimMemory() {
         synchronized(cache) { cache.evictAll() }
     }
+}
+
+private fun addDropShadow(
+    src: Bitmap,
+    radiusFraction: Float,
+    minRadius: Float,
+    maxRadius: Float,
+    alpha: Int,
+): Bitmap {
+    val radius = (src.height * radiusFraction).coerceIn(minRadius, maxRadius)
+    val dy = (radius * 0.35f).coerceAtLeast(2f)
+    val pad = (radius * 1.4f + dy).roundToInt()
+    val blurPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+    }
+    val offset = IntArray(2)
+    val mask = try {
+        src.extractAlpha(blurPaint, offset)
+    } catch (_: Throwable) {
+        return src
+    }
+    val out = try {
+        Bitmap.createBitmap(src.width + pad * 2, src.height + pad * 2, Bitmap.Config.ARGB_8888)
+    } catch (_: Throwable) {
+        mask.recycle()
+        return src
+    }
+    val c = Canvas(out)
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        color = android.graphics.Color.argb(alpha, 0, 0, 0)
+    }
+    c.drawBitmap(mask, pad + offset[0].toFloat(), pad + offset[1].toFloat() + dy, shadowPaint)
+    c.drawBitmap(src, pad.toFloat(), pad.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
+    mask.recycle()
+    src.recycle()
+    return out
 }
 
 
