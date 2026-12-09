@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.acplus.tv.R
+import com.acplus.tv.STORE_TILE_KEY
 import com.acplus.tv.WEATHER_TILE_KEY
 import com.acplus.tv.apps.AppEntry
 import com.acplus.tv.apps.CustomIcons
@@ -247,13 +248,14 @@ fun AppMenu(
                                 if (customIcon) {
                                     MenuRow(Glyph.Photo, stringResource(R.string.menu_reset_icon), { onResetIcon(shownApp.key) })
                                 }
-                                // The weather tile has no real package: App Info would open
+                                // Synthetic built-in tiles have no real package: App Info would open
                                 // system settings for a package that does not exist.
-                                if (shownApp.shortcut == null && shownApp.key != WEATHER_TILE_KEY) MenuRow(Glyph.Info, stringResource(R.string.menu_info), { onInfo(shownApp.key) })
+                                val isSynthetic = shownApp.key == WEATHER_TILE_KEY || shownApp.key == STORE_TILE_KEY
+                                if (shownApp.shortcut == null && !isSynthetic) MenuRow(Glyph.Info, stringResource(R.string.menu_info), { onInfo(shownApp.key) })
                             }
-                            // The weather tile must never become the boot target: there is no
+                            // Synthetic built-in tiles must never become the boot target: there is no
                             // activity to launch when the TV turns on.
-                            if (shownApp.key != WEATHER_TILE_KEY) {
+                            if (shownApp.key != WEATHER_TILE_KEY && shownApp.key != STORE_TILE_KEY) {
                                 val boots = shownApp.source?.let { it.id == AerialSettings.bootSource } ?: (shownApp.key == AerialSettings.bootApp)
                                 MenuRow(
                                     if (boots) Glyph.Check else Glyph.Power,

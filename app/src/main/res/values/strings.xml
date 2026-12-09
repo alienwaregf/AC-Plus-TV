@@ -376,4 +376,6 @@
     <string name="slimming_disable_not_accepted">Debugging permission wasn\'t accepted on the TV.</string>
     <string name="slimming_disable_failed">Deactivate failed: %1$s</string>
     <string name="slimming_toast_not_installed">Not installed %1$s, skipped</string>
+    <string name="store_title">App Store</string>
+    <string name="store_subtitle">Official direct downloads · Auto update check</string>
 </resources>

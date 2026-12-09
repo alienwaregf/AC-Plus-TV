@@ -72,6 +72,7 @@ sealed interface Overlay {
     data object HiddenApps : Overlay
     data class Wallpaper(val focus: WallpaperFocus = WallpaperFocus.Default) : Overlay
     data object Weather : Overlay
+    data object QuickStore : Overlay
     data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
 }
 
@@ -88,6 +89,7 @@ private const val LEADING_TILES = 13
 // page sees it through AppCatalog.home. It has no real package, so the app
 // menu hides the rows that need one (App Info, Open When TV Turns On).
 const val WEATHER_TILE_KEY = "com.acplus.tv.weather"
+const val STORE_TILE_KEY = "com.acplus.tv.store"
 
 private val BOOT_CATCH_UP_MS = listOf(60_000L, 180_000L)
 
@@ -247,7 +249,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // borrow a library picture; refresh() only keeps the pictures of the
         // packages it is given, so without this the borrowed picture is
         // deleted on every reload and the pick falls back to the tile's own art.
-        val installed = all.mapTo(HashSet()) { it.packageName }.also { it += WEATHER_TILE_KEY }
+        val installed = all.mapTo(HashSet()) { it.packageName }.also {
+            it += WEATHER_TILE_KEY
+            it += STORE_TILE_KEY
+        }
         viewModelScope.launch {
             if (IconLibrary.refresh(installed)) IconLibrary.changed()
         }
@@ -305,7 +310,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // users find it last and drag it where they want; on a fresh install
         // it is sorted with the rest by Defaults.comparator.
         val weather = weatherTileEntry().let { e -> AppNames.of(e.key)?.let { e.copy(label = it) } ?: e }
-        val arrangement = store.arrange(named + pinned + weather) { folder, inside ->
+        val storeTile = storeTileEntry().let { e -> AppNames.of(e.key)?.let { e.copy(label = it) } ?: e }
+        val arrangement = store.arrange(named + pinned + weather + storeTile) { folder, inside ->
             val shown = inside.take(9).map { it.art }
             val art = folderArt[folder.id]?.takeIf { (made, _) -> made.size == shown.size && made.indices.all { made[it] === shown[it] } }?.second
                 ?: TileArtFactory.forFolder(shown).also { folderArt[folder.id] = shown to it }
@@ -371,6 +377,39 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             weatherTileIconStamp = iconStamp
         }
         return weatherTileCache!!
+    }
+
+    private var storeTileCache: AppEntry? = null
+    private var storeTileW = 0
+    private var storeTileIconStamp = 0L
+
+    private fun storeTileEntry(): AppEntry {
+        val iconStamp = CustomIcons.stamp(STORE_TILE_KEY) + IconLibrary.stamp(STORE_TILE_KEY)
+        if (storeTileCache == null || storeTileW != TileArtFactory.W || iconStamp != storeTileIconStamp) {
+            val custom = CustomIcons.load(STORE_TILE_KEY)
+            val library = if (custom == null && IconLibrary.pick(STORE_TILE_KEY) == IconLibrary.Pick.Library) IconLibrary.load(STORE_TILE_KEY) else null
+            val art = custom?.let {
+                runCatching { TileArtFactory.fromBanner(BitmapDrawable(Resources.getSystem(), it)) }.getOrNull()
+            }
+                ?: library?.let {
+                    runCatching { TileArtFactory.fromBanner(BitmapDrawable(Resources.getSystem(), it)) }.getOrNull()
+                }
+                ?: run {
+                    val bmp = com.acplus.tv.store.QuickStore.buildStoreTileBanner(TileArtFactory.W, TileArtFactory.H)
+                    TileArtFactory.fromBanner(BitmapDrawable(Resources.getSystem(), bmp))
+                }
+            storeTileCache = AppEntry(
+                packageName = STORE_TILE_KEY,
+                label = context.getString(R.string.store_title),
+                component = ComponentName("store", STORE_TILE_KEY),
+                leanback = false,
+                removable = false,
+                art = art,
+            )
+            storeTileW = TileArtFactory.W
+            storeTileIconStamp = iconStamp
+        }
+        return storeTileCache!!
     }
 
     fun entry(key: String): AppEntry? = apps.firstOrNull { it.key == key } ?: folderApps.values.flatten().firstOrNull { it.key == key } ?: hiddenApps.firstOrNull { it.key == key }

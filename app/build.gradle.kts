@@ -38,6 +38,10 @@ android {
         val diag = project.hasProperty("diag")
         buildConfigField("boolean", "DIAG", diag.toString())
         if (diag) versionNameSuffix = "-diag"
+        if (project.hasProperty("testPkg")) {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
     }
 
     // A call newer than minSdk fails the release build (lintVital runs with assembleRelease):

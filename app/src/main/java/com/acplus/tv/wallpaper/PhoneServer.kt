@@ -31,6 +31,7 @@ import com.acplus.tv.settings.FocusStyle
 import com.acplus.tv.Config
 import com.acplus.tv.R
 import com.acplus.tv.SystemSlimmingActivity
+import com.acplus.tv.STORE_TILE_KEY
 import com.acplus.tv.WEATHER_TILE_KEY
 import com.acplus.tv.tmdb.TmdbTrending
 import com.acplus.tv.weather.Weather
@@ -377,7 +378,7 @@ class PhoneServer private constructor(private val context: Context, private val 
     // The weather tile is synthetic: it lives only in AppCatalog.home, never
     // in loaded or pinnedSources, so installed() refuses it. The three icon
     // endpoints below accept it as well; every other endpoint keeps installed().
-    private fun iconTarget(pkg: String) = installed(pkg) || pkg == WEATHER_TILE_KEY
+    private fun iconTarget(pkg: String) = installed(pkg) || pkg == WEATHER_TILE_KEY || pkg == STORE_TILE_KEY
 
     private fun tile(pkg: String, own: Boolean = false): Response {
         val app = (AppCatalog.pinnedSources + AppCatalog.loaded + AppCatalog.folders + AppCatalog.home + AppCatalog.hiddenApps).firstOrNull { it.key == pkg } ?: return text(Response.Status.NOT_FOUND, "")
@@ -397,7 +398,17 @@ class PhoneServer private constructor(private val context: Context, private val 
             // fixed banner) fresh instead — only the own-art part of the
             // rule weatherTileEntry() uses (custom/library picks are
             // handled above).
-            val art = if (pkg == WEATHER_TILE_KEY) weatherOwnArt() else if (isApp && (own || library)) AppCatalog.ownArt(context, app) ?: app.art else app.art
+            val art = when {
+                pkg == WEATHER_TILE_KEY -> weatherOwnArt()
+                pkg == STORE_TILE_KEY -> TileArtFactory.fromBanner(
+                    android.graphics.drawable.BitmapDrawable(
+                        android.content.res.Resources.getSystem(),
+                        com.acplus.tv.store.QuickStore.buildStoreTileBanner(TileArtFactory.W, TileArtFactory.H),
+                    )
+                )
+                isApp && (own || library) -> AppCatalog.ownArt(context, app) ?: app.art
+                else -> app.art
+            }
             TileArtFactory.flatten(art)
         }
         val out = ByteArrayOutputStream()
@@ -581,7 +592,7 @@ class PhoneServer private constructor(private val context: Context, private val 
     private fun text(status: Response.Status, msg: String) = newFixedLengthResponse(status, "text/plain; charset=utf-8", msg)
 
     companion object {
-        const val PORT = 8799
+        val PORT = if (com.acplus.tv.BuildConfig.APPLICATION_ID.endsWith(".test")) 8798 else 8799
         private const val TAG = "AerialPhone"
         private const val MAX_UPLOAD = 200L * 1024 * 1024
         private const val FOLDER_NAME_MAX = 24

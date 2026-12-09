@@ -79,6 +79,7 @@ import com.acplus.tv.apps.SourceLooks
 import com.acplus.tv.HomeViewModel
 import com.acplus.tv.Overlay
 import com.acplus.tv.WallpaperFocus
+import com.acplus.tv.STORE_TILE_KEY
 import com.acplus.tv.WEATHER_TILE_KEY
 import com.acplus.tv.R
 import com.acplus.tv.ui.weather.WeatherPage
@@ -991,8 +992,13 @@ fun HomeScreen(
                             onClick = { bounds ->
                                 val mover = moving
                                 if (mover == null) {
-                                    // The weather tile opens the built-in page, not an app.
+                                    // Built-in tiles open their own overlay, not an external app.
                                     if (app.key == WEATHER_TILE_KEY) vm.overlay = Overlay.Weather
+                                    else if (app.key == STORE_TILE_KEY) {
+                                        focusAfterOverlay = app.key
+                                        indexAfterOverlay = index
+                                        vm.overlay = Overlay.QuickStore
+                                    }
                                     else {
                                         val folder = app.folder
                                         if (folder == null) onLaunch(app, bounds)
@@ -1196,6 +1202,7 @@ fun HomeScreen(
             // like a tap on the grid; launching it as an app would fail.
             onLaunch = { app, bounds ->
                 if (app.key == WEATHER_TILE_KEY) vm.overlay = Overlay.Weather
+                else if (app.key == STORE_TILE_KEY) vm.overlay = Overlay.QuickStore
                 else onLaunch(app, bounds)
             },
             onLongPress = { app, bounds -> vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero, inFolder = openFolder) },
@@ -1296,6 +1303,11 @@ fun HomeScreen(
             },
             homeStatus = vm.homeStatus,
             onUpdate = { vm.overlay = Overlay.ControlCenter(CcPage.Update) },
+        )
+
+        QuickStoreDialog(
+            visible = overlay is Overlay.QuickStore,
+            onDismiss = { vm.overlay = Overlay.None },
         )
 
         val pin = overlay as? Overlay.Pin
