@@ -92,6 +92,7 @@ import com.acplus.tv.system.Sounds
 import com.acplus.tv.system.NetKind
 import com.acplus.tv.system.SystemProbe
 import com.acplus.tv.system.HisenseSources
+import com.acplus.tv.system.HisiliconTpvSources
 import com.acplus.tv.system.KonkaSources
 import com.acplus.tv.system.WhaleyBoot
 import com.acplus.tv.system.WhaleyCecSwitch
@@ -959,6 +960,7 @@ class MainActivity : ComponentActivity() {
         }
         try {
             FilmAfterInput.noteOpened(this, app.launchIntent())
+            if (HisiliconTpvSources.open(this, app.launchIntent())) return
             if (HisenseSources.open(this, app.launchIntent())) return
             startActivity(settingsLaunchIntent(this, app.launchIntent()), options)
         } catch (e: Exception) {
@@ -1004,6 +1006,7 @@ class MainActivity : ComponentActivity() {
 
     private fun open(intent: Intent) {
         FilmAfterInput.noteOpened(this, intent)
+        if (HisiliconTpvSources.open(this, intent)) return
         if (KonkaSources.needsSwitch(intent)) {
             val app = applicationContext
             kotlin.concurrent.thread(name = "AerialKonkaInput") {
