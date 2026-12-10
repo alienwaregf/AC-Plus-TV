@@ -1,6 +1,8 @@
 package com.acplus.tv.ui.home
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -26,7 +28,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 
 // Plays a YouTube trailer inline in the hero, muted, via the IFrame API.
 // The WebView stays invisible until the player reports PLAYING, so a failed
@@ -227,20 +231,86 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
 }
 
 @SuppressLint("SetJavaScriptEnabled")
+private const val MIN_WEBVIEW_MAJOR = 90
+private const val WEBVIEW_FALLBACK_TIMEOUT_MS = 12_000L
+
+@Volatile
+private var cachedWebViewMajor: Int = -1
+
+private fun webViewMajorVersion(context: Context): Int {
+    val cached = cachedWebViewMajor
+    if (cached >= 0) return cached
+    val major = runCatching {
+        val pkgVer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WebView.getCurrentWebViewPackage()?.versionName
+        } else null
+        val fromPkg = pkgVer?.substringBefore('.')?.toIntOrNull()
+        if (fromPkg != null && fromPkg > 0) {
+            fromPkg
+        } else {
+            val ua = WebSettings.getDefaultUserAgent(context)
+            Regex("""Chrome/(\d+)""").find(ua)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        }
+    }.getOrDefault(0)
+    cachedWebViewMajor = major
+    Log.i(TAG, "detected system WebView major=$major (min=$MIN_WEBVIEW_MAJOR)")
+    return major
+}
+
 @Composable
 internal fun TrailerPlayer(
     trailerKey: String,
     originalLanguage: String = "",
     modifier: Modifier = Modifier,
     muted: Boolean = true,
-    // Paused when the user is deep in the app grid (2nd row and below):
-    // the hero has scrolled away, so the video stops in place and resumes
-    // on return. On the 1st app row (dock) the hero is still visible, so
-    // the video keeps playing, only muted -- it is NOT paused there.
     paused: Boolean = false,
     backgrounded: Boolean = false,
     onPlayingChanged: (Boolean) -> Unit = {},
     onEnded: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val initialNative = remember(context) { webViewMajorVersion(context) < MIN_WEBVIEW_MAJOR }
+    var useNative by remember(trailerKey, initialNative) { mutableStateOf(initialNative) }
+    if (useNative) {
+        NativeTrailerPlayer(
+            trailerKey = trailerKey,
+            originalLanguage = originalLanguage,
+            modifier = modifier,
+            muted = muted,
+            paused = paused,
+            backgrounded = backgrounded,
+            onPlayingChanged = onPlayingChanged,
+            onEnded = onEnded,
+        )
+    } else {
+        WebViewTrailerPlayer(
+            trailerKey = trailerKey,
+            originalLanguage = originalLanguage,
+            modifier = modifier,
+            muted = muted,
+            paused = paused,
+            backgrounded = backgrounded,
+            onPlayingChanged = onPlayingChanged,
+            onEnded = onEnded,
+            onFallbackToNative = {
+                Log.i(TAG, "fallback to native ExoPlayer key=$trailerKey")
+                useNative = true
+            },
+        )
+    }
+}
+
+@Composable
+internal fun WebViewTrailerPlayer(
+    trailerKey: String,
+    originalLanguage: String = "",
+    modifier: Modifier = Modifier,
+    muted: Boolean = true,
+    paused: Boolean = false,
+    backgrounded: Boolean = false,
+    onPlayingChanged: (Boolean) -> Unit = {},
+    onEnded: () -> Unit = {},
+    onFallbackToNative: () -> Unit = {},
 ) {
     // The WebView stays invisible until the video has actually started
     // (hasPlayed), then fades in over 900ms. Before PLAYING the still
@@ -262,6 +332,7 @@ internal fun TrailerPlayer(
     // recomposition never leaves the bridge calling a stale lambda.
     val latestPlayingChanged = rememberUpdatedState(onPlayingChanged)
     val latestEnded = rememberUpdatedState(onEnded)
+    val latestFallback = rememberUpdatedState(onFallbackToNative)
     val latestMuted = rememberUpdatedState(muted)
     // The dispose log below runs once and would otherwise read the `playing`
     // value captured at first composition (always false).
@@ -295,6 +366,16 @@ internal fun TrailerPlayer(
     LaunchedEffect(backgrounded) {
         val v = holder.view ?: return@LaunchedEffect
         if (backgrounded) v.onPause() else v.onResume()
+    }
+    // If WebView fails to start playback within 12s while visible and unpaused,
+    // fall back to native ExoPlayer (covers old/broken WebViews that stall silently).
+    LaunchedEffect(hasPlayed, paused, backgrounded) {
+        if (hasPlayed || paused || backgrounded) return@LaunchedEffect
+        delay(WEBVIEW_FALLBACK_TIMEOUT_MS)
+        if (!hasPlayed) {
+            Log.i(TAG, "WebView start timeout (${WEBVIEW_FALLBACK_TIMEOUT_MS}ms) key=$trailerKey")
+            latestFallback.value()
+        }
     }
     val bridgeHolder = remember { arrayOfNulls<TrailerBridge>(1) }
     DisposableEffect(Unit) {
@@ -407,6 +488,9 @@ internal fun TrailerPlayer(
                             if (playing) {
                                 playing = false
                                 latestPlayingChanged.value(false)
+                            }
+                            if (!hasPlayed) {
+                                latestFallback.value()
                             }
                         },
                         onReadyAction = {
