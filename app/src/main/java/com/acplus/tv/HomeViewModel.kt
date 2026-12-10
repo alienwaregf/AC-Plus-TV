@@ -76,7 +76,7 @@ sealed interface Overlay {
     data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
 }
 
-enum class CcPage { Main, Inputs, InputSettings, Setup, Update }
+enum class CcPage { Main, Inputs, InputSettings, Update }
 
 enum class ControlCenterFocus { Default, Personalize }
 
@@ -195,7 +195,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val status = SystemProbe.homeStatus(context)
             if (status == HomeStatus.NotDefault && !granted && (overlay != Overlay.None || screensaverVisible)) return@launch
             prefs.edit().putBoolean("setup_offered", true).apply()
-            if (status == HomeStatus.NotDefault && !granted) overlay = Overlay.ControlCenter(CcPage.Setup)
+            if (status == HomeStatus.NotDefault && !granted) overlay = Overlay.ControlCenter(CcPage.Main)
         }
     }
 

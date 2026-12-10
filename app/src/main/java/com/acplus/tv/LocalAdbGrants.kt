@@ -86,7 +86,7 @@ object LocalAdbGrants {
         )
     }
 
-    fun grantHomeGuard(
+    fun setupDefaultHome(
         context: Context,
         onWaiting: () -> Unit,
         onResult: (Boolean, String) -> Unit,
@@ -96,41 +96,33 @@ object LocalAdbGrants {
             context = app,
             onWaiting = onWaiting,
             action = { adb, pkg ->
-                val svc = "$pkg/com.acplus.tv.guard.HomeGuardService"
                 adb.shell("appops set $pkg ACCESS_RESTRICTED_SETTINGS allow")
-                val cur = adb.shell("settings get secure enabled_accessibility_services")
-                val merged = mergeColonList(cur, svc)
-                adb.shell("settings put secure enabled_accessibility_services \"$merged\"")
+                // 1. 设为默认主屏幕（Android 7+ set-home-activity & Android 10+ role）
+                adb.shell("cmd package set-home-activity $pkg/com.acplus.tv.MainActivity")
+                adb.shell("cmd role add-role-holder android.app.role.HOME $pkg")
+                // 2. 开启无障碍桌面守护（保留其他已有无障碍服务）
+                val accSvc = "$pkg/com.acplus.tv.guard.HomeGuardService"
+                val curAcc = adb.shell("settings get secure enabled_accessibility_services")
+                val mergedAcc = mergeColonList(curAcc, accSvc)
+                adb.shell("settings put secure enabled_accessibility_services \"$mergedAcc\"")
                 adb.shell("settings put secure accessibility_enabled 1")
-                val verify = adb.shell("settings get secure enabled_accessibility_services")
-                if (verify.contains(svc)) true to "已通过本机 ADB 开启桌面守护"
-                else false to "无障碍写入未生效"
-            },
-            onResult = onResult,
-        )
-    }
-
-    fun grantNotificationListener(
-        context: Context,
-        onWaiting: () -> Unit,
-        onResult: (Boolean, String) -> Unit,
-    ) {
-        val app = context.applicationContext
-        runAdb(
-            context = app,
-            onWaiting = onWaiting,
-            action = { adb, pkg ->
-                val svc = "$pkg/com.acplus.tv.guard.RevivalListener"
-                adb.shell("appops set $pkg ACCESS_RESTRICTED_SETTINGS allow")
-                adb.shell("cmd notification allow_listener $svc")
-                val cur = adb.shell("settings get secure enabled_notification_listeners")
-                if (!cur.contains(svc)) {
-                    val merged = mergeColonList(cur, svc)
-                    adb.shell("settings put secure enabled_notification_listeners \"$merged\"")
+                // 3. 开启通知使用权（保留其他已有通知监听）
+                val nlSvc = "$pkg/com.acplus.tv.guard.RevivalListener"
+                adb.shell("cmd notification allow_listener $nlSvc")
+                val curNl = adb.shell("settings get secure enabled_notification_listeners")
+                if (!curNl.contains(nlSvc)) {
+                    val mergedNl = mergeColonList(curNl, nlSvc)
+                    adb.shell("settings put secure enabled_notification_listeners \"$mergedNl\"")
                 }
-                val verify = adb.shell("settings get secure enabled_notification_listeners")
-                if (verify.contains(svc)) true to "已通过本机 ADB 开启通知权限"
-                else false to "通知权限写入未生效"
+                val accOk = adb.shell("settings get secure enabled_accessibility_services").contains(accSvc)
+                val nlOk = adb.shell("settings get secure enabled_notification_listeners").contains(nlSvc)
+                if (accOk && nlOk) {
+                    true to "已设为默认主屏幕并开启桌面守护与通知权限"
+                } else if (accOk || nlOk) {
+                    true to "已执行默认主屏幕与权限设置"
+                } else {
+                    false to "ADB 命令已执行，但系统未生效"
+                }
             },
             onResult = onResult,
         )
