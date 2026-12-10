@@ -114,6 +114,10 @@ object LocalAdbGrants {
                     val mergedNl = mergeColonList(curNl, nlSvc)
                     adb.shell("settings put secure enabled_notification_listeners \"$mergedNl\"")
                 }
+                // 4. 三项系统动画缩放全部调整为 0.5x，操作更跟手
+                adb.shell("settings put global window_animation_scale 0.5")
+                adb.shell("settings put global transition_animation_scale 0.5")
+                adb.shell("settings put global animator_duration_scale 0.5")
                 val accOk = adb.shell("settings get secure enabled_accessibility_services").contains(accSvc)
                 val nlOk = adb.shell("settings get secure enabled_notification_listeners").contains(nlSvc)
                 if (accOk && nlOk) {
