@@ -103,6 +103,7 @@ import com.acplus.tv.wallpaper.AerialFormats
 import com.acplus.tv.wallpaper.ScreensaverMode
 import com.acplus.tv.wallpaper.Wallpapers
 import com.acplus.tv.ui.components.liquidGlass
+import com.acplus.tv.ui.theme.Glyph
 import com.acplus.tv.ui.theme.LocalReducedMotion
 import com.acplus.tv.ui.theme.Motion
 import com.acplus.tv.ui.theme.Type
@@ -1255,6 +1256,20 @@ fun HomeScreen(
             onSourceDevice = { id, device ->
                 closeMenu()
                 SourceLooks.chooseDevice(id, device)
+            },
+            onGrantInstall = { key ->
+                closeMenu()
+                val entry = vm.entry(key)
+                val targetPkg = if (key == STORE_TILE_KEY) appContext.packageName else (entry?.packageName ?: key)
+                val label = if (key == STORE_TILE_KEY) null else entry?.label
+                vm.notify("正在通过本机 ADB 赋予安装权限…", Glyph.Shield)
+                com.acplus.tv.LocalAdbGrants.grantInstallPermission(
+                    context = appContext,
+                    targetPkg = targetPkg,
+                    label = label,
+                    onWaiting = { vm.notify("请在电视弹窗中点击允许 ADB 调试", Glyph.Shield) },
+                    onResult = { ok, msg -> vm.notify(msg, if (ok) Glyph.Check else Glyph.Shield) },
+                )
             },
             onToFolder = { key, id ->
                 val folderKey = vm.putInFolder(key, id)

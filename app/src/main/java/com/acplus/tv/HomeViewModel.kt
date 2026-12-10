@@ -464,6 +464,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun refreshHomeStatus() {
+        val ctx = context
+        viewModelScope.launch {
+            homeStatus = withContext(Dispatchers.Default) { SystemProbe.homeStatus(ctx) }
+        }
+    }
+
     fun bootTargetLabel(): String? {
         AerialSettings.bootApp?.let { pkg -> return entry(pkg)?.label ?: pkg }
         val id = AerialSettings.bootSource ?: return null

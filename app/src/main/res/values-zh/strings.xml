@@ -380,4 +380,5 @@
     <string name="store_subtitle">官方直链下载 · 自动检测更新</string>
     <string name="wp_author_wechat">作者微信</string>
     <string name="wp_buy_coffee">请作者喝咖啡 ☕️</string>
+    <string name="menu_grant_install">赋予安装软件权限</string>
 </resources>

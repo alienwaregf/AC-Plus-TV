@@ -84,6 +84,8 @@ object QuickStore {
         ),
     )
 
+    val storePackages: Set<String> = apps.mapTo(HashSet()) { it.packageName }
+
     val icons = mutableStateMapOf<String, Bitmap>()
     val officialVersions = mutableStateMapOf<String, String>()
     val installedVersions = mutableStateMapOf<String, String?>()

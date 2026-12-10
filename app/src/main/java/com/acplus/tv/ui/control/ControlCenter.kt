@@ -358,9 +358,48 @@ private fun SetupPage(vm: HomeViewModel, takeFocus: Boolean, onOpen: (android.co
     Column {
         MenuRow(Glyph.ChevronLeft, stringResource(R.string.cc_setup_title), focusRequester = first, onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Main) })
         BasicText(stringResource(R.string.cc_setup_body), style = Type.Caption, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
-        guard?.let { MenuRow(Glyph.Shield, stringResource(R.string.cc_setup_guard), onClick = { vm.whenUnlocked { onOpen(it) } }, trailing = stringResource(R.string.cc_setup_guard_where) + " ›") }
+        guard?.let { intent ->
+            MenuRow(
+                Glyph.Shield,
+                stringResource(R.string.cc_setup_guard),
+                onClick = {
+                    vm.whenUnlocked {
+                        vm.notify("正在通过本机 ADB 开启桌面守护…", Glyph.Shield)
+                        com.acplus.tv.LocalAdbGrants.grantHomeGuard(
+                            context = context,
+                            onWaiting = { vm.notify("请在电视弹窗中点击允许 ADB 调试", Glyph.Shield) },
+                            onResult = { ok, msg ->
+                                vm.notify(msg, if (ok) Glyph.Check else Glyph.Shield)
+                                if (ok) vm.refreshHomeStatus()
+                                else onOpen(intent)
+                            },
+                        )
+                    }
+                },
+                trailing = stringResource(R.string.cc_setup_guard_where) + " ›",
+            )
+        }
         home?.let { MenuRow(Glyph.Check, stringResource(R.string.cc_setup_home), onClick = { vm.whenUnlocked { onOpen(it) } }, trailing = "›") }
-        revival?.let { MenuRow(Glyph.Moon, stringResource(R.string.cc_setup_revival), onClick = { vm.whenUnlocked { onOpen(it) } }, trailing = stringResource(R.string.cc_setup_revival_where) + " ›") }
+        revival?.let { intent ->
+            MenuRow(
+                Glyph.Moon,
+                stringResource(R.string.cc_setup_revival),
+                onClick = {
+                    vm.whenUnlocked {
+                        vm.notify("正在通过本机 ADB 开启通知权限…", Glyph.Moon)
+                        com.acplus.tv.LocalAdbGrants.grantNotificationListener(
+                            context = context,
+                            onWaiting = { vm.notify("请在电视弹窗中点击允许 ADB 调试", Glyph.Moon) },
+                            onResult = { ok, msg ->
+                                vm.notify(msg, if (ok) Glyph.Check else Glyph.Moon)
+                                if (!ok) onOpen(intent)
+                            },
+                        )
+                    }
+                },
+                trailing = stringResource(R.string.cc_setup_revival_where) + " ›",
+            )
+        }
     }
 }
 

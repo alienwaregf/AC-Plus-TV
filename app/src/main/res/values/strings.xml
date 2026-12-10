@@ -380,4 +380,5 @@
     <string name="store_subtitle">Official direct downloads · Auto update check</string>
     <string name="wp_author_wechat">Author WeChat</string>
     <string name="wp_buy_coffee">Buy Me a Coffee ☕️</string>
+    <string name="menu_grant_install">Grant Install Permission</string>
 </resources>
