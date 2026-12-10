@@ -231,7 +231,7 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-private const val MIN_WEBVIEW_MAJOR = 90
+private const val MIN_WEBVIEW_MAJOR = 85
 private const val WEBVIEW_FALLBACK_TIMEOUT_MS = 12_000L
 
 @Volatile
