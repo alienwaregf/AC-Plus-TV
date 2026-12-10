@@ -1,6 +1,7 @@
 package com.acplus.tv.apps
 
 import android.content.Context
+import com.acplus.tv.ui.theme.canvasDensity
 
 internal object Dimens {
 
@@ -13,6 +14,12 @@ internal object Dimens {
         floatArrayOf(104.0f, 156.0f, 16.0f, 294.0f),
     )
 
+    fun density(context: Context): Float =
+        canvasDensity(context.resources.displayMetrics)
+
     fun px(context: Context, dp: Float): Int =
-        Math.round(dp * context.resources.displayMetrics.density)
+        Math.round(dp * density(context))
+
+    fun spPx(context: Context, sp: Float): Float =
+        sp * density(context) * context.resources.configuration.fontScale
 }

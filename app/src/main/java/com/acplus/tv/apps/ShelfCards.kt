@@ -125,7 +125,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         setClipChildren(false)
         TmdbAfuseArt.init(context)
         heading = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, Dimens.spPx(context, 11f))
             typeface = Typeface.DEFAULT
             setTextColor(Color.argb(180, 255, 255, 255))
             setSingleLine(true)
@@ -146,7 +146,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     override fun hasOverlappingRendering(): Boolean = false
 
     private fun headingBottomDp(): Float {
-        val hDp = if (heading.height > 0) heading.height / resources.displayMetrics.density else ADAPTIVE_HEADING_H
+        val hDp = if (heading.height > 0) heading.height / Dimens.density(context) else ADAPTIVE_HEADING_H
         return ADAPTIVE_HEADING_TOP + hDp
     }
 
@@ -675,7 +675,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             }
             val titleView = TextView(context).apply {
                 text = show.title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, titleSp)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, Dimens.spPx(context, titleSp))
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
                 setSingleLine(true)
