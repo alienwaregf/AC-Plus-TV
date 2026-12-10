@@ -14,8 +14,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val buildVersionName = "1." + ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
-    .format(DateTimeFormatter.ofPattern("yyyyMMddHHmm"))
+val buildVersionName = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+    .format(DateTimeFormatter.ofPattern("yy.MMddHHmm"))
 
 val buildVersionCode = Duration.between(
     ZonedDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneId.of("Asia/Shanghai")),
