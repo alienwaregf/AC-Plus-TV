@@ -129,6 +129,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             typeface = Typeface.DEFAULT
             setTextColor(Color.argb(180, 255, 255, 255))
             setSingleLine(true)
+            includeFontPadding = false
         }
         addView(heading, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         strip = FrameLayout(context).apply {
