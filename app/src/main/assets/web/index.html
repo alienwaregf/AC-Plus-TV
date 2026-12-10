@@ -39,7 +39,7 @@
   h2 { font-size: 13px; font-weight: 400; color: var(--secondary); margin: 28px 16px 7px; }
   h2.big { font-size: 20px; font-weight: 700; text-transform: none; letter-spacing: -.01em; color: var(--label); margin: 28px 4px 10px; }
   .foot { color: var(--secondary); font-size: 13px; margin: 7px 16px 0; }
-  .foot .link { font-size: 13px; }
+  .foot .link { font-size: 13px; text-decoration: none; }
   #sections .foot { margin: 8px 4px 0; }
   section > .list:first-child, section > .hero:first-child { margin-top: 14px; }
 
@@ -366,7 +366,7 @@
       <button class="link" id="traktClientIdBtn" data-i18n="trakt_key_save"></button>
     </form>
   </div>
-  <p class="foot"><span data-i18n="tmdb_credit"></span></p>
+  <p class="foot"><span data-i18n="tmdb_credit"></span><br><span data-i18n="api_apply_links"></span><a class="link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB ↗</a> · <a class="link" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">OMDb ↗</a> · <a class="link" href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">Trakt ↗</a></p>
 
   <h2 data-i18n="this_tv"></h2>
   <div class="list">
@@ -433,7 +433,7 @@ const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 let state = null, stateJson = '';
 
-const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "g_live", "g_live_sub", "g_auto", "toast_wallpaper", "aria_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_haze", "wx_dust", "wx_sand", "wx_wind", "wx_hail", "wx_sleet", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_pinned", "toast_unpinned", "toast_folder_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "toast_tv_updated", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "ss_videos", "hint_videos", "ss_trending", "ss_system", "hint_trending", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "bg_url_ph", "bg_url_hint", "toast_bg_set", "toast_bg_bad", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "tab_slimming", "slimming_h", "slimming_refresh", "slimming_daily_on", "slimming_daily_off", "slimming_no_list", "slimming_list_line", "wx_source", "wx_source_openmeteo", "slim_cmd_h", "slim_cmd_hint", "slim_cmd_mac", "slim_cmd_win", "slim_cmd_ip", "slim_cmd_mac_sub", "wx_source_qweather", "wx_qw_key_ph", "wx_qw_key_save", "wx_qw_key_saved", "wx_qw_host_ph", "wx_qw_host_save", "wx_qw_host_saved", "wx_qw_credit", "wx_qw_host_link", "tmdb_h", "tmdb_key_ph", "tmdb_key_save", "tmdb_key_saved", "tmdb_key_clear", "tmdb_key_cleared", "confirm_tmdb_key_clear", "tmdb_credit", "omdb_key_ph", "omdb_key_save", "omdb_key_saved", "trakt_key_ph", "trakt_key_save", "trakt_key_saved", "icon_more", "icon_more_hint", "icon_more_fail", "video_err_format", "video_err_room", "video_err_send", "icon_search_ph", "icon_search_none", "yt_subs_ph", "yt_subs_hint", "toast_yt_subs_set", "toast_yt_subs_bad", "yt_mode_subs", "yt_mode_keywords", "yt_kw_ph", "yt_kw_hint", "toast_yt_kw_set", "toast_yt_kw_bad", "toast_yt_subs_bad_input", "toast_yt_kw_bad_input"];
+const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "g_live", "g_live_sub", "g_auto", "toast_wallpaper", "aria_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_haze", "wx_dust", "wx_sand", "wx_wind", "wx_hail", "wx_sleet", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_pinned", "toast_unpinned", "toast_folder_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "toast_tv_updated", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "ss_videos", "hint_videos", "ss_trending", "ss_system", "hint_trending", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "bg_url_ph", "bg_url_hint", "toast_bg_set", "toast_bg_bad", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "tab_slimming", "slimming_h", "slimming_refresh", "slimming_daily_on", "slimming_daily_off", "slimming_no_list", "slimming_list_line", "wx_source", "wx_source_openmeteo", "slim_cmd_h", "slim_cmd_hint", "slim_cmd_mac", "slim_cmd_win", "slim_cmd_ip", "slim_cmd_mac_sub", "wx_source_qweather", "wx_qw_key_ph", "wx_qw_key_save", "wx_qw_key_saved", "wx_qw_host_ph", "wx_qw_host_save", "wx_qw_host_saved", "wx_qw_credit", "wx_qw_host_link", "tmdb_h", "tmdb_key_ph", "tmdb_key_save", "tmdb_key_saved", "tmdb_key_clear", "tmdb_key_cleared", "confirm_tmdb_key_clear", "tmdb_credit", "omdb_key_ph", "omdb_key_save", "omdb_key_saved", "trakt_key_ph", "trakt_key_save", "trakt_key_saved", "icon_more", "icon_more_hint", "icon_more_fail", "video_err_format", "video_err_room", "video_err_send", "icon_search_ph", "icon_search_none", "yt_subs_ph", "yt_subs_hint", "toast_yt_subs_set", "toast_yt_subs_bad", "yt_mode_subs", "yt_mode_keywords", "yt_kw_ph", "yt_kw_hint", "toast_yt_kw_set", "toast_yt_kw_bad", "toast_yt_subs_bad_input", "toast_yt_kw_bad_input", "api_apply_links"];
 const TEXTS = {
  "zh": [
   "屏幕保护程序",
@@ -628,7 +628,204 @@ const TEXTS = {
   "关键词已保存",
   "关键词保存失败",
   "订阅没加上：格式不对，请用 @频道名或频道链接",
-  "关键词没加上：不能带空格"
+  "关键词没加上：不能带空格",
+  "申请 API："
+],
+ "zh-Hant": [
+  "螢幕保護程式",
+  "螢幕保護",
+  "航拍",
+  "焦點樣式",
+  "高對比度",
+  "標準",
+  "天氣",
+  "輸入城市，例如 台北 / 香港 / 廣州",
+  "設定",
+  "回饋問題",
+  "這台電視上 AC+ 有問題，或想讓 AC+ 適配它：複製診斷資訊，貼進 GitHub 的「機型適配」回饋裡。裡面是機型、系統版本、桌面接管狀態、訊號源和日誌，不含帳號、Wi-Fi 名稱、IP 位址和照片。",
+  "顯示診斷資訊",
+  "複製",
+  "去 GitHub 回饋",
+  "播放 Apple TV 航拍影片，畫面會標出所在的地點。",
+  "動態",
+  "航拍和你的影片。航拍在主畫面上一直播放；你的影片預設停 10 秒後播放，按鍵停在目前畫面。",
+  "更多",
+  "已設為電視桌布",
+  "刪除",
+  "晴",
+  "多雲",
+  "陰",
+  "霧",
+  "雨",
+  "雪",
+  "雷雨",
+  "霾",
+  "浮塵",
+  "沙塵",
+  "大風",
+  "冰雹",
+  "雨夾雪",
+  "顯示 {place} 的天氣。",
+  "改回按網路自動定位",
+  "已改回自動定位",
+  "按網路自動定位：{place}。用了代理，或寬頻出口在外地時會定錯，不對的話輸入你所在的城市。",
+  "還沒有定位到。輸入你所在的城市。",
+  "訊號源",
+  "起名字",
+  "電視上已改名",
+  "已置頂",
+  "已取消置頂",
+  "資料夾已改名",
+  "已恢復預設名字",
+  "改名失敗，請重試",
+  "恢復預設圖示",
+  "已恢復預設圖示",
+  "與 Apple TV 預設一致：選取的 App 只放大浮起。",
+  "選取的 App 外面加一圈白色描邊，離得遠也看得清。",
+  "電視上已更新",
+  "傳送失敗，請重試",
+  "已設為 {place}",
+  "沒有找到「{name}」",
+  "設定失敗，請重試",
+  "正在傳送「{label}」的圖示…",
+  "電視上已更換",
+  "這張圖片用不了",
+  "正在收集…",
+  "沒有取到，請重試",
+  "已複製",
+  "請長按文字框全選後複製",
+  "語言",
+  "影片",
+  "離線輪播已新增的影片；沒有可播放的影片時黑屏。",
+  "資深影迷",
+  "待機顯示",
+  "資深影迷輪播，8 秒換一張；沒拉到內容時黑屏。",
+  "我的影片",
+  "新增影片",
+  "可以當螢幕保護，也可以在「動態」桌布裡選。MP4 / MOV，建議 1080p H.264。每段最多 2 GB，所有影片最多佔電視剩餘空間的一半，現在還能放 {room} GB。",
+  "還沒有影片，螢幕保護暫時黑屏。",
+  "刪除「{name}」？",
+  "影片：新增 {n} 段，失敗 {failed} 段",
+  "無法儲存，請檢查影片格式和電視剩餘空間",
+  "正在傳送 {n} / {total}…",
+  "待機顯示：純黑背景，只顯示時鐘。白天白色，晚上暗紅色。",
+  "主畫面",
+  "更多",
+  "目前桌布",
+  "取消",
+  "儲存",
+  "例如 客廳 Apple TV",
+  "給訊號源起個名字，留空恢復預設名字。",
+  "選一張圖片",
+  "輸入背景圖片網址",
+  "類似 Apple TV 的 Top Shelf 圖，建議 16:9；焦點停在這個 App 上時顯示",
+  "背景已儲存",
+  "背景圖片下載失敗",
+  "這台電視",
+  "{n} 個 App",
+  "資料夾名字",
+  "訊號源",
+  "開啟後，這個訊號源會放到主畫面第一個位置；在上面點它可以換圖示、改名字。",
+  "改成你想在電視上看到的名字，留空恢復「{name}」。",
+  "原名：{name}",
+  "和電視上的排列一樣，每排 5 個，第一排就是電視底板上的那一排。按住圖示拖到想放的位置；點一下可以改名、換圖示、放進資料夾或隱藏。",
+  "電視上的主畫面還沒準備好，回到電視的主畫面後再試。",
+  "隱藏的 App",
+  "沒有隱藏的 App。",
+  "家長密碼已開啟：有 {n} 個隱藏的 App，要在電視上輸入密碼後恢復。",
+  "顯示",
+  "從主畫面隱藏",
+  "放進資料夾",
+  "新增資料夾",
+  "移出資料夾",
+  "解散資料夾",
+  "解散「{name}」？裡面的 App 會回到主畫面。",
+  "按住圖示拖曳來調整順序；點一下可以改名、換圖示或移出資料夾。",
+  "已隱藏",
+  "已顯示在主畫面",
+  "已放進「{name}」",
+  "已移出資料夾",
+  "資料夾已解散",
+  "桌布與螢幕保護",
+  "桌布與螢幕保護",
+  "顯示在主畫面",
+  "接入的裝置",
+  "預設",
+  "選一個裝置，電視上這個訊號源的圖示會換成它的樣子，名字也跟著變；自己起的名字會被替換。",
+  "型號",
+  "一直播放",
+  "按鍵也不停，背景壓暗一點；進入下面的 App 時停下。",
+  "在主畫面顯示天氣",
+  "螢幕保護顯示時間",
+  "航拍螢幕保護。時間和地名會不時挪一點位置，避免烙印。",
+  "圖示",
+  "精選圖",
+  "App 內建",
+  "我換的圖片",
+  "已換圖示",
+  "放開即可傳送到電視",
+  "影片加入螢幕保護或動態桌布（MP4、MOV）",
+  "只能傳送影片（MP4、MOV）",
+  "診斷資訊已複製。在 GitHub 開啟的頁面裡，把它貼到「診斷資訊」一欄。",
+  "系統瘦身",
+  "系統瘦身",
+  "重新整理清單",
+  "每天自動重新整理：開",
+  "每天自動重新整理：關",
+  "還沒有清單：先在電視上開啟一次系統瘦身",
+  "清單：{label} · 共 {count} 個應用（{date}）",
+  "天氣來源",
+  "Open-Meteo（免 Key）",
+  "一鍵複製清理指令",
+  "把「替換為你的電視IP」換成電視的實際 IP 再執行；電視上須先開啟 USB 偵錯 / 無線偵錯 / 遠端偵錯，並在指令執行後的彈窗中選擇允許授權",
+  "Mac 終端機",
+  "Windows PowerShell",
+  "替換為你的電視IP",
+  "需已安裝 Homebrew 或 Applite",
+  "和風天氣（需填自己的 Key 與 API Host）",
+  "貼上和風 API Key",
+  "儲存 Key",
+  "Key 已儲存",
+  "貼上 API Host（如 xxx.qweatherapi.com）",
+  "儲存 Host",
+  "Host 已儲存",
+  "天氣資料由和風天氣提供",
+  "在和風控制台查看 API Host ↗",
+  "私人 API，只存在於本機",
+  "貼上 TMDB API Key 或 Read Access Token",
+  "儲存 Key",
+  "Key 已儲存",
+  "清除",
+  "Key 已清除",
+  "確定清除 TMDB Key？清除後海報和劇照不再從 TMDB 拉，要用再重新填。",
+  "資料由您的 API 提供",
+  "貼上 OMDb API Key",
+  "儲存 Key",
+  "Key 已儲存",
+  "貼上 Trakt Client ID",
+  "儲存 ID",
+  "ID 已儲存",
+  "從圖示庫選…",
+  "圖示庫裡所有的圖，任何一張都能給這個 App 用。圖片從官網載入，手機要能上網。",
+  "圖示庫沒載入出來：電視或手機連不上官網。",
+  "這個影片放不了：電視讀不到視訊軌，請換一個 MP4 / MOV 檔案",
+  "電視空間不足，存不下這部影片",
+  "上傳中斷了，請再試一次",
+  "搜尋 App 名稱或套件名稱",
+  "沒有找到。換個叫法試試，或輸入套件名稱。",
+  "輸入頻道連結",
+  "輸入完按 Enter 變成標籤，點標籤在新視窗開啟頻道；最多 30 個，Top Shelf 按時間顯示最新 30 條影片",
+  "訂閱已儲存",
+  "訂閱儲存失敗",
+  "訂閱頻道",
+  "關鍵字",
+  "輸入關鍵字",
+  "輸入完按 Enter 變成標籤；最多 10 個，Top Shelf 按時間顯示最新 30 條影片",
+  "關鍵字已儲存",
+  "關鍵字儲存失敗",
+  "訂閱沒加上：格式不對，請用 @頻道名或頻道連結",
+  "關鍵字沒加上：不能帶空格",
+  "申請 API："
 ],
  "en": [
   "Screensaver",
@@ -823,7 +1020,8 @@ const TEXTS = {
   "Keywords saved",
   "Could not save keywords",
   "Subscription not added: use @handle or a channel link",
-  "Keyword not added: no spaces allowed"
+  "Keyword not added: no spaces allowed",
+  "Get API keys: "
 ]
 };
 const LANGS = Object.keys(TEXTS);
@@ -832,10 +1030,18 @@ const LANG = (() => {
   let saved = null;
   try { saved = localStorage.getItem('aerial-lang'); } catch (e) {}
   const prefs = [asked, saved, ...(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''])];
-  for (const l of prefs) { if (!l) continue; const c = String(l).toLowerCase().split('-')[0]; if (LANGS.includes(c)) return c; }
+  for (const l of prefs) {
+    if (!l) continue;
+    const raw = String(l).trim();
+    if (LANGS.includes(raw)) return raw;
+    const low = raw.toLowerCase();
+    if (low.startsWith('zh-') && /(hant|tw|hk|mo)/.test(low)) return 'zh-Hant';
+    const c = low.split('-')[0];
+    if (LANGS.includes(c)) return c;
+  }
   return 'en';
 })();
-const NAMES = { zh: '中文', en: 'English' };
+const NAMES = { zh: '简体中文', 'zh-Hant': '繁體中文', en: 'English' };
 const I18N = {};
 for (const l of LANGS) { I18N[l] = {}; KEYS.forEach((k, i) => I18N[l][k] = TEXTS[l][i]); }
 function t(key, vars) {
