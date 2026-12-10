@@ -171,9 +171,21 @@ adb -s <电视IP>:5555 install -r ACPlus-TV-Launcher.apk
 
 - **[pengchujin/aerial-tv](https://github.com/pengchujin/aerial-tv)**：Aerial 桌面本体（MIT 协议）。没有它，就没有这个桌面。
 - **[Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv)**：CleanYourTV 瘦身清单数据与思路。电视型号的瘦身清单（如 `sony-bravia-4k-vh2`）来自这个仓库的 `examples/`。
-- **Flow Launcher**：Top Shelf 大卡片的灵感来源（闭源，仅 Releases 发 APK）。
-- **Hume Launcher**：TMDB「资深影迷」轮播的灵感来源。
 - **TMDB / OMDb / Trakt / 和风天气**：片单、评分、预告片、天气数据来源。
 - 壁纸与航拍影片来自 Apple TV 与必应，版权归各自所有者。
+
+---
+
+## 联系与赞赏 ☕️
+
+如果这个桌面让你家电视清爽了不少，欢迎加微信交流，或者请作者喝杯咖啡（完全自愿，软件永久免费开源）：
+
+<div align="center">
+
+| 作者微信 | 请作者喝咖啡（微信） | 请作者喝咖啡（支付宝） |
+| :---: | :---: | :---: |
+| <img src="app/src/main/res/drawable-nodpi/qr_author_wechat.png" width="160" alt="作者微信"> | <img src="app/src/main/res/drawable-nodpi/qr_buy_coffee.png" width="160" alt="微信赞赏"> | <img src="app/src/main/res/drawable-nodpi/qr_buy_coffee_alipay.png" width="160" alt="支付宝赞赏"> |
+
+</div>
 
 <p align="center"><em>本页截图均为电视实拍，套 TCL 115XR90M2 外框展示；界面随版本更新会有变化，以最新版为准</em></p>
