@@ -378,4 +378,6 @@
     <string name="slimming_toast_not_installed">未安装%1$s，跳过</string>
     <string name="store_title">应用市场</string>
     <string name="store_subtitle">官方直链下载 · 自动检测更新</string>
+    <string name="wp_author_wechat">作者微信</string>
+    <string name="wp_buy_coffee">请作者喝咖啡 ☕️</string>
 </resources>
