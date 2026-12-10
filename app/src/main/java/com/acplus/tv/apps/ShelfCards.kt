@@ -58,6 +58,9 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         private const val MORPH_GAP = 24f
         private const val MORPH_ROW_Y = 205f
         private const val MORPH_MS = 260L
+        private const val ADAPTIVE_HEADING_TOP = 40f
+        private const val ADAPTIVE_HEADING_H = 16f
+        private const val ADAPTIVE_V_PAD = 48f
 
         private fun layout(context: Context): Int {
             val name = context.getSharedPreferences("topshelf", Context.MODE_PRIVATE)
@@ -85,6 +88,10 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     private val heading: TextView
     private var layout = 0
     private var scroll = 0f
+    // Dock plate top in dp passed from HomeScreen; when > 0, cards scale
+    // proportionally to fill the vertical band between the top status bar
+    // and the Dock across 4 / 5 / 6 column layouts.
+    private var plateTopDp = 0f
 
     // AfuseKtV morph state. morphWidths holds each card's live width in dp and
     // animates toward morphTargets whenever focus moves; both are poster width
@@ -137,13 +144,64 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
 
     override fun hasOverlappingRendering(): Boolean = false
 
-    private fun cardW(): Float = Dimens.SHELF_LAYOUTS[layout][0]
-    private fun cardH(): Float = Dimens.SHELF_LAYOUTS[layout][1]
+    private fun headingBottomDp(): Float {
+        val hDp = if (heading.height > 0) heading.height / resources.displayMetrics.density else ADAPTIVE_HEADING_H
+        return ADAPTIVE_HEADING_TOP + hDp
+    }
+
+    private fun availH(): Float = (plateTopDp - headingBottomDp() - ADAPTIVE_V_PAD * 2f).coerceIn(150f, 275f)
+
+    private fun adaptiveScale(): Float = if (plateTopDp > 0f) (availH() / 220f).coerceIn(0.85f, 1.32f) else 1f
+
+    private fun morphPosterH(): Float = if (plateTopDp > 0f) availH() else MORPH_POSTER_H
+    private fun morphPosterW(): Float = if (plateTopDp > 0f) morphPosterH() * 2f / 3f else MORPH_POSTER_W
+    private fun morphFocusW(): Float = if (plateTopDp > 0f) morphPosterH() * 16f / 9f else MORPH_FOCUS_W
+    private fun morphGap(): Float = if (plateTopDp > 0f) (morphPosterH() * 0.105f).coerceIn(18f, 28f) else MORPH_GAP
+
+    private fun cardW(): Float = if (plateTopDp > 0f) {
+        if (layout == 0) cardH() * 16f / 9f else Dimens.SHELF_LAYOUTS[layout][0] * adaptiveScale()
+    } else Dimens.SHELF_LAYOUTS[layout][0]
+
+    private fun cardH(): Float = if (plateTopDp > 0f) {
+        if (layout == 0) availH() else Dimens.SHELF_LAYOUTS[layout][1] * adaptiveScale()
+    } else Dimens.SHELF_LAYOUTS[layout][1]
+
     // YouTube Shorts are 9:16, so a Shorts card is as tall as the row and
-    // 9/16 as wide (124dp on the Large layout). Regular cards keep cardW().
+    // 9/16 as wide. Regular cards keep cardW().
     private fun shortW(): Float = cardH() * 9f / 16f
-    private fun cardGap(): Float = Dimens.SHELF_LAYOUTS[layout][2]
+
+    private fun cardGap(): Float = if (plateTopDp > 0f) {
+        if (layout == 0) (cardH() * 0.105f).coerceIn(18f, 28f) else Dimens.SHELF_LAYOUTS[layout][2] * adaptiveScale()
+    } else Dimens.SHELF_LAYOUTS[layout][2]
+
     private fun rowY(): Float = Dimens.SHELF_LAYOUTS[layout][3]
+
+    fun setPlateTop(dp: Float) {
+        if (dp <= 0f || kotlin.math.abs(dp - plateTopDp) < 0.5f) return
+        plateTopDp = dp
+        if (cards.isEmpty()) return
+        if (morphRow) {
+            morphAnim?.cancel()
+            morphAnim = null
+            for (i in morphWidths.indices) {
+                val target = if (isWideCard(i)) morphFocusW() else morphPosterW()
+                morphWidths[i] = target
+                morphTargets[i] = target
+            }
+        }
+        for (i in cards.indices) {
+            val lp = cards[i].layoutParams ?: continue
+            val newW = px(wAt(i))
+            val newH = px(hAt(i))
+            if (lp.width != newW || lp.height != newH) {
+                lp.width = newW
+                lp.height = newH
+                cards[i].layoutParams = lp
+            }
+        }
+        requestLayout()
+        place()
+    }
 
     private fun isMorphList(list: List<ShelfCard>): Boolean =
         list.firstOrNull()?.pkg == AFUSE_PKG
@@ -155,7 +213,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             return cardW()
         }
         if (i in morphWidths.indices) return morphWidths[i]
-        return MORPH_POSTER_W
+        return morphPosterW()
     }
 
     // Width card i will settle at (used for scroll targets and row centering).
@@ -165,17 +223,22 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             return cardW()
         }
         if (i in morphTargets.indices) return morphTargets[i]
-        return MORPH_POSTER_W
+        return morphPosterW()
     }
 
     private fun hAt(i: Int): Float {
         if (!morphRow) return cardH()
-        return MORPH_POSTER_H
+        return morphPosterH()
     }
 
-    private fun gapVal(): Float = if (morphRow) MORPH_GAP else cardGap()
+    private fun gapVal(): Float = if (morphRow) morphGap() else cardGap()
 
-    private fun rowYVal(): Float = if (morphRow) MORPH_ROW_Y else rowY()
+    private fun rowYVal(): Float {
+        if (plateTopDp > 0f) {
+            return (headingBottomDp() + plateTopDp) / 2f
+        }
+        return if (morphRow) MORPH_ROW_Y else rowY()
+    }
 
     private fun totalSettled(): Float {
         if (cards.isEmpty()) return 0f
@@ -252,9 +315,9 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         if (!morphRow) return
         if (index < 0 || index >= cards.size) return
         if (!morphStatic.add(index)) return
-        morphTargets[index] = MORPH_FOCUS_W
+        morphTargets[index] = morphFocusW()
         if (morphAnim == null) {
-            morphWidths[index] = MORPH_FOCUS_W
+            morphWidths[index] = morphFocusW()
             applyMorphWidths()
             place()
         }
@@ -305,7 +368,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         morphAnim = null
         oldAnim?.cancel()
         for (j in morphTargets.indices) {
-            morphTargets[j] = if (j == focusedIndex || j in morphStatic) MORPH_FOCUS_W else MORPH_POSTER_W
+            morphTargets[j] = if (j == focusedIndex || j in morphStatic) morphFocusW() else morphPosterW()
         }
         morphAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = MORPH_MS
@@ -362,15 +425,16 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         if (list == null) return
         val lay = ShelfCards.layout(context)
         val dim = Dimens.SHELF_LAYOUTS[lay]
-        val layW = dim[0]
-        val layH = dim[1]
+        val scale = adaptiveScale()
+        val layH = if (plateTopDp > 0f && lay == 0) availH() else dim[1] * scale
+        val layW = if (plateTopDp > 0f && lay == 0) layH * 16f / 9f else dim[0] * scale
         val layShortW = layH * 9f / 16f
         val morph = isMorphList(list)
-        val h = px(if (morph) MORPH_POSTER_H else layH)
+        val h = px(if (morph) morphPosterH() else layH)
         for (i in 0 until minOf(3, list.size)) {
             // AfuseKtV rows start as posters; the still loads when one is focused.
             val uri = (if (morph) (list[i].backdropUri ?: list[i].imageUri) else picture(list[i])) ?: continue
-            val w = px(if (morph) MORPH_POSTER_W else if (list[i].isShort) layShortW else layW)
+            val w = px(if (morph) morphPosterW() else if (list[i].isShort) layShortW else layW)
             posterExecutor.execute {
                 TopShelfContent.loadPoster(context, uri, w, h)
             }
@@ -412,8 +476,8 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         asked.remove(imageView)
         val focused = isWideCard(index)
         val uri = pictureFor(shows[index], focused) ?: return
-        val w = px(if (focused) MORPH_FOCUS_W else MORPH_POSTER_W)
-        val h = px(MORPH_POSTER_H)
+        val w = px(if (focused) morphFocusW() else morphPosterW())
+        val h = px(morphPosterH())
         loadInto(imageView, uri, w, h)
     }
 
@@ -423,7 +487,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         // regular card's width, and counting with the regular width
         // leaves visible Shorts cards past the window unloaded.
         val stepPx = px(
-            if (morphRow) MORPH_POSTER_W + MORPH_GAP
+            if (morphRow) morphPosterW() + morphGap()
             else if (shows.any { it.isShort }) shortW() + cardGap()
             else cardW() + cardGap()
         )
@@ -448,8 +512,8 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             val imageView = card.getChildAt(0) as ImageView
             val focused = morphRow && isWideCard(index)
             val uri = pictureFor(shows[index], focused)
-            val w = px(if (morphRow) (if (focused) MORPH_FOCUS_W else MORPH_POSTER_W) else wAt(index))
-            val h = px(if (morphRow) MORPH_POSTER_H else cardH())
+            val w = px(if (morphRow) (if (focused) morphFocusW() else morphPosterW()) else wAt(index))
+            val h = px(if (morphRow) morphPosterH() else cardH())
             // Non-morph rows still load only near the focus; morph rows
             // are covered by the all-cards loop above.
             if (!morphRow && uri != null) loadInto(imageView, uri, w, h)
@@ -460,7 +524,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             // instant instead of showing a stretched poster while it loads.
             if (morphRow) {
                 val otherUri = pictureFor(shows[index], !focused)
-                val otherW = px(if (!focused) MORPH_FOCUS_W else MORPH_POSTER_W)
+                val otherW = px(if (!focused) morphFocusW() else morphPosterW())
                 val warmKey = "$otherUri|$otherW|$h"
                 if (otherUri != null && otherUri != uri && warmed.add(warmKey)) {
                     posterExecutor.execute {
@@ -573,7 +637,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         val initialFocus = if (morphRow && oldIndex >= 0) minOf(oldIndex, list.size - 1) else -1
         morphAt = initialFocus
         for (j in list.indices) {
-            morphWidths[j] = if (j == morphAt) MORPH_FOCUS_W else MORPH_POSTER_W
+            morphWidths[j] = if (j == morphAt) morphFocusW() else morphPosterW()
             morphTargets[j] = morphWidths[j]
         }
         for (i in list.indices) {
@@ -802,14 +866,19 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     private fun place() {
         val x0 = left() - scroll + shift
         val cardTop = px(rowYVal() - hAt(0) / 2f)
+        val cardY = if (plateTopDp > 0f) cardTop.toFloat() else (cardTop + px(12f)).toFloat()
         var x = x0
         for (i in cards.indices) {
             cards[i].translationX = x
-            cards[i].translationY = (cardTop + px(12f)).toFloat()
+            cards[i].translationY = cardY
             x += px(wAt(i)) + px(gapVal())
         }
         heading.translationX = left() + shift
-        heading.translationY = (cardTop - heading.height - px(8f)).toFloat()
+        heading.translationY = if (plateTopDp > 0f) {
+            px(ADAPTIVE_HEADING_TOP).toFloat()
+        } else {
+            (cardTop - heading.height - px(8f)).toFloat()
+        }
     }
 
     fun slide(f: Float) {

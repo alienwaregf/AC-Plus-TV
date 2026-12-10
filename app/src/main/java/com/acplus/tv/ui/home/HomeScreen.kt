@@ -845,6 +845,8 @@ fun HomeScreen(
                 backdrop = if (isDockApp && !shelfCardsData) focusBgShown ?: (Wallpapers.backdrop ?: ambientApp?.art?.backdrop)
                     else Wallpapers.backdrop ?: ambientApp?.art?.backdrop,
                 middle = if (Wallpapers.moves()) { {} } else { {
+                    val shelfPlateTop = if (AerialSettings.homePlate) metrics.topRowY - PlatePadV else metrics.topRowY - 8.dp
+                    LaunchedEffect(shelfPlateTop) { shelfHost.shelf.setPlateTop(shelfPlateTop.value) }
                     ShelfHostView(shelfHost)
                     if (weatherShelfVisible) {
                         // WeatherShelf reads Weather.pageData itself (user

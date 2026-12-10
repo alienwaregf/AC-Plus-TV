@@ -64,6 +64,10 @@ class Shelf(private val context: Context, actions: ShelfCards.Actions) {
         cards.onExitDown = cb
     }
 
+    fun setPlateTop(dp: Float) {
+        cards.setPlateTop(dp)
+    }
+
 
     fun view(): View = view
 

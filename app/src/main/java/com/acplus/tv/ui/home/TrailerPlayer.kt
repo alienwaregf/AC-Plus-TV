@@ -6,8 +6,10 @@ import android.os.Looper
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.core.animateFloatAsState
@@ -85,7 +87,7 @@ private class WebViewHolder(var view: WebView? = null)
 private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): String {
     val safeKey = key.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
     val safeOrigLang = originalLanguage.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
-    val muteVar = if (muted) 1 else 0
+    val wantUnmute = if (!muted) "true" else "false"
     return """
         <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="origin"><style>
         html,body{margin:0;padding:0;background:#000;width:100%;height:100%;overflow:hidden}
@@ -198,9 +200,15 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
         function onYouTubeIframeAPIReady() {
           player = new YT.Player('p', {
             videoId: '$safeKey',
-            playerVars: {autoplay:1, mute:$muteVar, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, cc_load_policy:1, cc_lang_pref:'zh-CN', hl:'zh-CN', origin:'https://com.acplus.tv'},
+            playerVars: {autoplay:1, mute:1, enablejsapi:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, cc_load_policy:1, cc_lang_pref:'zh-CN', hl:'zh-CN', origin:'https://com.acplus.tv'},
             events: {
-              onReady: function(e){ TrailerBridge.onReady(); e.target.playVideo(); player.loadModule('captions'); pickCaptionTrack(false); },
+              onReady: function(e){
+                TrailerBridge.onReady();
+                e.target.playVideo();
+                if ($wantUnmute) { try { e.target.unMute(); } catch (err) {} }
+                player.loadModule('captions');
+                pickCaptionTrack(false);
+              },
               onApiChange: function(){ pickCaptionTrack(false); },
               onStateChange: function(e){
                 if(e.data === YT.PlayerState.PLAYING){
@@ -245,7 +253,7 @@ internal fun TrailerPlayer(
     // stays visible instead of dropping back to the still.
     var hasPlayed by remember { mutableStateOf(false) }
     val webViewAlpha by animateFloatAsState(
-        targetValue = if (hasPlayed) 1f else 0f,
+        targetValue = if (hasPlayed) 1f else 0.001f,
         animationSpec = tween(durationMillis = 900),
         label = "trailer-webview-alpha",
     )
@@ -322,7 +330,14 @@ internal fun TrailerPlayer(
                     isFocusableInTouchMode = false
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.databaseEnabled = true
+                    settings.javaScriptCanOpenWindowsAutomatically = true
                     settings.mediaPlaybackRequiresUserGesture = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    runCatching {
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    }
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
                             Log.d(
