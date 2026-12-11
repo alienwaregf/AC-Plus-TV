@@ -11,6 +11,7 @@
 
 [四大原创](#四大原创) · [对比](#对比) · [安装](#安装) · [致谢](#致谢)
 
+<a href="https://acplus-tv.github.io"><img alt="官网" src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-2997ff?style=for-the-badge&logo=safari&logoColor=white"></a>
 <a href="https://github.com/alienwaregf/AC-Plus-TV/releases/latest"><img alt="下载 APK" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-34a853?style=for-the-badge&logo=android&logoColor=white"></a>
 <a href="#安装"><img alt="安装" src="https://img.shields.io/badge/%E5%AE%89%E8%A3%85-d97757?style=for-the-badge&logo=gnubash&logoColor=white"></a>
 
