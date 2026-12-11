@@ -216,6 +216,13 @@ class PhoneServer private constructor(private val context: Context, private val 
                     SystemSlimmingActivity.refreshSlimmingCache(context.applicationContext)
                     json(state())
                 }
+                session.method == Method.POST && path == "/api/adb/pair" -> {
+                    val f = form(session)
+                    val port = f["port"]?.trim()?.toIntOrNull() ?: 0
+                    val code = f["code"].orEmpty()
+                    val (ok, msg) = com.acplus.tv.WirelessAdb.pair(context.applicationContext, port, code)
+                    json(JSONObject().put("ok", ok).put("message", msg))
+                }
                 else -> text(Response.Status.NOT_FOUND, "Not found")
             }
         }.getOrElse {

@@ -35,7 +35,8 @@ object LocalAdbGrants {
                 val raw = e.message.orEmpty()
                 Log.w(TAG, "local adb failed: $raw")
                 val reason = when {
-                    raw.contains(Adb.MSG_PORT_CLOSED) -> "未检测到本机 ADB 调试，请先在开发者选项开启 USB / 无线调试"
+                    raw.contains(Adb.MSG_PAIRING_REQUIRED) -> "无线调试尚未配对：请保持电视「配对码」弹窗，在手机网页（:8799）输入 6 位配对码"
+                    raw.contains(Adb.MSG_PORT_CLOSED) -> "未检测到本机 ADB 调试，请开启 USB 调试或在手机网页配对无线调试"
                     raw.contains(Adb.MSG_NOT_ACCEPTED) -> "未允许本机 ADB 调试授权"
                     else -> "本机 ADB 授权失败"
                 }

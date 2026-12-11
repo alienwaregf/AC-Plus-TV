@@ -39,6 +39,7 @@ final class Adb implements Closeable {
     private static final String TAG = "TvHome.Adb";
     static final String MSG_PORT_CLOSED = "debugging is off on the TV (port 5555 closed)";
     static final String MSG_NOT_ACCEPTED = "debugging permission wasn't accepted on the TV";
+    static final String MSG_PAIRING_REQUIRED = "wireless debugging needs pairing";
     private static final int CNXN = 0x4e584e43, AUTH = 0x48545541, OPEN = 0x4e45504f, OKAY = 0x59414b4f,
             CLSE = 0x45534c43, WRTE = 0x45545257, STLS = 0x534c5453;
     private static final int VERSION = 0x01000001, MAX_DATA = 256 * 1024;
@@ -55,24 +56,41 @@ final class Adb implements Closeable {
     private final Socket socket;
     private final DataInputStream in;
     private final OutputStream out;
+    private final WirelessAdb.ShellSession tlsSession;
     private int nextLocalId = 1;
 
     private Adb(Socket socket) throws IOException {
         this.socket = socket;
-        in = new DataInputStream(socket.getInputStream());
-        out = socket.getOutputStream();
+        this.in = new DataInputStream(socket.getInputStream());
+        this.out = socket.getOutputStream();
+        this.tlsSession = null;
+    }
+
+    private Adb(WirelessAdb.ShellSession tlsSession) {
+        this.socket = null;
+        this.in = null;
+        this.out = null;
+        this.tlsSession = tlsSession;
     }
 
     static Adb connect(Context c, int approvalMs, Approval approval) throws IOException {
         KeyPair keys = keys(c);
         Socket s = new Socket();
+        boolean port5555Closed = false;
         try {
-            s.connect(new InetSocketAddress("127.0.0.1", 5555), 3000);
+            s.connect(new InetSocketAddress("127.0.0.1", 5555), 1500);
         } catch (SocketTimeoutException e) {
-            s.close();
-            throw new IOException("timed out connecting to the TV (port 5555)");
+            try { s.close(); } catch (IOException ignored) {}
+            port5555Closed = true;
         } catch (IOException e) {
-            s.close();
+            try { s.close(); } catch (IOException ignored) {}
+            port5555Closed = true;
+        }
+        if (port5555Closed) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                WirelessAdb.ShellSession tls = WirelessAdb.connectTls(c, 5000);
+                if (tls != null) return new Adb(tls);
+            }
             throw new IOException(MSG_PORT_CLOSED);
         }
         Adb adb;
@@ -155,6 +173,7 @@ final class Adb implements Closeable {
     }
 
     String shell(String command) throws IOException {
+        if (tlsSession != null) return tlsSession.shell(command);
         int local = nextLocalId++;
         send(OPEN, local, 0, ("shell:" + command + "\0").getBytes(StandardCharsets.UTF_8));
         int remote = 0;
@@ -177,7 +196,12 @@ final class Adb implements Closeable {
     }
 
     @Override public void close() {
-        try { socket.close(); } catch (IOException ignored) {}
+        if (tlsSession != null) {
+            try { tlsSession.close(); } catch (IOException ignored) {}
+        }
+        if (socket != null) {
+            try { socket.close(); } catch (IOException ignored) {}
+        }
     }
 
     private Message read() throws IOException {
