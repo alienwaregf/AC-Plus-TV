@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,6 @@ import com.acplus.tv.system.Sounds
 import com.acplus.tv.ui.components.Pressable
 import com.acplus.tv.ui.components.consumeTaps
 import com.acplus.tv.ui.components.dismissOnTap
-import com.acplus.tv.ui.components.liquidGlass
 import com.acplus.tv.ui.components.smoothBackground
 import com.acplus.tv.ui.theme.Motion
 import com.acplus.tv.ui.theme.Palette
@@ -118,6 +118,7 @@ fun QuickStoreDialog(
                 },
             contentAlignment = Alignment.Center,
         ) {
+            val panelShape = RoundedCornerShape(28.dp)
             Box(
                 Modifier
                     .animateEnterExit(
@@ -125,7 +126,9 @@ fun QuickStoreDialog(
                         exit = scaleOut(tween(150, easing = Motion.EaseOut), targetScale = 0.96f),
                     )
                     .width(560.dp)
-                    .liquidGlass(28.dp)
+                    .clip(panelShape)
+                    .background(Color(0xF21C1C20))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), panelShape)
                     .consumeTaps()
                     .padding(horizontal = 28.dp, vertical = 26.dp),
             ) {
