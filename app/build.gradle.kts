@@ -42,6 +42,10 @@ android {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
         }
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
+        resourceConfigurations += listOf("en", "zh", "b+zh+Hant")
     }
 
     // A call newer than minSdk fails the release build (lintVital runs with assembleRelease):
@@ -103,7 +107,13 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
     packaging {
-        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin", "kotlin-tooling-metadata.json")
+        resources.excludes += setOf(
+            "/META-INF/{AL2.0,LGPL2.1}",
+            "DebugProbesKt.bin",
+            "kotlin-tooling-metadata.json",
+            "org/bouncycastle/pqc/**",
+            "org/bouncycastle/x509/**",
+        )
     }
 }
 
@@ -126,8 +136,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
     implementation("androidx.core:core-ktx:1.16.0")
-    // System slimming page (RecyclerView list of packages).
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
     // Baseline Profile install (src/main/baseline-prof.txt) and its compile state in the diagnostics.
     implementation("androidx.profileinstaller:profileinstaller:1.4.0")
     // Aerial films & native trailer ABR. 1.8 is the last Media3 that runs on Android 5.0 (1.9 raised minSdk to 23).

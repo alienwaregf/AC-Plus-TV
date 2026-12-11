@@ -1999,7 +1999,7 @@ async function libraryChooser(a) {
     b.appendChild(img);
     if (label) b.appendChild(el('span', '', label));
     b.onclick = async () => {
-      closeSheet(); toast(t('toast_sending_icon'));
+      closeSheet(); toast(t('toast_sending_icon', { label: a.label }));
       try {
         const next = await api('api/icon/pick', { app: a.key, pick: 'library', choice: pic.id, from: app.app === a.key ? '' : app.app });
         if (!next.saved) throw new Error('not saved');

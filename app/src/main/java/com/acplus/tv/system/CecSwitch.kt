@@ -34,9 +34,10 @@ object CecSwitch {
             // The settings are in credential storage, and Compose state: read in here, on the main thread.
             if (!com.acplus.tv.guard.GuardSetup.isUserUnlocked(context)) return
             AerialSettings.init(context)
+            val enabled = AerialSettings.cecSwitch
             val pending = goAsync()
             Thread {
-                try { onOneTouchPlay(context, intent) } finally { pending.finish() }
+                try { onOneTouchPlay(context, intent, enabled) } finally { pending.finish() }
             }.start()
         }
     }
@@ -49,11 +50,11 @@ object CecSwitch {
         }.onFailure { registered = false }
     }
 
-    private fun onOneTouchPlay(context: Context, intent: Intent) {
+    private fun onOneTouchPlay(context: Context, intent: Intent, enabled: Boolean) {
         val extras = intent.extras
         // What it carries, for the diagnostics: only one firmware's has been seen, without its extras.
         DiagLog.i("cec: one touch play ${describe(extras)}")
-        if (!AerialSettings.cecSwitch) return
+        if (!enabled) return
         val sources = SystemProbe.sources(context)
         val texts = runCatching { texts(extras) }.getOrDefault(emptyList())
         val source = pick(sources.map { it.id }, texts) { parentOf(context, it) }?.let { id -> sources.firstOrNull { it.id == id } }

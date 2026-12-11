@@ -120,6 +120,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var brightnessActedAt = 0L
 
     private val brightnessSteps = Channel<Int>(Channel.CONFLATED)
+    private val panelBrightnessSteps = Channel<Int>(Channel.UNLIMITED)
 
     private val xgimiBrightness by lazy { SystemProbe.hasXgimiBrightness }
 
@@ -171,6 +172,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         reload()
         viewModelScope.launch(Dispatchers.Default) {
             for (level in brightnessSteps) SystemProbe.setXgimiBrightnessLevel(level)
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            for (dir in panelBrightnessSteps) {
+                val updated = Brightness.adjust(context, dir)
+                withContext(Dispatchers.Main) {
+                    if (updated != null) brightness = updated
+                }
+            }
         }
         CustomIcons.onChange(customIconsChanged)
         viewModelScope.launch { snapshotFlow { IconLibrary.version }.drop(1).collect { reload() } }
@@ -593,7 +602,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             brightnessSteps.trySend(Math.round(next * SystemProbe.xgimiBrightnessMax))
             return
         }
-        brightness = Brightness.adjust(context, direction)
+        brightnessActedAt = SystemClock.elapsedRealtime()
+        panelBrightnessSteps.trySend(direction)
     }
 
     fun toggleMute() {

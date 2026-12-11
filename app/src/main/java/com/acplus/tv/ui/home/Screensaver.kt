@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -230,7 +231,8 @@ private fun Labels(
     showTime: Boolean = true,
     shade: Boolean = true,
 ) {
-    val time by animateFloatAsState(if (showTime) 1f else 0f, tween(2000), label = "time")
+    val timeState = animateFloatAsState(if (showTime) 1f else 0f, tween(2000), label = "time")
+    val showClock by remember { derivedStateOf { timeState.value > 0f } }
     Box(Modifier.fillMaxSize()) {
         if (shade) Canvas(Modifier.fillMaxSize().diagLayer("shade")) {
             val shade = labelShadeImage
@@ -248,7 +250,7 @@ private fun Labels(
         val drift = saverDrift(now)
         val large = AerialSettings.largeClock
         val laidOut = if (large) Type.Clock.fontSize else Type.Title.fontSize
-        if (time > 0f && AerialSettings.screensaverClock) BasicText(
+        if (showClock && AerialSettings.screensaverClock) BasicText(
             timeText(now),
             style = if (large) Type.Clock.copy(color = SaverClockStyle.color) else SaverClockStyle.copy(fontSize = laidOut),
             modifier = Modifier
@@ -256,19 +258,20 @@ private fun Labels(
                 .padding(top = SaverClockTop, start = SaverClockSide, end = SaverClockSide)
                 .graphicsLayer {
                     val s = SaverClockStyle.fontSize.toPx() / laidOut.toPx()
+                    val d = drift()
                     transformOrigin = TransformOrigin(if (AerialSettings.clockRight) 1f else 0f, 0f)
                     scaleX = s
                     scaleY = s
-                    alpha = time
-                    translationX = drift.x.toPx()
-                    translationY = drift.y.toPx()
+                    alpha = timeState.value
+                    translationX = d.x.toPx()
+                    translationY = d.y.toPx()
                 },
         )
         AnimatedContent(
             targetState = caption.orEmpty(),
             transitionSpec = { fadeIn(tween(600, delayMillis = 400, easing = Motion.EaseOut)) togetherWith fadeOut(tween(400, easing = Motion.EaseOut)) },
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 44.dp)
-                .graphicsLayer { translationX = drift.x.toPx(); translationY = -drift.y.toPx() },
+                .graphicsLayer { val d = drift(); translationX = d.x.toPx(); translationY = -d.y.toPx() },
             label = "caption",
         ) { text ->
             BasicText(
@@ -281,13 +284,13 @@ private fun Labels(
 }
 
 @Composable
-internal fun saverDrift(now: LocalDateTime): DpOffset {
+internal fun saverDrift(now: LocalDateTime): () -> DpOffset {
     val slot = now.toLocalDate().toEpochDay() * 720 + (now.hour * 60 + now.minute) / 2
     val rnd = remember(slot) { Random(slot) }
     val target = remember(slot) { DpOffset(SaverDriftX * (rnd.nextFloat() * 2 - 1), SaverDriftY * (rnd.nextFloat() * 2 - 1)) }
-    val x by animateDpAsState(target.x, tween(6000, easing = Motion.EaseInOut), label = "drift-x")
-    val y by animateDpAsState(target.y, tween(6000, easing = Motion.EaseInOut), label = "drift-y")
-    return DpOffset(x, y)
+    val x = animateDpAsState(target.x, tween(6000, easing = Motion.EaseInOut), label = "drift-x")
+    val y = animateDpAsState(target.y, tween(6000, easing = Motion.EaseInOut), label = "drift-y")
+    return remember(x, y) { { DpOffset(x.value, y.value) } }
 }
 
 private val SaverDriftX = 24.dp
@@ -587,8 +590,9 @@ private fun TrendingSaver(now: LocalDateTime, skips: ScreensaverSkips) {
             Modifier.align(Alignment.BottomStart)
                 .padding(start = 45.dp, end = 160.dp, bottom = 44.dp)
                 .graphicsLayer {
-                    translationX = drift.x.toPx() + slide.infoX.value
-                    translationY = -drift.y.toPx()
+                    val d = drift()
+                    translationX = d.x.toPx() + slide.infoX.value
+                    translationY = -d.y.toPx()
                     alpha = slide.infoAlpha.value
                 },
         ) {

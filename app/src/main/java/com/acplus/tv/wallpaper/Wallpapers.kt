@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import com.acplus.tv.ui.components.UhdCanvas
+import com.acplus.tv.ui.components.allowHardwareBitmaps
+import com.acplus.tv.ui.components.frozenDisplay
 import com.acplus.tv.BuildConfig
 import com.acplus.tv.R
 import com.acplus.tv.guard.GuardSetup
@@ -235,7 +237,12 @@ object Wallpapers {
         val part = File(poster.path + ".part")
 
         runCatching {
-            part.outputStream().use { Images.cover(frame, POSTER_W, POSTER_H).compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            val scaled = Images.cover(frame, POSTER_W, POSTER_H)
+            try {
+                part.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            } finally {
+                if (scaled !== frame) scaled.recycle()
+            }
             check(part.renameTo(poster))
         }.onFailure { part.delete(); Log.w(TAG, "could not keep a video's poster", it) }
     }
@@ -305,7 +312,17 @@ object Wallpapers {
             }
             backdrop = bmp?.asImageBitmap()
             frosted = frost?.asImageBitmap()
-            if (key != null && bmp != null && frost != null) saveBaked(key, bmp, frost)
+            if (key != null && bmp != null && frost != null) {
+                saveBaked(key, bmp, frost)
+                if (backdrop?.asAndroidBitmap() === bmp) {
+                    val hw = withContext(Dispatchers.Default) { bmp.frozenDisplay(recycleOriginal = false) }
+                    if (backdrop?.asAndroidBitmap() === bmp && hw !== bmp) {
+                        backdrop = hw.asImageBitmap()
+                    } else if (hw !== bmp) {
+                        hw.recycle()
+                    }
+                }
+            }
         }
     }
 
@@ -354,13 +371,16 @@ object Wallpapers {
         runCatching {
             val loaded = withContext(Dispatchers.IO) {
                 val key = File(bakedDir, "key").takeIf { it.exists() }?.readText() ?: return@withContext null
-                val home = BitmapFactory.decodeFile(File(bakedDir, "home.jpg").path) ?: return@withContext null
-                val frost = BitmapFactory.decodeFile(File(bakedDir, "frost.png").path) ?: return@withContext null
+                val opts = if (allowHardwareBitmaps && Build.VERSION.SDK_INT >= 26) {
+                    BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE; inMutable = false }
+                } else null
+                val home = BitmapFactory.decodeFile(File(bakedDir, "home.jpg").path, opts) ?: return@withContext null
+                val frost = BitmapFactory.decodeFile(File(bakedDir, "frost.png").path) ?: run { home.recycle(); return@withContext null }
                 Triple(key, home, frost)
             } ?: return
             val (key, home, frost) = loaded
-            if (selectedId != initialId || backdrop != null) return
-            if (home.width != screenW || home.height != screenH) return
+            if (selectedId != initialId || backdrop != null) { home.recycle(); frost.recycle(); return }
+            if (home.width != screenW || home.height != screenH) { home.recycle(); frost.recycle(); return }
 
             backdrop = home.asImageBitmap()
             frosted = frost.asImageBitmap()
@@ -586,10 +606,14 @@ object Wallpapers {
 
         filmFrost = withContext(Dispatchers.Default) {
             val src = start.asAndroidBitmap()
-
             val quarter = Bitmap.createScaledBitmap(src, src.width / 4, src.height / 4, true)
-
-            Images.frost(Bitmap.createScaledBitmap(quarter, 16, 9, true))
+            val tiny = Bitmap.createScaledBitmap(quarter, 16, 9, true)
+            if (quarter !== src) quarter.recycle()
+            try {
+                Images.frost(tiny)
+            } finally {
+                if (tiny !== src) tiny.recycle()
+            }
         }.asImageBitmap()
     }
 

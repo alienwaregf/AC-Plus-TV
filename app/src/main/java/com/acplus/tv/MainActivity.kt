@@ -238,6 +238,9 @@ class MainActivity : ComponentActivity() {
         val fresh = savedInstanceState == null
         FontWarmup.start(this)
         val uhd = UhdCanvas.scale(this)
+        if (DiagLog.softLayer(this) || !DiagLog.hardwareBitmaps(this)) {
+            com.acplus.tv.ui.components.allowHardwareBitmaps = false
+        }
         Wallpapers.init(this)
         Weather.init(this)
         Updates.init(this)
@@ -376,6 +379,10 @@ class MainActivity : ComponentActivity() {
         com.acplus.tv.ui.home.TitleLogos.trimMemory()
         com.acplus.tv.ui.home.ProviderLogos.trimMemory()
         com.acplus.tv.ui.weather.trimWeatherBitmapCache()
+        com.acplus.tv.ui.components.trimBakedShapes()
+        com.acplus.tv.ui.home.SaverFrames.clear()
+        com.acplus.tv.ui.home.VideoSaverFrames.latest = null
+        com.acplus.tv.wallpaper.FilmKeyFrame.clearIndex()
     }
 
     private var closingItself = false
@@ -388,6 +395,10 @@ class MainActivity : ComponentActivity() {
         if (locked) runCatching { unregisterReceiver(unlocked) }
         runCatching { unregisterReceiver(screenOnReceiver) }
         runCatching { unregisterReceiver(externalAppsReceiver) }
+        drawLogger?.let { listener ->
+            runCatching { window.decorView.viewTreeObserver.removeOnDrawListener(listener) }
+            drawLogger = null
+        }
         idleHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -465,8 +476,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun nudgeVolumeAfterReopen() {
-        Handler(Looper.getMainLooper()).postDelayed({
-            val am = getSystemService<AudioManager>() ?: return@postDelayed
+        val appCtx = applicationContext
+        idleHandler.postDelayed({
+            val am = appCtx.getSystemService<AudioManager>() ?: return@postDelayed
             runCatching {
                 if (Build.VERSION.SDK_INT >= 23 && am.isStreamMute(AudioManager.STREAM_MUSIC)) return@runCatching
                 val level = am.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -499,6 +511,7 @@ class MainActivity : ComponentActivity() {
 
     private var draws = 0
     private var keysLogged = 0
+    private var drawLogger: ViewTreeObserver.OnDrawListener? = null
 
     private var staleVolumeDown = Long.MIN_VALUE
 
@@ -555,12 +568,14 @@ class MainActivity : ComponentActivity() {
         } else null
         DiagLog.i(
             "display ${m.widthPixels}x${m.heightPixels} ${m.densityDpi}dpi, canvas density ${canvasDensity(m)}, uhd ${UhdCanvas.scale(this)} (${UhdCanvas.why}); $modes; " +
-                "hwui ${systemProperty("debug.hwui.renderer")}, soft_layer=${DiagLog.softLayer(this)}, saver_fade_offscreen=${DiagLog.saverFadeOffscreen(this)}",
+                "hwui ${systemProperty("debug.hwui.renderer")}, soft_layer=${DiagLog.softLayer(this)}, hw_bitmaps=${DiagLog.hardwareBitmaps(this)}, saver_fade_offscreen=${DiagLog.saverFadeOffscreen(this)}",
         )
-        window.decorView.viewTreeObserver.addOnDrawListener {
+        val listener = ViewTreeObserver.OnDrawListener {
             draws++
             if (draws <= 3) DiagLog.i("draw $draws: ${window.decorView.width}x${window.decorView.height}, hw=${window.decorView.isHardwareAccelerated}")
         }
+        drawLogger = listener
+        window.decorView.viewTreeObserver.addOnDrawListener(listener)
         for (s in 2..120 step 6) idleHandler.postDelayed({
             val asked = SystemClock.uptimeMillis()
             Choreographer.getInstance().postFrameCallback {
@@ -817,9 +832,12 @@ class MainActivity : ComponentActivity() {
     private fun startWork() {
         DiagLog.i("onStart")
         SelfCompile.onHomeStarted(this)
-        lifecycleScope.launch(Dispatchers.IO) { PhoneServer.listen(this@MainActivity) }
-        GuardSetup.ensureEnabled(this)
-        idleHandler.postDelayed({ GuardSetup.rebindIfStalled(this) }, 5_000)
+        val appCtx = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            PhoneServer.listen(appCtx)
+            GuardSetup.ensureEnabled(appCtx)
+        }
+        idleHandler.postDelayed({ GuardSetup.rebindIfStalled(appCtx) }, 5_000)
         vm.reloadIfPackagesChanged()
         ContextCompat.registerReceiver(
             this, packageReceiver,

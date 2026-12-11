@@ -96,6 +96,7 @@ import com.acplus.tv.system.Sounds
 import com.acplus.tv.ui.components.isSelect
 import com.acplus.tv.ui.components.baked
 import com.acplus.tv.ui.components.frozen
+import com.acplus.tv.ui.components.frozenDisplay
 import com.acplus.tv.ui.components.smoothMask
 import com.acplus.tv.ui.components.smoothRectPath
 import com.acplus.tv.system.DiagLog
@@ -393,6 +394,9 @@ fun AppTile(
                 val shape = BitmapShader(smoothMask(w, h, Corner.toPx()), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                     .apply { setLocalMatrix(Matrix().apply { setScale(size.width / w, size.height / h) }) }
                 val rim = tileRim(w, h, Corner.toPx(), 0.5.dp.toPx())
+                var lastGlintLift = -1f
+                var lastGlintLean = Float.NaN
+                var cachedGlint: ShaderBrush? = null
                 onDrawBehind {
                     val lifted = scale > (1f + FOCUSED_SCALE) / 2f
                     val pw = if (lifted) fw else w
@@ -421,12 +425,20 @@ fun AppTile(
                         }
                     }
                     if (lift > 0.01f && !lite) {
-                        val glintX = size.width * (0.3f + leanY.value / 7f * 0.25f)
-                        val glint = RadialGradient(
-                            glintX, -size.height * 0.25f, size.width * 0.75f,
-                            Color.White.copy(alpha = 0.28f * lift).toArgb(), Color.Transparent.toArgb(), Shader.TileMode.CLAMP,
-                        )
-                        drawRect(ShaderBrush(ComposeShader(glint, shape, PorterDuff.Mode.DST_IN)), blendMode = BlendMode.Screen)
+                        val lean = leanY.value
+                        val brush = cachedGlint.takeIf { lift == lastGlintLift && lean == lastGlintLean } ?: run {
+                            val glintX = size.width * (0.3f + lean / 7f * 0.25f)
+                            val glint = RadialGradient(
+                                glintX, -size.height * 0.25f, size.width * 0.75f,
+                                Color.White.copy(alpha = 0.28f * lift).toArgb(), Color.Transparent.toArgb(), Shader.TileMode.CLAMP,
+                            )
+                            ShaderBrush(ComposeShader(glint, shape, PorterDuff.Mode.DST_IN)).also {
+                                lastGlintLift = lift
+                                lastGlintLean = lean
+                                cachedGlint = it
+                            }
+                        }
+                        drawRect(brush, blendMode = BlendMode.Screen)
                     }
                     if (lift > 0.01f) drawImage(rim, dstSize = full, alpha = 0.08f * lift)
                 }
@@ -563,7 +575,7 @@ private fun tileFace(back: ImageBitmap, w: Int, h: Int, radius: Float, rimWidth:
         drawPath(smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius).asAndroidPath(), fill)
         drawBitmap(tileRim(w, h, radius, rimWidth, RIM_AT_REST).asAndroidBitmap(), 0f, 0f, null)
     }
-    return bitmap.frozen().asImageBitmap()
+    return bitmap.frozenDisplay().asImageBitmap()
 }
 
 private fun tileRim(w: Int, h: Int, radius: Float, width: Float, alpha: Float = 1f): ImageBitmap = baked(listOf("tile-rim", w, h, radius, width, alpha)) {
@@ -592,7 +604,7 @@ private fun tileShadow(w: Int, h: Int, corner: Float, blur: Float): TileShadow =
             },
         )
     }
-    TileShadow(bitmap.frozen().asImageBitmap(), ext)
+    TileShadow(bitmap.frozenDisplay().asImageBitmap(), ext)
 }
 
 private class RingFrame(val image: ImageBitmap, val ext: Float)
@@ -620,5 +632,5 @@ private fun ringFrame(w: Int, h: Int, corner: Float, gap: Float, width: Float, d
             )
         })
         canvas.drawPath(around(out - width / 2 - 0.75f * dp), line(dp, Color.White.copy(alpha = 0.35f)))
-        RingFrame(bitmap.frozen().asImageBitmap(), ext)
+        RingFrame(bitmap.frozenDisplay().asImageBitmap(), ext)
     }

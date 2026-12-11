@@ -121,7 +121,13 @@ fun VideoWallpaper(
         var rendered = false
         var failures = 0
         if (first >= 0) filmShapes[films[first].id]?.let { shape = it }
-        return ExoPlayer.Builder(context).build().apply {
+        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(5_000, 15_000, 1_000, 2_000)
+            .setTargetBufferBytes(12 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        var posterJob: kotlinx.coroutines.Job? = null
+        return ExoPlayer.Builder(context).setLoadControl(load).build().apply {
             volume = 0f
             trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
             repeatMode = Player.REPEAT_MODE_ALL
@@ -152,7 +158,8 @@ fun VideoWallpaper(
                     val id = mediaItem?.mediaId ?: return
                     filmShapes[id]?.let { shape = it; videoScalingMode = scalingFor(it) }
                     if (copyGlassPossible || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
-                    scope.launch {
+                    posterJob?.cancel()
+                    posterJob = scope.launch {
                         val poster = withContext(Dispatchers.IO) { Wallpapers.videoPoster(id, Wallpapers.screenW, Wallpapers.screenH) } ?: return@launch
                         Wallpapers.useLiveFrame(poster, id, 0L)
                         Wallpapers.useStillFilmFrost()
@@ -210,7 +217,9 @@ fun VideoWallpaper(
         if (spot?.first == film && kotlin.math.abs(spot.second - at) < SAME_SPOT_MS) return
         catchUp?.cancel()
         catchUp = scope.launch {
-            frameOf(film, at, held = false)?.let { (frame, moment) -> Wallpapers.useLiveFrame(frame, film, moment) }
+            frameOf(film, at, held = false)?.let { (frame, moment) ->
+                Wallpapers.useLiveFrame(frame, film, moment, wanted = { player == null })
+            }
         }
     }
 
@@ -279,7 +288,7 @@ fun VideoWallpaper(
                     return@LaunchedEffect
                 }
                 val frame = film?.let { frameOf(it, at, held = true) }
-                if (frame != null && film != null) Wallpapers.useLiveFrame(frame.first, film, frame.second)
+                if (frame != null) Wallpapers.useLiveFrame(frame.first, film, frame.second)
                 if (quiet) DiagLog.i("video wallpaper picture takes over from the stopped film")
                 cover.animateTo(0f, tween(if (frame != null) 320 else 600, easing = Motion.EaseOut))
                 if (quiet) {

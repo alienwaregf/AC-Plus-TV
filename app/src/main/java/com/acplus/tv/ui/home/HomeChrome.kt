@@ -90,12 +90,14 @@ import com.acplus.tv.settings.ClockHours
 import com.acplus.tv.wallpaper.Images
 import com.acplus.tv.system.NetKind
 import com.acplus.tv.system.NetworkStatus
+import androidx.compose.ui.graphics.asAndroidPath
 import com.acplus.tv.ui.components.Dissolve
 import com.acplus.tv.ui.components.Pressable
 import com.acplus.tv.ui.components.frozen
+import com.acplus.tv.ui.components.frozenDisplay
 import com.acplus.tv.ui.components.glassEdge
 import com.acplus.tv.ui.components.rememberFrostSwap
-import com.acplus.tv.ui.components.smoothMask
+import com.acplus.tv.ui.components.smoothRectPath
 import com.acplus.tv.ui.theme.Glyph
 import com.acplus.tv.ui.theme.GlyphIcon
 import com.acplus.tv.ui.theme.LocalReducedMotion
@@ -161,12 +163,16 @@ fun rememberNow(): State<LocalDateTime> {
     return now
 }
 
+private val TIME_FMT_12 = DateTimeFormatter.ofPattern("h:mm")
+private val TIME_FMT_24 = DateTimeFormatter.ofPattern("H:mm")
+
 @Composable
 fun timeText(now: LocalDateTime): String {
     val context = LocalContext.current
-    val twelve = twelveHour(context, AerialSettings.clockHours)
-    val pattern = if (twelve) "h:mm" else "H:mm"
-    return now.format(DateTimeFormatter.ofPattern(pattern))
+    val hours = AerialSettings.clockHours
+    val minuteKey = now.hour * 60 + now.minute
+    val twelve = remember(hours, minuteKey) { twelveHour(context, hours) }
+    return remember(minuteKey, twelve) { now.format(if (twelve) TIME_FMT_12 else TIME_FMT_24) }
 }
 
 internal fun twelveHour(context: Context, hours: ClockHours): Boolean = when (hours) {
@@ -178,13 +184,16 @@ internal fun twelveHour(context: Context, hours: ClockHours): Boolean = when (ho
 @Composable
 fun dateText(now: LocalDateTime): String {
     val locale = Locale.getDefault()
+    val day = now.toLocalDate()
     val pattern = remember(locale) {
         DateFormat.getBestDateTimePattern(locale, "MMMMdEEEE")
             .replace(Regex("(?<=[^\\s,，'])EEEE"), " EEEE")
             .replace(Regex("EEEE(?=[^\\s,，'])"), "EEEE ")
     }
-    val millis = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    return SimpleDateFormat(pattern, locale).format(Date(millis))
+    return remember(day, locale, pattern) {
+        val millis = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        SimpleDateFormat(pattern, locale).format(Date(millis))
+    }
 }
 
 @Composable
@@ -339,8 +348,11 @@ private fun Plate(glass: ImageBitmap?, film: ImageBitmap?, filmPlate: Boolean, d
     var filmBottom by remember { mutableStateOf<ImageBitmap?>(null) }
     var smoke by remember { mutableStateOf<ImageBitmap?>(null) }
     val filmSwap = remember { Animatable(1f) }
-    LaunchedEffect(plate, screen, deepSmoke) {
-        if (plate == null || screen == Size.Zero) return@LaunchedEffect
+    LaunchedEffect(plate, screen, deepSmoke, filmPlate) {
+        if (plate == null || screen == Size.Zero || (!filmPlate && !deepSmoke && !Wallpapers.moves() && !Wallpapers.isSource())) {
+            smoke = null
+            return@LaunchedEffect
+        }
         smoke = withContext(Dispatchers.Default) { bakePlate(smokeGlass(if (deepSmoke) FILM_SMOKE_ALONE else FILM_SMOKE), screen, plate, with(density) { PlateCorner.toPx() }, with(density) { 1.2.dp.toPx() }) }
     }
     LaunchedEffect(film, plate, screen) {
@@ -448,14 +460,18 @@ private fun bakePlate(glass: ImageBitmap, screen: Size, plate: Rect, radius: Flo
     val h = plate.height.roundToInt().coerceAtLeast(1)
     val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(out)
-    canvas.drawBitmap(
-        glass.asAndroidBitmap(),
-        Matrix().apply { setScale(screen.width / glass.width, screen.height / glass.height); postTranslate(-plate.left, -plate.top) },
-        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
-    )
-    canvas.drawBitmap(smoothMask(w, h, radius), 0f, 0f, android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+    val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+        shader = android.graphics.BitmapShader(
+            glass.asAndroidBitmap(),
+            android.graphics.Shader.TileMode.CLAMP,
+            android.graphics.Shader.TileMode.CLAMP,
+        ).apply {
+            setLocalMatrix(Matrix().apply { setScale(screen.width / glass.width, screen.height / glass.height); postTranslate(-plate.left, -plate.top) })
+        }
+    }
+    canvas.drawPath(smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius).asAndroidPath(), fill)
     if (edge) canvas.drawBitmap(glassEdge(w, h, radius, rim).asAndroidBitmap(), 0f, 0f, null)
-    return out.frozen().asImageBitmap()
+    return out.frozenDisplay().asImageBitmap()
 }
 
 @Composable
@@ -566,23 +582,28 @@ fun ShelfClock(
 }
 
 @Composable
-private fun heldDrift(saving: Boolean, now: LocalDateTime): DpOffset {
-    var held by remember { mutableStateOf(DpOffset.Zero) }
-    if (saving) held = saverDrift(now)
-    return held
+private fun heldDrift(saving: Boolean, now: LocalDateTime): () -> DpOffset {
+    val held = remember { mutableStateOf(DpOffset.Zero) }
+    val live = if (saving) saverDrift(now) else null
+    return remember(saving, live) {
+        {
+            if (live != null) live().also { held.value = it } else held.value
+        }
+    }
 }
 
 private const val CAP_TOP = 0.242f
 
 private const val CAP_HEIGHT = 0.727f
 
-private fun Modifier.toSaverClock(progress: () -> Float, fontSize: TextUnit, capTop: Dp, drift: DpOffset = DpOffset.Zero): Modifier = composed {
+private fun Modifier.toSaverClock(progress: () -> Float, fontSize: TextUnit, capTop: Dp, drift: () -> DpOffset = { DpOffset.Zero }): Modifier = composed {
     var placed by remember { mutableStateOf<Pair<Rect, Float>?>(null) }
     onGloballyPositioned { placed = it.boundsInRoot() to it.findRootCoordinates().size.width.toFloat() }
         .graphicsLayer {
             val p = progress()
             val (box, rootW) = placed ?: return@graphicsLayer
             if (p <= 0f) return@graphicsLayer
+            val d = drift()
             val s = SaverClockStyle.fontSize.toPx() / fontSize.toPx()
             val k = 1f + (s - 1f) * p
             transformOrigin = TransformOrigin(0f, 0f)
@@ -590,8 +611,8 @@ private fun Modifier.toSaverClock(progress: () -> Float, fontSize: TextUnit, cap
             scaleY = k
             val targetCapTop = SaverClockTop.toPx() + SaverClockStyle.fontSize.toPx() * CAP_TOP
             val targetLeft = if (AerialSettings.clockRight) rootW - SaverClockSide.toPx() - box.width * s else SaverClockSide.toPx()
-            translationX = p * (targetLeft - box.left + drift.x.toPx())
-            translationY = p * (targetCapTop - s * capTop.toPx() - box.top + drift.y.toPx())
+            translationX = p * (targetLeft - box.left + d.x.toPx())
+            translationY = p * (targetCapTop - s * capTop.toPx() - box.top + d.y.toPx())
             if (!AerialSettings.screensaverClock) alpha = 1f - p
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }

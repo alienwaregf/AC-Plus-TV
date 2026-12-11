@@ -43,8 +43,12 @@ internal object HisenseLaserPanel {
 
         val level = runCatching { method(pm, "getCustomBacklight")?.invoke(pm) as? Int }.getOrNull()
 
-        return level?.takeIf { it in 0..LEVEL_MAX }
+        return level?.takeIf { it in 0..LEVEL_MAX }.also { if (it != null) active = true }
     }
+
+    @Volatile
+    var active: Boolean = false
+        private set
 
     fun usable(context: Context): Boolean = rawLevel(context) != null
 

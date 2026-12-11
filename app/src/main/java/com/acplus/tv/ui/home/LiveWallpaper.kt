@@ -792,6 +792,7 @@ private class FrameReader(private val context: android.content.Context) {
     fun close() {
         val w = worker
         runCatching { w.executor.execute { w.close() } }
+        runCatching { w.executor.shutdown() }
     }
 
     private fun retrieverFor(w: Worker, id: String): MediaMetadataRetriever? {

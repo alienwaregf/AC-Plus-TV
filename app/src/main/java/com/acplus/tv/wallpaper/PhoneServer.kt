@@ -59,6 +59,9 @@ class PhoneServer private constructor(private val context: Context, private val 
         if (!uri.startsWith(prefix)) return text(Response.Status.NOT_FOUND, "Not found")
         val path = uri.removePrefix(prefix).ifEmpty { "/" }
         return runCatching {
+            if (session.method == Method.POST && badOrigin(session)) {
+                return text(Response.Status.FORBIDDEN, "Forbidden")
+            }
             when {
                 path == "/" -> newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page())
                 path == "/youtube.png" -> youtubeIcon()
@@ -97,8 +100,8 @@ class PhoneServer private constructor(private val context: Context, private val 
                     if (removed) onMain { Wallpapers.videosChanged() }
                     json(state().put("removed", removed))
                 }
-                path.startsWith("/tile/") -> tile(java.net.URLDecoder.decode(path.removePrefix("/tile/"), "UTF-8"), own = session.parameters["art"]?.firstOrNull() == "own")
-                path.startsWith("/library/") -> libraryPicture(java.net.URLDecoder.decode(path.removePrefix("/library/"), "UTF-8"), session.parameters["c"]?.firstOrNull())
+                path.startsWith("/tile/") -> tile(path.removePrefix("/tile/"), own = session.parameters["art"]?.firstOrNull() == "own")
+                path.startsWith("/library/") -> libraryPicture(path.removePrefix("/library/"), session.parameters["c"]?.firstOrNull())
                 session.method == Method.POST && path == "/api/icon" -> icon(session)
                 session.method == Method.POST && path == "/api/app/background" -> background(session)
                 session.method == Method.POST && path == "/api/app/subscriptions" -> subscriptions(session)
@@ -109,8 +112,8 @@ class PhoneServer private constructor(private val context: Context, private val 
                     val key = f["app"].orEmpty()
                     val source = AppCatalog.pinnedSources.firstOrNull { it.key == key }?.source
                     val saved = when {
-                        source != null -> { runBlocking(Dispatchers.Main) { SourceLooks.rename(source.id, f["name"]) }; true }
-                        AppCatalog.loaded.any { it.key == key } -> { runBlocking(Dispatchers.Main) { AppNames.rename(key, f["name"]) }; true }
+                        source != null -> { onMain { SourceLooks.rename(source.id, f["name"]) }; true }
+                        AppCatalog.loaded.any { it.key == key } -> { onMain { AppNames.rename(key, f["name"]) }; true }
                         else -> false
                     }
                     json(state().put("saved", saved))
@@ -119,7 +122,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                 session.method == Method.POST && path == "/api/source/device" -> {
                     val f = form(session)
                     val source = AppCatalog.pinnedSources.firstOrNull { it.key == f["app"] }?.source
-                    if (source != null) runBlocking(Dispatchers.Main) { SourceLooks.chooseDevice(source.id, SourceDevice.of(f["device"])) }
+                    if (source != null) onMain { SourceLooks.chooseDevice(source.id, SourceDevice.of(f["device"])) }
                     json(state().put("saved", source != null))
                 }
                 session.method == Method.POST && path == "/api/source/pin" -> {
@@ -127,7 +130,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                     val id = f["id"].orEmpty()
                     val pin = AppCatalog.pinSource
                     val known = AppCatalog.sources.any { it.id == id }
-                    if (known && pin != null) runBlocking(Dispatchers.Main) { pin(id, f["pinned"] == "1") }
+                    if (known && pin != null) onMain { pin(id, f["pinned"] == "1") }
                     json(state().put("saved", known && pin != null))
                 }
                 session.method == Method.POST && path == "/api/folder/name" -> {
@@ -136,7 +139,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                     val name = f["name"].orEmpty().trim().take(FOLDER_NAME_MAX)
                     val rename = AppCatalog.renameFolder
                     val known = AppCatalog.folders.any { it.folder?.id == id }
-                    if (known && name.isNotEmpty() && rename != null) runBlocking(Dispatchers.Main) { rename(id, name) }
+                    if (known && name.isNotEmpty() && rename != null) onMain { rename(id, name) }
                     json(state().put("saved", known && name.isNotEmpty() && rename != null))
                 }
                 path == "/api/library/all" -> json(libraryCatalog())
@@ -162,7 +165,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                     if (ok) {
                         CustomIcons.clear(pkg)
                         IconLibrary.choose(pkg, pick, choice, from)
-                        runBlocking(Dispatchers.Main) { CustomIcons.changed(); IconLibrary.changed() }
+                        onMain { CustomIcons.changed(); IconLibrary.changed() }
                     }
                     json(state().put("saved", ok))
                 }
@@ -232,7 +235,7 @@ class PhoneServer private constructor(private val context: Context, private val 
     }
 
     private fun page(): String = context.assets.open("web/index.html").bufferedReader().use { it.readText() }
-        .replace("{{DEVICE}}", Build.MODEL.replace("_", " "))
+        .replace("{{DEVICE}}", escapeHtml(Build.MODEL.replace("_", " ")))
 
     private fun youtubeIcon(): Response {
         val bytes = context.assets.open("web/youtube.png").use { it.readBytes() }
@@ -375,7 +378,7 @@ class PhoneServer private constructor(private val context: Context, private val 
             "ungroup" -> if (folder in AppCatalog.folderApps) ({ ops.ungroup(folder) }) else null
             else -> null
         }
-        if (step != null) runBlocking(Dispatchers.Main) { step() }
+        if (step != null) onMain { step() }
         return json(state().put("saved", step != null))
     }
 
@@ -584,15 +587,24 @@ class PhoneServer private constructor(private val context: Context, private val 
         }
     }
 
-    private fun tooLarge(session: IHTTPSession): Boolean =
-        (session.headers["content-length"]?.toLongOrNull() ?: 0L) > MAX_UPLOAD
+    private fun tooLarge(session: IHTTPSession, limit: Long = MAX_UPLOAD): Boolean =
+        isBodyTooLarge(session.headers, limit)
+
+    private fun badOrigin(session: IHTTPSession): Boolean {
+        val origin = session.headers["origin"]?.takeIf { it.isNotBlank() } ?: return false
+        val host = session.headers["host"]?.takeIf { it.isNotBlank() } ?: return true
+        return !sameOriginHost(origin, host)
+    }
 
     private fun form(session: IHTTPSession): Map<String, String> {
+        if (tooLarge(session, MAX_FORM_BODY)) error("form body too large")
         session.parseBody(HashMap())
         return session.parameters.mapValues { it.value.firstOrNull().orEmpty() }
     }
 
-    private fun onMain(block: () -> Unit) = runBlocking(Dispatchers.Main) { block() }
+    private fun <T> onMain(block: () -> T): T = runBlocking(Dispatchers.Main) {
+        kotlinx.coroutines.withTimeout(MAIN_TIMEOUT_MS) { block() }
+    }
 
     private fun json(o: JSONObject) = newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", o.toString())
 
@@ -602,10 +614,47 @@ class PhoneServer private constructor(private val context: Context, private val 
         val PORT = if (com.acplus.tv.BuildConfig.APPLICATION_ID.endsWith(".test")) 8798 else 8799
         private const val TAG = "AerialPhone"
         private const val MAX_UPLOAD = 200L * 1024 * 1024
+        private const val MAX_FORM_BODY = 64L * 1024
+        private const val MAIN_TIMEOUT_MS = 15_000L
         private const val FOLDER_NAME_MAX = 24
+
+        internal fun isBodyTooLarge(headers: Map<String, String>, limit: Long = MAX_UPLOAD): Boolean {
+            val te = headers["transfer-encoding"].orEmpty()
+            if (te.contains("chunked", ignoreCase = true)) return true
+            val raw = headers["content-length"] ?: return false
+            val len = raw.trim().toLongOrNull() ?: return true
+            return len < 0L || len > limit
+        }
+
+        internal fun escapeHtml(text: String): String = buildString(text.length) {
+            for (ch in text) when (ch) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                else -> append(ch)
+            }
+        }
+
+        internal fun sameOriginHost(origin: String, host: String): Boolean = runCatching {
+            val uri = java.net.URI(origin)
+            val originHost = uri.host ?: return false
+            val originPort = if (uri.port != -1) uri.port else if (uri.scheme == "https") 443 else 80
+            val parts = host.split(':')
+            val reqHost = parts[0]
+            val reqPort = parts.getOrNull(1)?.toIntOrNull() ?: 80
+            originHost.equals(reqHost, ignoreCase = true) && originPort == reqPort
+        }.getOrDefault(false)
 
         @Volatile
         private var running: PhoneServer? = null
+
+        @Synchronized
+        fun stopServer() {
+            running?.let { runCatching { it.stop() } }
+            running = null
+        }
 
         @Synchronized
         fun listen(context: Context): PhoneServer? {

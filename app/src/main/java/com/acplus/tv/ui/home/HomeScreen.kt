@@ -402,6 +402,17 @@ fun HomeScreen(
         tween(if (liveFilm.stopped) 250 else 900, easing = Motion.EaseOut), label = "film-stopped",
     )
     val carrying = filmSaver
+    var saverOpaque by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.screensaverVisible, carrying) {
+        saverOpaque = when {
+            !vm.screensaverVisible -> false
+            carrying -> false
+            else -> {
+                delay(1_100)
+                true
+            }
+        }
+    }
     val toSaver = remember { Animatable(0f) }
     LaunchedEffect(carrying) {
         when {
@@ -817,7 +828,7 @@ fun HomeScreen(
                 )
                 .pointerInput(Unit) { detectTapGestures { if (movingNow != null) vm.endMove() } }
                 .graphicsLayer {
-                    alpha = if (backdropFrost > 0.999f || homeShot != null) 0f else 1f
+                    alpha = if (backdropFrost > 0.999f || homeShot != null || saverOpaque) 0f else 1f
                 }
                 .drawWithContent {
                     if (ccOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -973,7 +984,8 @@ fun HomeScreen(
                             spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
                             label = "slot",
                         )
-                        val saverFade = { ((toSaver.value - 0.05f * (index % columns)) / 0.6f).coerceIn(0f, 1f) }
+                        val col = index % columns
+                        val saverFade = remember(col) { { ((toSaver.value - 0.05f * col) / 0.6f).coerceIn(0f, 1f) } }
                         AppTile(
                             app = app,
                             width = metrics.tileW,

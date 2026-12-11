@@ -35,15 +35,15 @@ fun smoothRectPath(rect: Rect, radius: Float, bottomRadius: Float = radius, smoo
 
 fun smoothMask(w: Int, h: Int, radius: Float, bottomRadius: Float = radius): Bitmap =
     baked(listOf("mask", w, h, radius, bottomRadius)) {
-        createBitmap(w, h).also {
+        createBitmap(w, h, Bitmap.Config.ALPHA_8).also {
             val path = smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius, bottomRadius).asAndroidPath()
             Canvas(it).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
-        }.frozen()
+        }.frozenAlpha()
     }
 
 fun smoothRing(w: Int, h: Int, radius: Float, width: Float): Bitmap =
     baked(listOf("ring-in", w, h, radius, width)) {
-        createBitmap(w, h).also {
+        createBitmap(w, h, Bitmap.Config.ALPHA_8).also {
             val canvas = Canvas(it)
             canvas.drawPath(
                 smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius).asAndroidPath(),
@@ -53,7 +53,7 @@ fun smoothRing(w: Int, h: Int, radius: Float, width: Float): Bitmap =
                 smoothRectPath(Rect(width, width, w - width, h - width), (radius - width).coerceAtLeast(0f)).asAndroidPath(),
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) },
             )
-        }.frozen()
+        }.frozenAlpha()
     }
 
 fun smoothCut(src: Bitmap, w: Int, h: Int, radius: Float): Bitmap =
@@ -63,7 +63,7 @@ fun smoothCut(src: Bitmap, w: Int, h: Int, radius: Float): Bitmap =
                 .apply { setLocalMatrix(Matrix().apply { setScale(w.toFloat() / src.width, h.toFloat() / src.height) }) }
         }
         Canvas(it).drawPath(smoothRectPath(Rect(0f, 0f, w.toFloat(), h.toFloat()), radius).asAndroidPath(), fill)
-    }.frozen()
+    }.frozenDisplay()
 
 fun Modifier.smoothBackground(color: Color, radius: Dp): Modifier = drawWithCache {
     val w = size.width.roundToInt()
@@ -94,13 +94,32 @@ fun Modifier.smoothBorder(width: Dp, color: Color, radius: Dp): Modifier = drawW
     }
 }
 
+@Volatile
+var allowHardwareBitmaps: Boolean =
+    android.os.Build.VERSION.SDK_INT >= 26 && android.os.Build.FINGERPRINT != "robolectric"
+
 fun Bitmap.frozen(): Bitmap = copy(Bitmap.Config.ARGB_8888, false).also { recycle() }
+
+private fun Bitmap.frozenAlpha(): Bitmap = copy(Bitmap.Config.ALPHA_8, false).also { recycle() }
+
+fun Bitmap.frozenDisplay(recycleOriginal: Boolean = true): Bitmap {
+    if (allowHardwareBitmaps && android.os.Build.VERSION.SDK_INT >= 26) {
+        val hw = runCatching { copy(Bitmap.Config.HARDWARE, false) }.getOrNull()
+        if (hw != null) {
+            if (recycleOriginal) recycle()
+            return hw
+        }
+    }
+    return if (recycleOriginal) frozen() else if (isMutable) copy(Bitmap.Config.ARGB_8888, false) else this
+}
 
 private val bakes = object : LinkedHashMap<List<Any>, Any>(16, 0.75f, true) {
     // Sizes come and go with layout (a panel opens, the screen rotates); a few dozen is plenty.
     // 64: panels' rows, keys, cards and their borders are baked too, each one small.
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, Any>?) = size > 64
 }
+
+fun trimBakedShapes() = synchronized(bakes) { bakes.clear() }
 
 @Suppress("UNCHECKED_CAST")
 fun <T : Any> baked(key: List<Any>, make: () -> T): T = synchronized(bakes) { bakes.getOrPut(key, make) as T }

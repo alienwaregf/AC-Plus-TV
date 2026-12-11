@@ -15,7 +15,7 @@ internal object HisenseSources {
     private const val TAG = "AerialHisenseSources"
     private const val TRANSITION_PACKAGE = "com.hisense.tv.tiletransition"
     private val hdmiName = Regex("HDMI\\s*(\\d+)", RegexOption.IGNORE_CASE)
-    private var connection: Connection? = null
+    @Volatile private var connection: Connection? = null
 
     fun load(context: Context): List<TvSource> {
         val services = listOf(
@@ -80,7 +80,7 @@ internal object HisenseSources {
     }
 
     @Volatile private var openedAt = 0L
-    private var transitionPresent: Boolean? = null
+    @Volatile private var transitionPresent: Boolean? = null
 
     /**
      * Whether this TV switches inputs through the tile transition service, where Home may come

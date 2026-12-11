@@ -174,7 +174,7 @@ object TmdbTrending {
         TrendingImages.init(app)
         launcherPrefs = app.getSharedPreferences(LAUNCHER_PREFS, Context.MODE_PRIVATE)
         val cachedRoot = readTrendingCache()
-        val cached = cachedRoot?.optString("items_json", null)?.takeIf { it.isNotEmpty() }
+        val cached = cachedRoot?.optString("items_json", "")?.takeIf { it.isNotEmpty() }
         if (!cached.isNullOrEmpty()) {
             items = parseItemsJson(cached)
             // Trailer pick rule changed (see TRAILER_PICK_VERSION): clear

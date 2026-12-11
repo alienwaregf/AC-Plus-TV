@@ -348,7 +348,11 @@ object TopShelfContent {
 
     private fun cleanArt(url: String): String {
         val m = amazonArt.matcher(url)
-        return if (m.matches()) m.group(1) + "._UR" + m.group(2) + "," + m.group(3) + "_.jpg" else url
+        if (!m.matches()) return url
+        val g1 = m.group(1) ?: return url
+        val g2 = m.group(2) ?: return url
+        val g3 = m.group(3) ?: return url
+        return "$g1._UR$g2,${g3}_.jpg"
     }
 
     // Downsample factor so the decoded bitmap stays at most ~2x the target
@@ -1159,7 +1163,7 @@ internal object TopShelfLogos {
         return runCatching {
             val text = file.readText(Charsets.UTF_8)
             val m = titlePat.matcher(text)
-            if (!slugs.containsKey(pkg) && (!m.find() || plain(m.group(1)) != plain(label))) return null
+            if (!slugs.containsKey(pkg) && (!m.find() || plain(m.group(1).orEmpty()) != plain(label))) return null
             parse(text)
         }.getOrNull()
     }
@@ -1229,6 +1233,7 @@ internal object TopShelfLogos {
         val color = if (f.find()) {
             runCatching { android.graphics.Color.parseColor("#" + f.group(1)) }.getOrNull() ?: -14013392
         } else -14013392
-        return Logo(d.group(1), color)
+        val path = d.group(1) ?: return null
+        return Logo(path, color)
     }
 }

@@ -49,6 +49,7 @@ object DiagLog {
      */
     fun modeSwitch(context: Context): Boolean = prefs(context).getBoolean("mode_switch", !BuildConfig.DIAG)
     fun softLayer(context: Context): Boolean = prefs(context).getBoolean("soft_layer", false)
+    fun hardwareBitmaps(context: Context): Boolean = prefs(context).getBoolean("hw_bitmaps", true)
 
     /**
      * Whether Home's large clock is drawn from a picture made on the CPU (issue #1658): by default
