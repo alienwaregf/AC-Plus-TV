@@ -75,30 +75,51 @@ final class Adb implements Closeable {
 
     static Adb connect(Context c, int approvalMs, Approval approval) throws IOException {
         KeyPair keys = keys(c);
+        // 1. Try traditional local TCP port 5555 first.
+        Adb plain5555 = tryConnectPlain(5555, keys, approvalMs, approval);
+        if (plain5555 != null) return plain5555;
+
+        // 2. Discover non-5555 local ADB ports (e.g. TCL random ADB port 38139 via getprop / mDNS).
+        boolean sawTlsRequest = false;
+        int[] extraPorts = WirelessAdb.discoverPlainPorts(c);
+        for (int port : extraPorts) {
+            try {
+                Adb plain = tryConnectPlain(port, keys, approvalMs, approval);
+                if (plain != null) return plain;
+            } catch (TlsRequestedException e) {
+                sawTlsRequest = true;
+            }
+        }
+
+        // 3. Fall back to Android 11+ Wireless Debugging over TLS 1.3 (_adb-tls-connect._tcp).
+        if (Build.VERSION.SDK_INT >= 30) {
+            WirelessAdb.ShellSession tls = WirelessAdb.connectTls(c, 5000);
+            if (tls != null) return new Adb(tls);
+            if (sawTlsRequest) throw new IOException(MSG_PAIRING_REQUIRED);
+        }
+        throw new IOException(MSG_PORT_CLOSED);
+    }
+
+    private static final class TlsRequestedException extends IOException {}
+
+    /**
+     * Try plain TCP ADB on 127.0.0.1:[port]. Returns null if the port is closed/unreachable;
+     * throws [TlsRequestedException] if the daemon replies STLS; throws IOException on auth rejection.
+     */
+    private static Adb tryConnectPlain(int port, KeyPair keys, int approvalMs, Approval approval) throws IOException {
         Socket s = new Socket();
-        boolean port5555Closed = false;
         try {
-            s.connect(new InetSocketAddress("127.0.0.1", 5555), 1500);
-        } catch (SocketTimeoutException e) {
-            try { s.close(); } catch (IOException ignored) {}
-            port5555Closed = true;
+            s.connect(new InetSocketAddress("127.0.0.1", port), 1500);
         } catch (IOException e) {
             try { s.close(); } catch (IOException ignored) {}
-            port5555Closed = true;
-        }
-        if (port5555Closed) {
-            if (Build.VERSION.SDK_INT >= 30) {
-                WirelessAdb.ShellSession tls = WirelessAdb.connectTls(c, 5000);
-                if (tls != null) return new Adb(tls);
-            }
-            throw new IOException(MSG_PORT_CLOSED);
+            return null;
         }
         Adb adb;
         try {
             s.setSoTimeout(10_000);
             adb = new Adb(s);
         } catch (IOException | RuntimeException e) {
-            s.close();
+            try { s.close(); } catch (IOException ignored) {}
             throw e;
         }
         try {
@@ -115,7 +136,7 @@ final class Adb implements Closeable {
                     s.setSoTimeout(20_000);
                     return adb;
                 }
-                if (m.command == STLS) throw new IOException("the TV asked for TLS (wireless debugging); use USB debugging");
+                if (m.command == STLS) throw new TlsRequestedException();
                 if (m.command != AUTH || m.arg0 != AUTH_TOKEN) throw new IOException("unexpected reply from ADB");
                 if (!signed) {
                     adb.send(AUTH, AUTH_SIGNATURE, 0, sign(keys.getPrivate(), m.data));
@@ -133,7 +154,7 @@ final class Adb implements Closeable {
                                 throw new IOException(MSG_NOT_ACCEPTED);
                             }
                             SystemClock.sleep(2000);
-                            Adb fresh = signedIn(keys);
+                            Adb fresh = signedIn(port, keys);
                             if (fresh != null) {
                                 adb.close();
                                 return fresh;
@@ -150,10 +171,10 @@ final class Adb implements Closeable {
         }
     }
 
-    private static Adb signedIn(KeyPair keys) {
+    private static Adb signedIn(int port, KeyPair keys) {
         Socket s = new Socket();
         try {
-            s.connect(new InetSocketAddress("127.0.0.1", 5555), 3000);
+            s.connect(new InetSocketAddress("127.0.0.1", port), 1500);
             s.setSoTimeout(5000);
             Adb adb = new Adb(s);
             adb.send(CNXN, VERSION, MAX_DATA, "host::\0".getBytes(StandardCharsets.US_ASCII));

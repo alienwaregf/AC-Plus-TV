@@ -51,6 +51,8 @@ import java.util.concurrent.atomic.AtomicInteger
 object WirelessAdb {
     private const val TAG = "TvHome.WirelessAdb"
     private const val SERVICE_PAIRING = "_adb-tls-pairing._tcp."
+    private const val SERVICE_CONNECT_TCP = "_adb._tcp."
+    private const val SERVICE_CONNECT_TLS = "_adb-tls-connect._tcp."
     private const val KEY_FILE = "adb_tls.pk8"
     private const val CERT_FILE = "adb_tls.crt"
 
@@ -154,7 +156,40 @@ object WirelessAdb {
         }
     }
 
-    private fun discoverPairingPort(context: Context, timeoutMs: Long): Int {
+    /**
+     * Discover candidate local TCP ADB ports (other than 5555) from system properties
+     * (`service.adb.tcp.port`, `persist.adb.tcp.port`) and mDNS (`_adb._tcp.`, `_adb-tls-connect._tcp.`).
+     * Covers TCL / FFALCON and other TVs whose ADB switch opens plain TCP ADB on a non-5555 port
+     * (e.g. 38139) without requiring TLS pairing.
+     */
+    @JvmStatic
+    fun discoverPlainPorts(context: Context): IntArray {
+        val ports = LinkedHashSet<Int>()
+        for (prop in arrayOf("service.adb.tcp.port", "persist.adb.tcp.port", "persist.tcl.adb.port")) {
+            val v = getSystemProperty(prop)?.toIntOrNull()
+            if (v != null && v in 1..65535 && v != 5555) ports.add(v)
+        }
+        val app = context.applicationContext
+        val tcpMdns = discoverServicePort(app, SERVICE_CONNECT_TCP, 1_500L)
+        if (tcpMdns in 1..65535 && tcpMdns != 5555) ports.add(tcpMdns)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val tlsMdns = discoverServicePort(app, SERVICE_CONNECT_TLS, 1_500L)
+            if (tlsMdns in 1..65535 && tlsMdns != 5555) ports.add(tlsMdns)
+        }
+        if (ports.isNotEmpty()) Log.i(TAG, "discovered candidate local ADB ports: $ports")
+        return ports.toIntArray()
+    }
+
+    private fun getSystemProperty(name: String): String? = runCatching {
+        val cls = Class.forName("android.os.SystemProperties")
+        val get = cls.getMethod("get", String::class.java, String::class.java)
+        (get.invoke(null, name, "") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    private fun discoverPairingPort(context: Context, timeoutMs: Long): Int =
+        discoverServicePort(context, SERVICE_PAIRING, timeoutMs)
+
+    private fun discoverServicePort(context: Context, serviceType: String, timeoutMs: Long): Int {
         val nsd = context.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return -1
         val foundPort = AtomicInteger(-1)
         val latch = CountDownLatch(1)
@@ -178,7 +213,7 @@ object WirelessAdb {
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
         return try {
-            nsd.discoverServices(SERVICE_PAIRING, NsdManager.PROTOCOL_DNS_SD, listener)
+            nsd.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
             latch.await(timeoutMs, TimeUnit.MILLISECONDS)
             foundPort.get()
         } catch (_: Exception) {
