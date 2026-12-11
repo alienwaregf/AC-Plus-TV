@@ -5,12 +5,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,29 +16,30 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -50,7 +48,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
@@ -65,84 +62,71 @@ import com.acplus.tv.ui.components.Pressable
 import com.acplus.tv.ui.components.suppressBringIntoView
 import com.acplus.tv.ui.home.rememberNow
 import com.acplus.tv.ui.theme.Type
+import com.acplus.tv.weather.HourForecast
 import com.acplus.tv.weather.LifeIndex
 import com.acplus.tv.weather.Weather
+import com.acplus.tv.weather.WeatherPageDay
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
+// Full-screen Apple Weather-inspired TV page:
+// - Subtle living-room atmospheric sky gradient driven by live condition & day/night
+// - Bento card hierarchy with 1dp hairlines, generous 36dp safe horizontal margins
+// - Cohesive dark surfaces (high contrast >= 14:1 for primary text, >= 6.5:1 for secondary)
+// - Preserves all D-pad focus & guarded scroll logic (hourly strip + below-fold Bento grids)
 
-// Built-in Weather page: one screen, no menus, no popups. City and date
-// top-left, big current conditions on the left, a 7-day calendar on the
-// right, and an hourly strip above the dock. Cities are managed on the
-// phone page only. Dark-only (user 2026-12-04 — the light theme is
-// deleted); there is no manual theme switch.
+private val CardSurface = Color(0xBD17191F)
+private val CardSurfaceToday = Color(0xD91F2736)
+private val CardHairline = Color(0x18FFFFFF)
+private val CardHairlineToday = Color(0x4D0A84FF)
+private val FocusFill = Color(0xFF0A84FF)
+private val SecondaryLabel = Color(0xB8EBEBF5)
+private val TertiaryLabel = Color(0x80EBEBF5)
+private val WeekendTint = Color(0xFFFFD60A)
 
+private fun weatherSkyGradient(code: String?, day: Boolean): Brush {
+    val c = code?.toIntOrNull() ?: 100
+    val colors = when {
+        // Clear / Mostly clear
+        c in 100..102 && day -> listOf(Color(0xFF0E2342), Color(0xFF091426), Color(0xFF050810))
+        c in 100..102 -> listOf(Color(0xFF0A1024), Color(0xFF070B17), Color(0xFF04060B))
+        // Thunderstorms
+        c in 302..304 -> listOf(Color(0xFF14182B), Color(0xFF0B0E1A), Color(0xFF05060B))
+        // Rain / Showers
+        c in 300..399 -> listOf(Color(0xFF0E1D2F), Color(0xFF09121E), Color(0xFF05080D))
+        // Snow / Sleet
+        c in 400..499 -> listOf(Color(0xFF162230), Color(0xFF0C131C), Color(0xFF06090E))
+        // Fog / Haze / Dust
+        c in 500..515 -> listOf(Color(0xFF1A1E24), Color(0xFF101318), Color(0xFF07080B))
+        // Cloudy / Overcast
+        else -> listOf(Color(0xFF141B26), Color(0xFF0B1018), Color(0xFF06080C))
+    }
+    return Brush.verticalGradient(colors)
+}
 
 @Composable
 fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
     var focusedHour by remember { mutableStateOf(0) }
-    // Whether the initial focus has landed for this open. The open
-    // effect requests focus once, but the hour cards (and their
-    // FocusRequesters) only exist after the async QWeather load fills
-    // pageData — on a cold open that request runs while the list is
-    // still empty and focus never lands, leaving D-pad dead. The
-    // retry effect below re-requests when the hours arrive.
     var focusPlaced by remember { mutableStateOf(false) }
-    // One FocusRequester per hour card. The day cards are display-only
-    // (user 2026-12-04, focusing them is meaningless), so they have no
-    // requesters and no focus. UP from an hour card and DOWN from a day
-    // card are both plain geometric focus search — the custom targets
-    // failed on TV (DOWN dropped every day to the hour below today; UP
-    // jumped to the last day card), so no custom destination is set in
-    // either direction. Geometric search is safe now that scrolling is
-    // guarded (no unconditional bringIntoView, so no 2026-12-03 TV
-    // "twitch"). Recreated only when the count changes, so the targets
-    // stay stable across recompositions. Hour 0 doubles as the page's
-    // entry point (firstHourRequester).
     val pageHourCount = Weather.pageData?.hours?.size ?: 0
     val hourRequesters = remember(pageHourCount) { List(pageHourCount) { FocusRequester() } }
     val retryRequester = remember { FocusRequester() }
-    // Hoisted so the open effect below can pin it: a state remembered
-    // inline in the Column would not be in scope there, and a hoisted
-    // state survives across opens, so the reset is load-bearing.
     val scrollState = rememberScrollState()
-    // Guarded reveal (2026-12-03 TV "twitch" + auto-scroll on open):
-    // the hour LazyRow gets its own list state so a focused hour card
-    // only scrolls when it is actually out of view (see revealInLazyRow
-    // in WeatherShared.kt), and the two rows' tops are measured in
-    // content coordinates (measured top + scroll value at measure time),
-    // so the vertical check stays right whatever the scroll state is
-    // when it runs. A fully visible card triggers no scroll at all.
     val pageHourListState = rememberLazyListState()
-    // Serialised, cancellable reveal for the hourly row (see
-    // LazyRowRevealer in WeatherShared.kt): rapid left/right presses
-    // used to let several focus gains each read the same not-yet-
-    // scrolled layout and each scroll once, stacking into a whole-
-    // card overshoot (the "magnet"). One revealer per row, shared by
-    // all hour cards, so the mutex actually serialises across cards.
     val pageHourRevealer = remember(pageHourListState) { LazyRowRevealer(pageHourListState) }
 
     var viewportHpx by remember { mutableStateOf(0f) }
     var hourRowTopPx by remember { mutableStateOf(-1f) }
     var hourRowHpx by remember { mutableStateOf(0f) }
-    // Scroll up just enough to make the row at [contentTopPx] fully
-    // visible, nothing at all when it already is. Only ever scrolls
-    // UP: the hourly row sits near the top of a 540dp viewport, so
-    // its bottom is always in view at scroll >= 0 and it never needs
-    // a scroll-down. The old scroll-down branch fired on plain
-    // left/right moves inside the row (2026-12-04 TV video: one
-    // RIGHT press scrolled the whole page ~148dp down while the row
-    // was fully visible) and dragged the page down. Dropping it makes
-    // horizontal moves unable to move the page vertically at all,
-    // whatever the (async) row measurement reads. A row above the
-    // viewport still scrolls up to its top, so UP from a below-fold
-    // cell back into the hourly row brings the row (and hero) back
-    // into view. animateScrollTo clamps to the scroll range.
+
     val revealRow: suspend (Float, Float) -> Unit = { contentTopPx, rowHpx ->
         if (contentTopPx >= 0f && rowHpx > 0f && viewportHpx > 0f) {
             val visTop = contentTopPx - scrollState.value
@@ -150,27 +134,7 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
         }
     }
 
-    // The hourly row swallows the framework's default focus
-    // bring-into-view at the node level via suppressBringIntoView()
-    // (copied from SlimmingScreen, defined at file scope below):
-    // Pressable's .focusable() triggers bringIntoView on focus gain,
-    // and the framework default scrolled both the row and the vertical
-    // Column on plain left/right moves. The old
-    // hourRowBringIntoViewResponder (deprecated BringIntoViewResponder
-    // + calculateRectForParent returning whole-row bounds) did not
-    // block it cleanly (2026-12-04 TV video: the row still slid and
-    // the page still jumped), so it is replaced. Horizontal reveal
-    // stays explicit (revealInLazyRow); vertical scrolling stays
-    // explicit (revealRow / hourUpKey). FocusCell's own bringIntoView
-    // (below-fold grids) is outside this row and unaffected.
-
     val pageScope = rememberCoroutineScope()
-    // UP on an hour card scrolls the page back to the top when it has
-    // been scrolled down (user 2026-12-04: after scrolling down, UP
-    // did nothing and the page stayed down — the hour cards have no
-    // focusable target above them, so UP changes no focus and nothing
-    // brings the scroll back). Consumed only while scrolled; at the
-    // top the key falls through and focus simply stays put.
     val hourUpKey: (KeyEvent) -> Boolean = { e ->
         if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && scrollState.value > 0) {
             pageScope.launch { scrollState.animateScrollTo(0) }
@@ -180,25 +144,6 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
         }
     }
 
-    // Edge of the visible hourly row (user 2026-12-04 TV video):
-    // the next hour card past the visible edge is not composed yet
-    // (the LazyRow only composes in/near the viewport, no
-    // beyondBounds), so the default geometric focus search finds no
-    // node there and focus is simply lost — 13:00 RIGHT lost focus,
-    // the next RIGHT landed on the first visible card (20:00),
-    // skipping 14:00-19:00. The reveal only runs after a card gains
-    // focus, so it can never pre-compose the target. Intercept the
-    // key instead: when the next card is not composed yet, scroll it
-    // in first (the shared revealer, serialised like the magnet
-    // fix), let a frame settle, then focus it explicitly — the same
-    // "scroll before focusing a target that may be disposed" pattern
-    // the DayCard DOWN handler used to follow (now only a comment in
-    // revealInLazyRow). When the next card is already composed, the
-    // key falls through to the default focus search untouched.
-    // pendingEdgeHour remembers the card a scroll is already flying
-    // toward, so rapid presses past the edge chain off it instead of
-    // re-targeting the still-focused card; onFocused clears it once
-    // focus actually lands.
     var pendingEdgeHour by remember { mutableStateOf(-1) }
     val hourEdgeKey: (KeyEvent) -> Boolean = { e ->
         if (e.type != KeyEventType.KeyDown) {
@@ -221,28 +166,8 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
                 } else {
                     pendingEdgeHour = next
                     pageScope.launch {
-                        // One card step, not the revealer: the revealer's
-                        // uncomposed branch re-aims the target with
-                        // animateScrollToItem, and the target landed as
-                        // the row's first card (13:00 -> 14:00, the row
-                        // jumped so 14:00 sat at the left edge, 2026-12-04
-                        // TV video). A single step is the measured
-                        // distance between two adjacent composed cards
-                        // (card width + spacing), so the row only slides
-                        // one card and the target lands at the edge it
-                        // came from (right edge for RIGHT, left edge for
-                        // LEFT), mirroring the correct leftward walk.
-                        // A fixed step (not a layout-derived overflow)
-                        // cannot compound on rapid presses: two presses
-                        // are two steps, one card each. Falls back to
-                        // the revealer if fewer than two cards are
-                        // composed (never in practice: ~9 are visible).
                         val items = pageHourListState.layoutInfo.visibleItemsInfo
-                        val step = if (items.size >= 2) {
-                            (items[1].offset - items[0].offset).toFloat()
-                        } else {
-                            null
-                        }
+                        val step = if (items.size >= 2) (items[1].offset - items[0].offset).toFloat() else null
                         if (step != null && step > 0f) {
                             pageHourListState.animateScrollBy(dir * step)
                         } else {
@@ -268,23 +193,10 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
             runCatching { hourRequesters.getOrNull(0)?.requestFocus() }
             focusPlaced = true
         }
-        // The focus request above can leave the column scrolled: on the
-        // TV the page opened ~188dp down (city row gone, top of "13°"
-        // cut off). Pin the top back after focusing, both at once (in
-        // case the scroll is applied synchronously with the focus) and
-        // after a frame (in case it lands on the next frame). The pin
-        // only sticks because the hour card's focus effect no longer
-        // scrolls unconditionally (guarded reveal, below): hour 0 is
-        // fully visible on both axes at open, so focusing it scrolls
-        // nothing, and a later data refresh that swaps the hour-0 node
-        // restores focus onto an equally visible card.
         scrollState.scrollTo(0)
         withFrameNanos { }
         scrollState.scrollTo(0)
     }
-    // Retry the initial focus when the hour cards arrive (see
-    // focusPlaced above). Only fires while focus has not landed, so
-    // a later data refresh never yanks focus back to hour 0.
     LaunchedEffect(pageHourCount) {
         if (!visible || pageHourCount == 0 || focusPlaced) return@LaunchedEffect
         withFrameNanos { }
@@ -298,87 +210,102 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
         withFrameNanos { }
         runCatching { retryRequester.requestFocus() }
     }
-    // The date/time line follows the system clock (user 2026-12-05 perf
-    // fix, cause 2): rememberNow() ticks once a minute on TIME_TICK, so
-    // the 30-second polling loop is gone. Minute precision is all the
-    // date line needs.
+
     val now by rememberNow()
     if (!visible) return
 
-    // Dark-only (user 2026-12-04): the light theme is deleted.
     val palette = DarkPalette
     val data = Weather.pageData
     val dateLine = weatherDateLine(now)
+    val skyBrush = remember(data?.code, data?.day) {
+        weatherSkyGradient(data?.code, data?.day ?: true)
+    }
 
-    Box(Modifier.fillMaxSize().background(palette.bg).onGloballyPositioned { viewportHpx = it.size.height.toFloat() }) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(skyBrush)
+            .onGloballyPositioned { viewportHpx = it.size.height.toFloat() },
+    ) {
         Column(
-            Modifier.fillMaxSize()
+            Modifier
+                .fillMaxSize()
                 .verticalScroll(scrollState)
-                // Horizontal page margin 8dp (user 2026-12-04):
-                // a little side margin; top/bottom stay.
-                .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = dockAvoidDp),
+                .padding(start = 36.dp, end = 36.dp, top = 22.dp, bottom = dockAvoidDp.coerceAtLeast(28.dp)),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    // City header (user sketch 2026-12-03, corrected
-                    // reading): the city sits on the left, and on its
-                    // right two rows are stacked — the temperature range
-                    // on top, the date/time below it, left-aligned with
-                    // each other. The right column is vertically centred
-                    // on the city name (user 2026-12-04). Range shows low
-                    // first ("滁州 -1°C ~ 15°C"); the hero no longer shows
-                    // a range. Each row is hidden when its data is missing
-                    // (e.g. before the first load).
-                    val rangeToday = data?.days?.getOrNull(0)
-                    val rangeLow = rangeToday?.low ?: data?.low
-                    val rangeHigh = rangeToday?.high ?: data?.high
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            // Top bar: City + Today's temp range + Date on left; Weather alert pill on right
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val rangeToday = data?.days?.getOrNull(0)
+                val rangeLow = rangeToday?.low ?: data?.low
+                val rangeHigh = rangeToday?.high ?: data?.high
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    BasicText(
+                        data?.city ?: Weather.currentCityName(),
+                        style = Type.LargeTitle.copy(
+                            color = palette.text,
+                            fontSize = 30.sp,
+                            fontFamily = PingFang,
+                            fontWeight = FontWeight.W600,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (rangeLow != null && rangeHigh != null) {
+                        Spacer(Modifier.width(14.dp))
                         BasicText(
-                            data?.city ?: Weather.currentCityName(),
-                            style = Type.LargeTitle.copy(color = palette.text, fontSize = 40.sp, fontFamily = PingFang, fontWeight = FontWeight.W600),
+                            stringResource(R.string.weather_city_range, rangeLow, rangeHigh),
+                            style = Type.Title.copy(
+                                color = SecondaryLabel,
+                                fontSize = 16.sp,
+                                fontFamily = PingFang,
+                                fontWeight = FontWeight.W500,
+                            ),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        // Centred on the city name (user 2026-12-04):
-                        // the right column (range + date, as one block)
-                        // is vertically centred on "滁州" — the column's
-                        // centre lines up with the city's centre. This
-                        // replaces the baseline + manual offset approach
-                        // (was offset 15dp); the city itself is untouched.
-                        Column(Modifier.padding(start = 12.dp)) {
-                            if (rangeLow != null && rangeHigh != null) {
-                                BasicText(
-                                    stringResource(R.string.weather_city_range, rangeLow, rangeHigh),
-                                    style = Type.Title.copy(color = palette.text, fontSize = 20.sp, fontFamily = PingFang, fontWeight = FontWeight.W500),
-                                    maxLines = 1,
-                                )
-                            }
-                            BasicText(dateLine, style = Type.Callout.copy(color = palette.secondary, fontFamily = PingFang, fontWeight = FontWeight.W500))
-                        }
                     }
+                    Spacer(Modifier.width(14.dp))
+                    BasicText(
+                        dateLine,
+                        style = Type.Callout.copy(
+                            color = TertiaryLabel,
+                            fontSize = 13.sp,
+                            fontFamily = PingFang,
+                            fontWeight = FontWeight.W400,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+                data?.alertTitle?.let { alert ->
+                    val (pillBg, pillFg) = warningPillColors(alert)
+                    Spacer(Modifier.width(16.dp))
+                    WarningPill(alert, pillBg, pillFg)
                 }
             }
 
             if (Weather.pageKeyMissing) {
-                // No QWeather key: the prompt is the whole page.
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(420.dp), contentAlignment = Alignment.Center) {
                     BasicText(
                         stringResource(R.string.weather_no_key),
                         style = Type.Title.copy(color = palette.text, textAlign = TextAlign.Center, fontFamily = PingFang, fontWeight = FontWeight.W400),
                     )
                 }
             } else if (data == null && Weather.pageLoading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(420.dp), contentAlignment = Alignment.Center) {
                     BasicText(
                         stringResource(R.string.weather_loading),
-                        style = Type.Title.copy(color = palette.secondary, textAlign = TextAlign.Center, fontFamily = PingFang, fontWeight = FontWeight.W400),
+                        style = Type.Title.copy(color = SecondaryLabel, textAlign = TextAlign.Center, fontFamily = PingFang, fontWeight = FontWeight.W400),
                     )
                 }
             } else if (data == null) {
-                // Load failed and nothing was kept: say so, and offer a retry.
                 Column(
-                    Modifier.fillMaxSize(),
+                    Modifier.fillMaxWidth().height(420.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -394,204 +321,197 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
                     ) { Weather.refreshPage(force = true) }
                 }
             } else {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(14.dp))
+
+                // Main above-the-fold Bento row:
+                // Left: Hero card spanning the full height (7-day cards + AQI bar)
+                // Right: 7-Day forecast cards stacked directly over the AQI bar of exact same width
+                val topAqi = data.aqiValue?.toIntOrNull()
+                val topBlockHeight = if (topAqi != null) 286.dp else 254.dp
                 Row(
-                    Modifier.fillMaxWidth().height(280.dp),
+                    Modifier.fillMaxWidth().height(topBlockHeight),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(Modifier.width(280.dp).height(280.dp)) {
-                        // Top line, compressed to one row (user sketch
-                        // 2026-12-03): condition icon + condition text +
-                        // big temp. The range moved to the city line, so
-                        // no high/low here any more. The condition text
-                        // takes the remaining width and ellipsises; the
-                        // temp keeps its own width.
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(qwPainter(if (data.day) data.code else nightCode(data.code), dark = heroIconDark(data.code, data.day)), null, Modifier.size(52.dp))
-                            BasicText(
-                                data.text ?: stringResource(conditionRes(data.code)),
-                                style = Type.Title.copy(color = palette.text, fontSize = 26.sp, fontFamily = PingFang, fontWeight = FontWeight.W600),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false).padding(start = 12.dp),
-                            )
+                    // Left Hero Bento Card
+                    Column(
+                        Modifier
+                            .width(256.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(CardSurface)
+                            .border(1.dp, CardHairline, RoundedCornerShape(20.dp))
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             BasicText(
                                 "${data.tempC}°",
-                                style = Type.Clock.copy(color = palette.text, fontSize = 64.sp, fontFamily = PingFang, fontWeight = FontWeight.W600),
-                                modifier = Modifier.padding(start = 12.dp),
+                                style = Type.Clock.copy(
+                                    color = palette.text,
+                                    fontSize = 54.sp,
+                                    lineHeight = 56.sp,
+                                    fontFamily = PingFang,
+                                    fontWeight = FontWeight.W300,
+                                ),
+                                maxLines = 1,
                             )
-                        }
-                        // Hero detail rows (user sketch 2026-12-03):
-                        // feels-like + the two life indices, one row
-                        // each. Index names come from the API
-                        // (index.name); a missing value hides its row.
-                        val dressing = data.indices.firstOrNull { it.type == "3" }
-                        val washing = data.indices.firstOrNull { it.type == "2" }
-                        Spacer(Modifier.height(4.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            data.feelsLike?.let {
+                            Spacer(Modifier.width(12.dp))
+                            Column(
+                                Modifier.weight(1f),
+                                horizontalAlignment = Alignment.Start,
+                            ) {
+                                Image(
+                                    qwPainter(if (data.day) data.code else nightCode(data.code), dark = heroIconDark(data.code, data.day)),
+                                    null,
+                                    Modifier.size(34.dp),
+                                )
+                                Spacer(Modifier.height(2.dp))
                                 BasicText(
-                                    "👤 ${stringResource(R.string.weather_feels_like_temp)} $it°C",
-                                    style = Type.Body.copy(color = palette.text, fontFamily = PingFang, fontWeight = FontWeight.W400),
+                                    data.text ?: stringResource(conditionRes(data.code)),
+                                    style = Type.Title.copy(
+                                        color = palette.text,
+                                        fontSize = 16.sp,
+                                        fontFamily = PingFang,
+                                        fontWeight = FontWeight.W600,
+                                    ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(CardHairline))
+                        Spacer(Modifier.height(12.dp))
+
+                        val dressing = data.indices.firstOrNull { it.type == "3" }
+                        val washing = data.indices.firstOrNull { it.type == "2" }
+                        val heroAqiCategory = data.aqiCategory
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            data.feelsLike?.let {
+                                HeroMetricRow(
+                                    emoji = "👤",
+                                    label = stringResource(R.string.weather_feels_like_temp),
+                                    value = "$it°C",
+                                    valueColor = palette.text,
                                 )
                             }
                             dressing?.let {
-                                BasicText(
-                                    "👔 ${it.name} ${it.category}",
-                                    style = Type.Body.copy(color = palette.text, fontFamily = PingFang, fontWeight = FontWeight.W400),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                HeroMetricRow(
+                                    emoji = "👔",
+                                    label = it.name,
+                                    value = it.category,
+                                    valueColor = palette.text,
                                 )
                             }
                             washing?.let {
-                                BasicText(
-                                    "🚗 ${it.name} ${it.category}",
-                                    style = Type.Body.copy(color = palette.text, fontFamily = PingFang, fontWeight = FontWeight.W400),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                HeroMetricRow(
+                                    emoji = "🚘",
+                                    label = it.name,
+                                    value = it.category,
+                                    valueColor = palette.text,
+                                )
+                            }
+                            if (topAqi != null && heroAqiCategory != null) {
+                                HeroMetricRow(
+                                    emoji = "🫁",
+                                    label = stringResource(R.string.weather_air_quality),
+                                    value = "$topAqi $heroAqiCategory",
+                                    valueColor = aqiLevelColor(topAqi),
                                 )
                             }
                         }
-                        // Air quality in the top-left hero area: one
-                        // text line, "空气质量 116 轻度污染"
-                        // (user 2026-12-04). The label stays the
-                        // default text colour; the value + category
-                        // word take the AQI level colour (the colour
-                        // of the gradient bar where the marker lands —
-                        // aqiLevelColor, same US EPA bands as
-                        // AqiGradientBrush). The category word comes
-                        // straight from the API, never derived from
-                        // the number. The bar itself moved out of the
-                        // hero to a full-width row below the top
-                        // section, so it no longer counts against
-                        // the 280dp hero budget. No AQI value means
-                        // no row (same no-value handling as before).
-                        val heroAqi = data.aqiValue?.toIntOrNull()
-                        val heroAqiCategory = data.aqiCategory
-                        if (heroAqi != null && heroAqiCategory != null) {
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                BasicText(
-                                    "${stringResource(R.string.weather_air_quality)} ",
-                                    style = Type.Body.copy(color = palette.text, fontFamily = PingFang, fontWeight = FontWeight.W400),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                BasicText(
-                                    "$heroAqi $heroAqiCategory",
-                                    style = Type.Body.copy(color = aqiLevelColor(heroAqi), fontFamily = PingFang, fontWeight = FontWeight.W400),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        // Warning pill (user sketch 2026-12-03): the full
-                        // warning title in a fully rounded pill, coloured
-                        // by the warning level in the title. No warning
-                        // means no pill at all.
-                        data.alertTitle?.let { alert ->
-                            val (pillBg, pillFg) = warningPillColors(alert)
-                            Spacer(Modifier.height(4.dp))
-                            WarningPill(alert, pillBg, pillFg)
-                        }
-                        // Sunrise / sunset read straight from today's forecast;
-                        // they are not hidden inside the hourly strip any more.
-                        // They sit at the bottom of the left column, below
-                        // the warning pill (user sketch 2026-12-03).
+
                         val today = data.days.getOrNull(0)
                         val rise = today?.sunrise?.takeIf { it.isNotBlank() }
                         val set = today?.sunset?.takeIf { it.isNotBlank() }
-                        // The left column must fit the 280dp hero row
-                        // (user 2026-12-04: the day cards were stretched
-                        // +20dp to fill the empty space below the first
-                        // row, so the column grew with them).
-                        // PingFang's line height is 1.4x (font metrics:
-                        // ascent 1060, descent -340, upm 1000), so the
-                        // parts are taller than the old Inter estimate:
-                        // hero ~90 (64sp temp x 1.4) + detail rows ~67
-                        // (3 x 14sp x 1.4 + 2 x 4dp gaps) + air ~20 (14sp
-                        // text x 1.4; the bar moved below the top section)
-                        // + pill ~30 (13sp x 1.4 + 12dp
-                        // padding) + chips ~30 + spacers 12 (3 x 4dp)
-                        // = 248dp. A weight spacer above the chips
-                        // absorbs the ~32dp slack, so the chips' bottom
-                        // lands exactly on the hero bottom (and the day
-                        // cards' bottom) with a visible gap above them.
-                        // The column height is explicit (280dp, not
-                        // fillMaxHeight): measured on TV the chips sat
-                        // ~11dp above the cards' bottom when the column
-                        // wrapped its content and the weight spacer got
-                        // 0dp, so the height must stay explicit.
-                        // A two-line pill adds ~18dp and eats the gap;
-                        // it still wraps (never truncated, user decision).
                         if (rise != null || set != null) {
                             Spacer(Modifier.weight(1f))
-                            // 23dp down (user 2026-12-04, corrected):
-                            // the chips' bottom lines up with the white
-                            // dot's bottom on the AQI bar, not the bar's
-                            // own bottom. The dot is 14dp, centred in
-                            // the 16dp bar, so its bottom is 15dp below
-                            // the bar's top (1dp above the bar's bottom);
-                            // the bar sits 8dp below the top section, so
-                            // the dot's bottom is 8 + 15 = 23dp lower.
-                            // The bar starts at x = 296dp and the chips
-                            // stay in the left 280dp, so they never overlap.
-                            Row(Modifier.offset(y = 23.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 if (rise != null) {
-                                    SunChip(true, "🌅 ${stringResource(R.string.weather_sunrise)} $rise")
+                                    PageSunChip(
+                                        sunrise = true,
+                                        label = "🌅 ${stringResource(R.string.weather_sunrise)} $rise",
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                                 if (set != null) {
-                                    SunChip(false, "🌇 ${stringResource(R.string.weather_sunset)} $set")
+                                    PageSunChip(
+                                        sunrise = false,
+                                        label = "🌇 ${stringResource(R.string.weather_sunset)} $set",
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             }
                         }
                     }
-                    Row(
-                        Modifier.weight(1f).padding(start = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        data.days.forEachIndexed { index, day ->
-                            DayCard(
-                                day = day,
-                                today = day.date == LocalDate.now().toString(),
-                                palette = palette,
-                                // Display-only (user 2026-12-04): the day
-                                // cards are not focusable — focusing them
-                                // is meaningless. UP from an hour card no
-                                // longer lands here; the hourly row is the
-                                // topmost focusable row, so UP from it
-                                // stays put (geometric search, no custom
-                                // wiring). The card's display (weekday,
-                                // date, icon, condition, temp, wind,
-                                // precipitation) is unchanged.
-                                modifier = Modifier.weight(1f),
-                                focusable = false,
-                            )
+
+                    // Right Column: 7-Day Forecast Cards + aligned AQI Gradient Bar
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Row(
+                            Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val todayStr = LocalDate.now().toString()
+                            data.days.forEach { day ->
+                                PageDayCard(
+                                    day = day,
+                                    today = day.date == todayStr,
+                                    palette = palette,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        if (topAqi != null) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CardSurface)
+                                    .border(1.dp, CardHairline, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(
+                                    stringResource(R.string.weather_air_quality),
+                                    style = Type.Caption.copy(
+                                        color = SecondaryLabel,
+                                        fontSize = 12.sp,
+                                        fontFamily = PingFang,
+                                        fontWeight = FontWeight.W500,
+                                    ),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                BasicText(
+                                    "$topAqi ${data.aqiCategory.orEmpty()}".trim(),
+                                    style = Type.Callout.copy(
+                                        color = aqiLevelColor(topAqi),
+                                        fontSize = 12.5.sp,
+                                        fontFamily = PingFang,
+                                        fontWeight = FontWeight.W600,
+                                    ),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                AqiGradientBar(topAqi, Modifier.weight(1f))
+                            }
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                // AQI gradient bar below the top section (hero + day
-                // cards) and above the hourly row (user 2026-12-04).
-                // Same total width as the day-cards row and aligned
-                // under it: a spacer the width of the hero column
-                // (280dp) plus the day-cards row's 16dp start padding,
-                // then the bar takes the rest (weight 1f). Left edge
-                // lines up with the first day card, right edge with
-                // the content edge. Moved out of the hero so the hero
-                // is text only; it no longer counts against the 280dp
-                // hero budget. Only drawn when an AQI value exists.
-                data.aqiValue?.toIntOrNull()?.let { topAqi ->
-                    Row(Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.width(280.dp + 16.dp))
-                        AqiGradientBar(topAqi, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // Hourly forecast strip (topmost focusable row)
                 LazyRow(
                     state = pageHourListState,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .suppressBringIntoView()
                         .onGloballyPositioned {
                             hourRowTopPx = it.positionInRoot().y + scrollState.value
@@ -600,24 +520,13 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     itemsIndexed(data.hours, key = { _, hour -> hour.timeMs }) { index, hour ->
-                        HourCard(
+                        PageHourCard(
                             hour = hour,
                             index = index,
                             palette = palette,
                             days = data.days,
                             focusRequester = hourRequesters.getOrNull(index),
                             onFocused = { focusedHour = it; pendingEdgeHour = -1 },
-                            // Card-level suppress (same node as the row
-                            // level, SlimmingScreen): the LazyRow's own
-                            // internal bringIntoView node sits inside the
-                            // row, below the row-level suppress, so the
-                            // row-level one cannot block the row's own
-                            // horizontal scroll on focus gain — that is
-                            // why the vertical jump was fixed but the
-                            // magnet was not. Swallowing the request here,
-                            // on the card, stops it before it reaches the
-                            // row at all; only the explicit revealer
-                            // scrolls the row now.
                             modifier = Modifier.suppressBringIntoView(),
                             revealer = pageHourRevealer,
                             revealVertically = { revealRow(hourRowTopPx, hourRowHpx) },
@@ -625,29 +534,26 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
                         )
                     }
                 }
-                // The focused hour's detail, always in the same place.
-                // Hoisted so the info-row wind chip reads the same hour.
+
+                // Focused hour live detail pill
                 val focusedHourData = data.hours.getOrNull(focusedHour)
-                Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.CenterStart) {
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     val hour = focusedHourData
                     if (hour != null) {
                         val at = LocalDateTime.ofInstant(Instant.ofEpochMilli(hour.timeMs), ZoneId.systemDefault())
-                        // Wind direction is QWeather's official compass name with
-                        // the trailing 风 (windDirFull), no 🌬️ (user 2026-12-04),
-                        // e.g. "东南偏东风 6m/s".
                         val windDir = hour.windDir?.takeIf { it.isNotEmpty() }?.let { "${windDirFull(it)} " } ?: ""
                         val wind = hour.windMs?.let { formatMs(it) } ?: "—"
                         val parts = mutableListOf(
                             at.format(DateTimeFormatter.ofPattern("HH:mm")),
                         )
-                        // The hour's condition, QWeather's original text (user
-                        // 2026-12-04: "07:00 · 多云 · 东南偏东风 6m/s ...");
-                        // falls back to the local kind name when the API text
-                        // is missing, like the hero and the day cards.
                         parts += hour.text?.takeIf { it.isNotBlank() } ?: stringResource(conditionRes(hour.code))
-                        // Precipitation is omitted when the amount is 0mm
-                        // (user decision 2026-12-03); missing data still
-                        // shows a dash, and the probability stays.
                         val precipMm = hour.precipMm
                         if (precipMm == null) {
                             parts += "${stringResource(R.string.weather_precip)} —"
@@ -655,20 +561,23 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
                             parts += "${stringResource(R.string.weather_precip)} ${formatMm(precipMm)}"
                         }
                         parts += "$windDir$wind"
-                        hour.feelsLike?.let { parts += "${stringResource(R.string.weather_feels_like)}${it}°C" }
+                        hour.feelsLike?.let { parts += "${stringResource(R.string.weather_feels_like)} ${it}°C" }
                         hour.pop?.let { parts += "${stringResource(R.string.weather_precip_prob)} ${(it * 100).roundToInt()}%" }
                         BasicText(
-                            parts.joinToString(" · "),
-                            style = Type.Callout.copy(color = palette.secondary, fontFamily = PingFang, fontWeight = FontWeight.W400),
+                            parts.joinToString("  ·  "),
+                            style = Type.Callout.copy(
+                                color = SecondaryLabel,
+                                fontSize = 13.sp,
+                                fontFamily = PingFang,
+                                fontWeight = FontWeight.W400,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                // Everything else QWeather returns, below the existing
-                // content: the page scrolls, so the hero / 7-day / hourly
-                // layout above is untouched. A section is only drawn when
-                // it has at least one value; an empty API field simply
-                // leaves its cell out instead of showing a dash.
+
+                // Below-the-fold Bento grids
                 val today0 = data.days.getOrNull(0)
                 val moreCells = buildList {
                     data.humidity?.let { add(DetailCell(R.string.weather_humidity, "${(it * 100).roundToInt()}%", fraction = it.toFloat().coerceIn(0f, 1f))) }
@@ -679,19 +588,17 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
                     data.windGust?.let { add(DetailCell(R.string.weather_wind_gust, formatMs(it))) }
                     today0?.moonrise?.let { add(DetailCell(R.string.weather_moonrise, it)) }
                     today0?.moonset?.let { add(DetailCell(R.string.weather_moonset, it)) }
-                    // Moon phase shows its image (qw_800-807) next to the
-                    // text; unknown phases show text only, never a wrong
-                    // image and never the app-icon fallback.
                     today0?.moonPhase?.let { phase ->
                         moonPhaseText(phase)?.let { add(DetailCell(R.string.weather_moon_phase, it, moonPhaseCode(phase))) }
                     }
                 }
                 if (moreCells.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    SectionTitle(stringResource(R.string.weather_more_data), palette)
+                    Spacer(Modifier.height(18.dp))
+                    SectionTitle(stringResource(R.string.weather_more_data))
                     Spacer(Modifier.height(10.dp))
-                    DetailGrid(moreCells, palette)
+                    DetailGrid(moreCells, palette, columns = 3)
                 }
+
                 val airCells = buildList {
                     data.pm25?.let { add(DetailCell(R.string.weather_pm25, formatUg(it))) }
                     data.pm10?.let { add(DetailCell(R.string.weather_pm10, formatUg(it))) }
@@ -700,24 +607,299 @@ fun WeatherPage(visible: Boolean, dockAvoidDp: Dp, onDismiss: () -> Unit) {
                     data.so2?.let { add(DetailCell(R.string.weather_so2, formatUg(it))) }
                     data.co?.let { add(DetailCell(R.string.weather_co, formatMg(it))) }
                 }
-                // The AQI header (big number + grade word + primary
-                // pollutant + its own bar) is deleted (user 2026-12-04):
-                // it duplicates the hero AQI text and the bar below the
-                // day cards. Title + the six pollutant cards stay.
                 if (airCells.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    SectionTitle(stringResource(R.string.weather_air_quality), palette)
+                    Spacer(Modifier.height(20.dp))
+                    SectionTitle(stringResource(R.string.weather_air_quality))
                     Spacer(Modifier.height(10.dp))
-                    DetailGrid(airCells, palette)
+                    DetailGrid(airCells, palette, columns = 3)
                 }
+
                 if (data.indices.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    SectionTitle(stringResource(R.string.weather_life_indices), palette)
+                    Spacer(Modifier.height(20.dp))
+                    SectionTitle(stringResource(R.string.weather_life_indices))
                     Spacer(Modifier.height(10.dp))
-                    IndexGrid(data.indices, palette)
+                    IndexGrid(data.indices, palette, columns = 3)
                     Spacer(Modifier.height(24.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HeroMetricRow(emoji: String, label: String, value: String, valueColor: Color) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            BasicText(
+                emoji,
+                style = Type.Callout.copy(fontSize = 13.sp, fontFamily = PingFang),
+            )
+            Spacer(Modifier.width(6.dp))
+            BasicText(
+                label,
+                style = Type.Callout.copy(
+                    color = SecondaryLabel,
+                    fontSize = 13.sp,
+                    fontFamily = PingFang,
+                    fontWeight = FontWeight.W400,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        BasicText(
+            value,
+            style = Type.Callout.copy(
+                color = valueColor,
+                fontSize = 13.sp,
+                fontFamily = PingFang,
+                fontWeight = FontWeight.W600,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PageSunChip(sunrise: Boolean, label: String, modifier: Modifier = Modifier) {
+    val bg = if (sunrise) Color(0x2EFFD60A) else Color(0x385E5CE6)
+    val border = if (sunrise) Color(0x4DFFD60A) else Color(0x525E5CE6)
+    val fg = if (sunrise) Color(0xFFFFE58F) else Color(0xFFD6D4FF)
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            label,
+            style = Type.Caption.copy(
+                color = fg,
+                fontSize = 11.5.sp,
+                fontFamily = PingFang,
+                fontWeight = FontWeight.W500,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PageDayCard(
+    day: WeatherPageDay,
+    today: Boolean,
+    palette: WpPalette,
+    modifier: Modifier = Modifier,
+) {
+    val locale = Locale.getDefault()
+    val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
+    val weekend = date?.dayOfWeek == DayOfWeek.SATURDAY || date?.dayOfWeek == DayOfWeek.SUNDAY
+    val windLine = buildList {
+        day.windDir?.takeIf { it.isNotBlank() }?.let { add(windDirFull(it)) }
+        day.windMs?.let { add(formatMs(it)) }
+    }.joinToString(" ").takeIf { it.isNotBlank() }
+
+    val shape = RoundedCornerShape(18.dp)
+    val bg = if (today) CardSurfaceToday else CardSurface
+    val borderColor = if (today) CardHairlineToday else CardHairline
+    val dayTitleColor = when {
+        today -> Color(0xFF409CFF)
+        weekend -> WeekendTint
+        else -> palette.text
+    }
+
+    Column(
+        modifier
+            .fillMaxHeight()
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, borderColor, shape)
+            .padding(vertical = 14.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BasicText(
+                if (today) stringResource(R.string.weather_today)
+                else date?.dayOfWeek?.getDisplayName(TextStyle.SHORT, locale).orEmpty(),
+                style = Type.Callout.copy(
+                    color = dayTitleColor,
+                    fontSize = 13.5.sp,
+                    fontFamily = PingFang,
+                    fontWeight = if (today || weekend) FontWeight.W600 else FontWeight.W500,
+                ),
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(2.dp))
+            BasicText(
+                date?.format(DateTimeFormatter.ofPattern("M/d")).orEmpty(),
+                style = Type.Caption.copy(
+                    color = TertiaryLabel,
+                    fontSize = 11.sp,
+                    fontFamily = PingFang,
+                    fontWeight = FontWeight.W400,
+                ),
+                maxLines = 1,
+            )
+        }
+
+        Image(
+            qwPainter(day.code, dark = true),
+            null,
+            Modifier.size(40.dp),
+        )
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BasicText(
+                day.text ?: stringResource(conditionRes(day.code)),
+                style = Type.Callout.copy(
+                    color = palette.text,
+                    fontSize = 12.5.sp,
+                    fontFamily = PingFang,
+                    fontWeight = FontWeight.W500,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                when {
+                    day.low != null && day.high != null -> "${day.low}°~${day.high}°"
+                    day.high != null -> "${day.high}°"
+                    day.low != null -> "${day.low}°"
+                    else -> ""
+                },
+                style = Type.Body.copy(
+                    color = palette.text,
+                    fontSize = 14.sp,
+                    fontFamily = PingFang,
+                    fontWeight = FontWeight.W600,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.height(14.dp), contentAlignment = Alignment.Center) {
+                windLine?.let {
+                    BasicText(
+                        it,
+                        style = Type.Caption.copy(
+                            color = SecondaryLabel,
+                            fontSize = 9.5.sp,
+                            fontFamily = PingFang,
+                            fontWeight = FontWeight.W400,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            Box(Modifier.height(15.dp), contentAlignment = Alignment.Center) {
+                if (day.precipMm != null && day.precipMm > 0) {
+                    BasicText(
+                        "💧${formatMmCompact(day.precipMm)}",
+                        style = Type.Caption.copy(
+                            color = Color(0xFF64D2FF),
+                            fontSize = 10.sp,
+                            fontFamily = PingFang,
+                            fontWeight = FontWeight.W500,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageHourCard(
+    hour: HourForecast,
+    index: Int,
+    palette: WpPalette,
+    days: List<WeatherPageDay>,
+    focusRequester: FocusRequester?,
+    onFocused: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    revealer: LazyRowRevealer?,
+    revealVertically: (suspend () -> Unit)?,
+    onKey: ((KeyEvent) -> Boolean)?,
+) {
+    val at = LocalDateTime.ofInstant(Instant.ofEpochMilli(hour.timeMs), ZoneId.systemDefault())
+    val shape = RoundedCornerShape(16.dp)
+    Pressable(
+        onClick = { onFocused(index) },
+        modifier = modifier,
+        focusedScale = 1f,
+        focusRequester = focusRequester,
+        onKey = onKey,
+    ) { state ->
+        LaunchedEffect(state.focused) {
+            if (state.focused) {
+                onFocused(index)
+                revealer?.reveal(index)
+                revealVertically?.invoke()
+            }
+        }
+        val bg by animateColorAsState(
+            if (state.focused) FocusFill else CardSurface,
+            tween(130),
+            label = "hour-bg",
+        )
+        val borderColor = if (state.focused) Color.White.copy(alpha = 0.5f) else CardHairline
+        Column(
+            Modifier
+                .width(92.dp)
+                .clip(shape)
+                .background(bg)
+                .border(1.dp, borderColor, shape)
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BasicText(
+                at.format(DateTimeFormatter.ofPattern("HH:mm")),
+                style = Type.Callout.copy(
+                    color = if (state.focused) Color.White else SecondaryLabel,
+                    fontSize = 12.5.sp,
+                    fontFamily = PingFang,
+                    fontWeight = FontWeight.W500,
+                ),
+            )
+            Spacer(Modifier.height(6.dp))
+            val night = isNightHour(hour.timeMs, days)
+            val iconCode = if (night) nightCode(hour.code) else hour.code
+            Image(
+                qwPainter(iconCode, dark = true),
+                null,
+                Modifier.size(36.dp),
+                colorFilter = if (state.focused) ColorFilter.tint(Color.White) else null,
+            )
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                hour.tempC?.let { "$it°" } ?: "",
+                style = Type.Body.copy(
+                    color = if (state.focused) Color.White else palette.text,
+                    fontSize = 15.sp,
+                    fontFamily = PingFang,
+                    fontWeight = FontWeight.W600,
+                ),
+            )
         }
     }
 }
@@ -731,13 +913,17 @@ private fun PageButton(
 ) {
     Pressable(onClick = onClick, focusRequester = focusRequester) { state ->
         val bg by animateColorAsState(
-            if (state.focused) palette.accent else palette.chip,
+            if (state.focused) FocusFill else CardSurface,
             tween(140),
             label = "wp-btn",
         )
+        val shape = RoundedCornerShape(999.dp)
         Box(
-            Modifier.clip(RoundedCornerShape(20.dp)).background(bg)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+            Modifier
+                .clip(shape)
+                .background(bg)
+                .border(1.dp, if (state.focused) Color.White.copy(alpha = 0.5f) else CardHairline, shape)
+                .padding(horizontal = 26.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             BasicText(
@@ -749,190 +935,212 @@ private fun PageButton(
 }
 
 @Composable
-private fun SectionTitle(text: String, palette: WpPalette) {
-    BasicText(text, style = Type.Title.copy(color = palette.text, fontSize = 22.sp, fontFamily = PingFang, fontWeight = FontWeight.W600))
+private fun SectionTitle(text: String) {
+    BasicText(
+        text,
+        style = Type.Title.copy(
+            color = SecondaryLabel,
+            fontSize = 14.sp,
+            fontFamily = PingFang,
+            fontWeight = FontWeight.W600,
+        ),
+        modifier = Modifier.padding(start = 4.dp),
+    )
 }
 
-// Warning pill colours (user sketch 2026-12-03): the pill takes the
-// warning's own level colour, read from the level word in the title —
-// QWeather stores only the title, no separate level field. Text by
-// contrast: #1C1C1E on the light pills (yellow, orange), white on the
-// dark ones (blue, red). A title with no level word defaults to yellow.
 private fun warningPillColors(title: String): Pair<Color, Color> = when {
-    title.contains("黄色") -> Color(0xFFFFEB3B) to Color(0xFF1C1C1E)
-    title.contains("橙色") -> Color(0xFFFF9800) to Color(0xFF1C1C1E)
-    title.contains("蓝色") -> Color(0xFF1976D2) to Color.White
-    title.contains("红色") -> Color(0xFFD32F2F) to Color.White
-    else -> Color(0xFFFFEB3B) to Color(0xFF1C1C1E)
+    title.contains("黄色") -> Color(0xFFFFD60A) to Color(0xFF1C1C1E)
+    title.contains("橙色") -> Color(0xFFFF9F0A) to Color(0xFF1C1C1E)
+    title.contains("蓝色") -> Color(0xFF0A84FF) to Color.White
+    title.contains("红色") -> Color(0xFFFF453A) to Color.White
+    else -> Color(0xFFFFD60A) to Color(0xFF1C1C1E)
 }
 
-// Fully rounded warning pill: the whole title inside, never truncated
-// (it wraps instead on a very long title). Same shape and padding as
-// SunChip; only the colours differ.
 @Composable
 private fun WarningPill(text: String, bg: Color, fg: Color) {
     Box(
-        Modifier.clip(RoundedCornerShape(18.dp)).background(bg)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .padding(horizontal = 14.dp, vertical = 5.dp),
     ) {
-        BasicText(text, style = Type.Callout.copy(color = fg, fontFamily = PingFang, fontWeight = FontWeight.W500))
+        BasicText(
+            text,
+            style = Type.Caption.copy(color = fg, fontSize = 12.sp, fontFamily = PingFang, fontWeight = FontWeight.W600),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-// A focusable info cell for the below-fold grids. Before this, the only
-// focusables on the page were the 24 hour cards, so D-pad down from the
-// hourly strip had no target and the page could never scroll (2026-12-03
-// TV report). Focusing a cell scrolls it into view: a plain
-// verticalScroll does not follow focus on its own. Focused look matches
-// HourCard: accent background, white text. No scale-up: at 1.06 a wide
-// grid cell would overlap its neighbour across the 10dp gap.
 @Composable
 private fun FocusCell(
-    palette: WpPalette,
     modifier: Modifier = Modifier,
     label: String? = null,
     content: @Composable (Boolean) -> Unit,
 ) {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val shape = RoundedCornerShape(16.dp)
     Pressable(onClick = {}, modifier = modifier, focusedScale = 1f, label = label) { state ->
         LaunchedEffect(state.focused) {
             if (state.focused) bringIntoViewRequester.bringIntoView()
         }
+        val bg by animateColorAsState(
+            if (state.focused) FocusFill else CardSurface,
+            tween(130),
+            label = "cell-bg",
+        )
         Box(
             Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(bringIntoViewRequester)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (state.focused) palette.accent else palette.card)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .clip(shape)
+                .background(bg)
+                .border(1.dp, if (state.focused) Color.White.copy(alpha = 0.5f) else CardHairline, shape)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             content(state.focused)
         }
     }
 }
 
-// Two-column label/value grid for the "more data" and air sections
-// (Apple Weather style, user 2026-12-04): small label on top, big number
-// below, and a thin progress bar for 0–100% values (humidity, cloud
-// cover). Cells come only from values the API actually returned, so the
-// grid never shows a dash row. A lone cell in the last row keeps its half
-// width with an empty spacer, so the columns stay aligned.
-// A label/value cell for the "more data" and air grids. iconCode is a
-// QWeather icon code (e.g. "804" for a full moon) drawn next to the value;
-// null means text only. fraction is a 0..1 fill for the thin progress bar
-// (only for 0–100% values: humidity, cloud cover); null means no bar.
-private data class DetailCell(val labelRes: Int, val value: String, val iconCode: String? = null, val fraction: Float? = null)
+private data class DetailCell(
+    val labelRes: Int,
+    val value: String,
+    val iconCode: String? = null,
+    val fraction: Float? = null,
+)
 
 @Composable
-private fun DetailGrid(cells: List<DetailCell>, palette: WpPalette) {
+private fun DetailGrid(cells: List<DetailCell>, palette: WpPalette, columns: Int = 3) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        cells.chunked(2).forEach { row ->
+        cells.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { cell ->
                     FocusCell(
-                        palette = palette,
                         modifier = Modifier.weight(1f),
                         label = "${stringResource(cell.labelRes)}: ${cell.value}",
                     ) { focused ->
-                        // Apple Weather style: small label on top, big number
-                        // below, and a thin progress bar for 0–100% values
-                        // (humidity, cloud cover). Other cells have no
-                        // natural full scale, so they get no bar rather
-                        // than a misleading one.
                         Column {
                             BasicText(
                                 stringResource(cell.labelRes),
-                                style = Type.Caption.copy(color = if (focused) Color.White else palette.secondary, fontFamily = PingFang, fontWeight = FontWeight.W500),
+                                style = Type.Caption.copy(
+                                    color = if (focused) Color.White.copy(alpha = 0.85f) else SecondaryLabel,
+                                    fontSize = 12.sp,
+                                    fontFamily = PingFang,
+                                    fontWeight = FontWeight.W500,
+                                ),
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 cell.iconCode?.let {
-                                    // Moon icons are dark on transparent, so
-                                    // tint white while focused like HourCard.
                                     Image(
-                                        qwPainter(it, dark = true), null, Modifier.size(20.dp),
+                                        qwPainter(it, dark = true),
+                                        null,
+                                        Modifier.size(20.dp),
                                         colorFilter = if (focused) ColorFilter.tint(Color.White) else null,
                                     )
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 BasicText(
                                     cell.value,
-                                    style = Type.Title.copy(color = if (focused) Color.White else palette.text, fontSize = 22.sp, fontFamily = PingFang, fontWeight = FontWeight.W600),
+                                    style = Type.Title.copy(
+                                        color = if (focused) Color.White else palette.text,
+                                        fontSize = 22.sp,
+                                        fontFamily = PingFang,
+                                        fontWeight = FontWeight.W600,
+                                    ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             cell.fraction?.let { frac ->
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(10.dp))
                                 Box(
-                                    Modifier.fillMaxWidth().height(4.dp)
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(if (focused) Color.White.copy(alpha = 0.35f) else palette.chip),
+                                        .background(if (focused) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
                                     Box(
-                                        Modifier.fillMaxWidth(frac).fillMaxHeight()
+                                        Modifier
+                                            .fillMaxWidth(frac)
+                                            .fillMaxHeight()
                                             .clip(RoundedCornerShape(2.dp))
-                                            .background(if (focused) Color.White else palette.accent),
+                                            .background(if (focused) Color.White else Color(0xFF409CFF)),
                                     )
                                 }
                             }
                         }
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-// Life indices from /v7/indices/1d: name + level + the API's own short
-// text (name/category/text all come from the API in the request language).
-// Indices that came back without a name or category are dropped upstream
-// in applyPageResult, so every card here has something to show.
 @Composable
-private fun IndexGrid(indices: List<LifeIndex>, palette: WpPalette) {
+private fun IndexGrid(indices: List<LifeIndex>, palette: WpPalette, columns: Int = 3) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        indices.chunked(2).forEach { row ->
+        indices.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { index ->
                     FocusCell(
-                        palette = palette,
                         modifier = Modifier.weight(1f),
                         label = "${index.name}: ${index.category}",
                     ) { focused ->
-                        // The Weather Channel style: the category word is
-                        // the card's visual centre, in a rounded pill.
-                        // The pill uses an accent tint, not a good/bad
-                        // green/red — QWeather gives only a category word,
-                        // no level score, so inventing a good/bad colour
-                        // would be guessing. The API's short text stays
-                        // below, capped at 2 lines.
                         Column {
-                            BasicText(
-                                index.name,
-                                style = Type.Body.copy(color = if (focused) Color.White else palette.text, fontFamily = PingFang, fontWeight = FontWeight.W500),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Box(
-                                Modifier.clip(RoundedCornerShape(12.dp))
-                                    .background(if (focused) Color.White.copy(alpha = 0.25f) else palette.accent.copy(alpha = 0.15f))
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 BasicText(
-                                    index.category,
-                                    style = Type.Callout.copy(color = if (focused) Color.White else palette.accent, fontFamily = PingFang, fontWeight = FontWeight.W600),
+                                    index.name,
+                                    style = Type.Callout.copy(
+                                        color = if (focused) Color.White else palette.text,
+                                        fontSize = 14.sp,
+                                        fontFamily = PingFang,
+                                        fontWeight = FontWeight.W600,
+                                    ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (focused) Color.White.copy(alpha = 0.24f) else FocusFill.copy(alpha = 0.20f))
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                ) {
+                                    BasicText(
+                                        index.category,
+                                        style = Type.Caption.copy(
+                                            color = if (focused) Color.White else Color(0xFF64B5FF),
+                                            fontSize = 11.5.sp,
+                                            fontFamily = PingFang,
+                                            fontWeight = FontWeight.W600,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                             if (!index.text.isNullOrBlank()) {
                                 Spacer(Modifier.height(8.dp))
                                 BasicText(
                                     index.text,
-                                    style = Type.Caption.copy(color = if (focused) Color.White else palette.secondary, fontFamily = PingFang, fontWeight = FontWeight.W400),
+                                    style = Type.Caption.copy(
+                                        color = if (focused) Color.White.copy(alpha = 0.9f) else SecondaryLabel,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                        fontFamily = PingFang,
+                                        fontWeight = FontWeight.W400,
+                                    ),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -940,14 +1148,12 @@ private fun IndexGrid(indices: List<LifeIndex>, palette: WpPalette) {
                         }
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-// Moon phase names from QWeather daily astro.moonPhase. Unknown values
-// show nothing (the cell is simply left out).
 @Composable
 private fun moonPhaseText(phase: String): String? = when (phase) {
     "new-moon" -> stringResource(R.string.weather_moon_new)
@@ -961,10 +1167,6 @@ private fun moonPhaseText(phase: String): String? = when (phase) {
     else -> null
 }
 
-// Moon phase icon codes from the kept QWeather set (qw_800-807). The API
-// returns the phase name only ("full-moon", ...), never an icon code, so
-// the name is mapped here. Unknown values return null: the cell then shows
-// text only.
 private fun moonPhaseCode(phase: String): String? = when (phase) {
     "new-moon" -> "800"
     "waxing-crescent" -> "801"
