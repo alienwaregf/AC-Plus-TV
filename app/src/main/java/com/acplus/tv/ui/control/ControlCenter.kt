@@ -134,7 +134,7 @@ fun ControlCenter(
             CcPage.Main -> onClose()
             CcPage.Inputs -> vm.overlay = Overlay.ControlCenter(CcPage.Main)
             CcPage.InputSettings -> vm.overlay = Overlay.ControlCenter(CcPage.Inputs, focusInputSettings = true)
-            CcPage.Update -> vm.overlay = Overlay.ControlCenter(CcPage.Main)
+            CcPage.Update, CcPage.Setup -> vm.overlay = Overlay.ControlCenter(CcPage.Main)
         }
     }
 
@@ -180,6 +180,7 @@ fun ControlCenter(
                             CcPage.Main -> MainPage(vm, now, takeFocus = visible, focus = focus, poll = visible, onOpen = onOpen)
                             CcPage.Inputs -> InputsPage(vm, visible && page == p, focusInputSettings, onOpen)
                             CcPage.InputSettings -> InputSettingsPage(vm, visible && page == p)
+                            CcPage.Setup -> SetupPage(vm, visible, onOpen)
                             CcPage.Update -> UpdatePage(vm, visible)
                         }
                     }
@@ -321,7 +322,11 @@ private fun MainPage(
                             onWaiting = { vm.notify("请在电视弹窗中点击允许 ADB 调试", Glyph.Shield) },
                             onResult = { ok, msg ->
                                 vm.notify(msg, if (ok) Glyph.Check else Glyph.Shield)
-                                if (ok) vm.refreshHomeStatus()
+                                if (ok) {
+                                    vm.refreshHomeStatus()
+                                } else {
+                                    vm.overlay = Overlay.ControlCenter(CcPage.Setup)
+                                }
                             },
                         )
                     }
@@ -354,6 +359,48 @@ private fun MainPage(
             Spacer(Modifier.width(8.dp))
             BasicText(text, style = Type.Caption, modifier = Modifier.weight(1f))
             BasicText(stringResource(R.string.app_name), style = Type.Caption.copy(color = Palette.TertiaryLabel), modifier = Modifier.padding(end = 14.dp))
+        }
+    }
+}
+
+@Composable
+private fun SetupPage(vm: HomeViewModel, takeFocus: Boolean, onOpen: (android.content.Intent) -> Unit) {
+    val context = LocalContext.current
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (!takeFocus) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
+    val guard = remember { SystemProbe.guardSettingsIntent(context) }
+    val home = remember { SystemProbe.homeSettingsIntent(context) }
+    val revival = remember { SystemProbe.revivalSettingsIntent(context) }
+    Column {
+        MenuRow(Glyph.ChevronLeft, stringResource(R.string.cc_setup_title), focusRequester = first, onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Main) })
+        BasicText(stringResource(R.string.cc_setup_body), style = Type.Caption, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+        guard?.let {
+            MenuRow(
+                Glyph.Shield,
+                stringResource(R.string.cc_setup_guard),
+                onClick = { vm.whenUnlocked { onOpen(it) } },
+                trailing = stringResource(R.string.cc_setup_guard_where) + " ›",
+            )
+        }
+        home?.let {
+            MenuRow(
+                Glyph.Check,
+                stringResource(R.string.cc_setup_home),
+                onClick = { vm.whenUnlocked { onOpen(it) } },
+                trailing = "›",
+            )
+        }
+        revival?.let {
+            MenuRow(
+                Glyph.Moon,
+                stringResource(R.string.cc_setup_revival),
+                onClick = { vm.whenUnlocked { onOpen(it) } },
+                trailing = stringResource(R.string.cc_setup_revival_where) + " ›",
+            )
         }
     }
 }

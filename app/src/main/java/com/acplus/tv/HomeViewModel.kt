@@ -76,7 +76,7 @@ sealed interface Overlay {
     data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
 }
 
-enum class CcPage { Main, Inputs, InputSettings, Update }
+enum class CcPage { Main, Inputs, InputSettings, Setup, Update }
 
 enum class ControlCenterFocus { Default, Personalize }
 

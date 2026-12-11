@@ -97,9 +97,11 @@ object LocalAdbGrants {
             onWaiting = onWaiting,
             action = { adb, pkg ->
                 adb.shell("appops set $pkg ACCESS_RESTRICTED_SETTINGS allow")
-                // 1. 设为默认主屏幕（Android 7+ set-home-activity & Android 10+ role）
-                adb.shell("cmd package set-home-activity $pkg/com.acplus.tv.MainActivity")
-                adb.shell("cmd role add-role-holder android.app.role.HOME $pkg")
+                // 1. 设为默认主屏幕（仅标准版；NoHome 版无 HOME 声明，跳过）
+                if (BuildConfig.FLAVOR == "standard") {
+                    adb.shell("cmd package set-home-activity $pkg/com.acplus.tv.MainActivity")
+                    adb.shell("cmd role add-role-holder android.app.role.HOME $pkg")
+                }
                 // 2. 开启无障碍桌面守护（保留其他已有无障碍服务）
                 val accSvc = "$pkg/com.acplus.tv.guard.HomeGuardService"
                 val curAcc = adb.shell("settings get secure enabled_accessibility_services")
