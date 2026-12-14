@@ -237,8 +237,8 @@ private fun trailerHtml(
           if (captionPicked || captionRetryScheduled) return;
           captionRetryScheduled = true;
           try { player.loadModule('captions'); } catch (e) {}
-          setTimeout(function(){ if (!captionPicked) pickCaptionTrack(false); }, 1500);
-          setTimeout(function(){ if (!captionPicked) pickCaptionTrack(false); }, 3500);
+          setTimeout(function(){ if (wantCaptions && !captionPicked) pickCaptionTrack(false); }, 1500);
+          setTimeout(function(){ if (wantCaptions && !captionPicked) pickCaptionTrack(false); }, 3500);
         }
         function disableCaptions() {
           try { player.setOption('captions', 'track', {}); } catch (e) {}
@@ -304,8 +304,8 @@ private fun trailerHtml(
                     if (!pickCaptionTrack(true)) scheduleCaptionRetries();
                   } else {
                     disableCaptions();
-                    setTimeout(disableCaptions, 800);
-                    setTimeout(disableCaptions, 2000);
+                    setTimeout(function(){ if (!wantCaptions) disableCaptions(); }, 800);
+                    setTimeout(function(){ if (!wantCaptions) disableCaptions(); }, 2000);
                   }
                 }
                 else if(e.data === YT.PlayerState.PAUSED){ TrailerBridge.onPaused(); }
@@ -506,7 +506,7 @@ internal fun WebViewTrailerPlayer(
         val js = if (captionsOn) {
             "wantCaptions=true; try { player.loadModule('captions'); captionPicked=false; captionRetryScheduled=false; if(!pickCaptionTrack(true)) scheduleCaptionRetries(); } catch(e) {}"
         } else {
-            "wantCaptions=false; disableCaptions(); setTimeout(disableCaptions, 400);"
+            "wantCaptions=false; disableCaptions(); setTimeout(function(){ if(!wantCaptions) disableCaptions(); }, 400);"
         }
         holder.view?.evaluateJavascript(js, null)
     }
@@ -569,7 +569,6 @@ internal fun WebViewTrailerPlayer(
                     isFocusableInTouchMode = false
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.databaseEnabled = true
                     settings.javaScriptCanOpenWindowsAutomatically = true
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE

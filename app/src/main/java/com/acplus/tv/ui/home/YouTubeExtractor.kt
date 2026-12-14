@@ -238,8 +238,10 @@ internal object YouTubeExtractor {
         return sb.toString()
     }
 
+    private val codecsRegex = Regex("""codecs="([^"]+)"""")
+
     private fun extractCodecs(mimeType: String, fallback: String): String {
-        val m = Regex("""codecs="([^"]+)"""").find(mimeType)
+        val m = codecsRegex.find(mimeType)
         return m?.groupValues?.get(1)?.takeIf { it.isNotEmpty() } ?: fallback
     }
 
@@ -251,9 +253,12 @@ internal object YouTubeExtractor {
         .replace("'", "&apos;")
 
     private fun fetchPlayerJson(videoId: String, client: ClientSpec): JSONObject? {
+        val hl = AerialSettings.tmdbLanguage.tmdbTag
+        val ctx = JSONObject(client.contextJson.toString())
+        ctx.optJSONObject("client")?.put("hl", hl)
         val body = JSONObject()
             .put("videoId", videoId)
-            .put("context", client.contextJson)
+            .put("context", ctx)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
             .toString()
@@ -330,7 +335,8 @@ internal object YouTubeExtractor {
             val track = f.optJSONObject("audioTrack")
             val id = track?.optString("id")?.lowercase().orEmpty()
             val isDefault = track?.optBoolean("audioIsDefault", false) == true
-            val isOrig = track?.optString("displayName")?.contains("original", ignoreCase = true) == true
+            val disp = track?.optString("displayName").orEmpty()
+            val isOrig = disp.contains("original", ignoreCase = true) || disp.contains("原声") || disp.contains("原始")
             return when {
                 orig.isNotEmpty() && id.startsWith(orig) -> 500
                 isOrig -> 450
@@ -401,12 +407,12 @@ internal object YouTubeExtractor {
         val direct = when (pref) {
             TmdbLanguage.ZhHans ->
                 find(listOf("zh-CN", "zh-Hans", "zh-SG"), manualOnly = true, prefix = false)
-                    ?: find(listOf("zh"), manualOnly = true, prefix = true)
+                    ?: find(listOf("zh"), manualOnly = true, prefix = false)
                     ?: find(listOf("zh-TW", "zh-Hant", "zh-HK", "zh-MO"), manualOnly = true, prefix = false)
                     ?: find(listOf("zh"), manualOnly = false, prefix = true)
             TmdbLanguage.ZhHant ->
                 find(listOf("zh-TW", "zh-Hant", "zh-HK", "zh-MO"), manualOnly = true, prefix = false)
-                    ?: find(listOf("zh"), manualOnly = true, prefix = true)
+                    ?: find(listOf("zh"), manualOnly = true, prefix = false)
                     ?: find(listOf("zh-CN", "zh-Hans", "zh-SG"), manualOnly = true, prefix = false)
                     ?: find(listOf("zh"), manualOnly = false, prefix = true)
             TmdbLanguage.En ->

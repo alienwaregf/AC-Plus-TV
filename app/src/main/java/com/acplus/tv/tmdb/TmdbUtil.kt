@@ -36,6 +36,7 @@ object TmdbUtil {
      * - En:     en-US -> en
      * - Ja:     ja-JP -> en-US -> en
      * - Ko:     ko-KR -> en-US -> en
+     * - Ar:     ar-SA -> en-US -> en
      */
     fun posterRank(
         lang: String,

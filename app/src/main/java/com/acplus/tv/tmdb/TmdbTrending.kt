@@ -130,7 +130,7 @@ object TmdbTrending {
     // Main-dispatcher coroutine, so without this two writers can
     // interleave and the later one overwrites the earlier one's update.
     private val cacheLock = Any()
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @kotlin.OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val cacheWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     private fun readTrendingCache(): JSONObject? = runCatching {

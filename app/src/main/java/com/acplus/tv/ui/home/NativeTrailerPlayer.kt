@@ -160,10 +160,11 @@ internal fun NativeTrailerPlayer(
     }
 
     // Poll current position to display matching caption cue.
-    LaunchedEffect(stream, playing, paused, backgrounded) {
+    val captionsOn = com.acplus.tv.settings.AerialSettings.trailerCaptions
+    LaunchedEffect(stream, playing, paused, backgrounded, captionsOn) {
         val cues = stream?.cues.orEmpty()
-        if (cues.isEmpty() || !playing || paused || backgrounded) {
-            if (!playing) activeSubtitle = ""
+        if (!captionsOn || cues.isEmpty() || !playing || paused || backgrounded) {
+            if (!playing || !captionsOn) activeSubtitle = ""
             return@LaunchedEffect
         }
         while (true) {

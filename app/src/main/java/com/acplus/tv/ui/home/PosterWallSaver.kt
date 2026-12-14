@@ -117,7 +117,7 @@ internal fun PosterWallSaver(skips: ScreensaverSkips) {
     var autoResetToken by remember { mutableIntStateOf(0) }
     val rng = remember { Random(System.currentTimeMillis()) }
     val deck = remember { mutableListOf<String>() }
-    var deckPos = remember { IntArray(1) }
+    val deckPos = remember { IntArray(1) }
     val lastSlotRef = remember { intArrayOf(-1) }
 
     fun syncDeck(newUrls: List<String>) {

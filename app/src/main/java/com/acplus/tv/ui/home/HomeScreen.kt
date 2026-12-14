@@ -999,19 +999,43 @@ fun HomeScreen(
                             android.graphics.BitmapFactory.decodeResource(
                                 appContext.resources,
                                 R.drawable.ic_chevron_compact_up,
-                            )?.asImageBitmap()
+                            )?.let { src ->
+                                val pad = 12
+                                val out = android.graphics.Bitmap.createBitmap(
+                                    src.width + pad * 2,
+                                    src.height + pad * 2,
+                                    android.graphics.Bitmap.Config.ARGB_8888,
+                                )
+                                val canvas = android.graphics.Canvas(out)
+                                val blurPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    maskFilter = android.graphics.BlurMaskFilter(6f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                                }
+                                val offset = IntArray(2)
+                                val mask = runCatching { src.extractAlpha(blurPaint, offset) }.getOrNull()
+                                if (mask != null) {
+                                    val shadowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                        color = android.graphics.Color.argb(145, 0, 0, 0)
+                                    }
+                                    canvas.drawBitmap(mask, pad + offset[0].toFloat(), pad + offset[1].toFloat() + 3f, shadowPaint)
+                                    mask.recycle()
+                                }
+                                val fgPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+                                    alpha = (0.64f * 255).roundToInt()
+                                }
+                                canvas.drawBitmap(src, pad.toFloat(), pad.toFloat(), fgPaint)
+                                src.recycle()
+                                out.asImageBitmap()
+                            }
                         }
                         if (chevronBmp != null) {
                             androidx.compose.foundation.Image(
                                 bitmap = chevronBmp,
                                 contentDescription = null,
                                 filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-                                modifier = Modifier
-                                    .size(width = 30.dp, height = 8.5.dp)
-                                    .graphicsLayer { alpha = 0.64f },
+                                modifier = Modifier.size(width = 37.5.dp, height = 16.dp),
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(1.dp))
                         BasicText(
                             text = stringResource(R.string.hero_up_fullscreen),
                             style = Type.Caption.copy(
@@ -1019,9 +1043,9 @@ fun HomeScreen(
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
                                 color = Color.White.copy(alpha = 0.62f),
                                 shadow = androidx.compose.ui.graphics.Shadow(
-                                    color = Color.Black.copy(alpha = 0.28f),
-                                    offset = androidx.compose.ui.geometry.Offset(0f, 1f),
-                                    blurRadius = 3f,
+                                    color = Color.Black.copy(alpha = 0.55f),
+                                    offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
+                                    blurRadius = 6f,
                                 ),
                             ),
                         )

@@ -55,16 +55,15 @@ enum class ClockHours(val key: String) {
 }
 
 enum class TmdbLanguage(
-    val key: String,
     val tmdbTag: String,
     val captionLang: String,
 ) {
-    ZhHans("zh-CN", "zh-CN", "zh-Hans"),
-    ZhHant("zh-TW", "zh-TW", "zh-Hant"),
-    En("en-US", "en-US", "en"),
-    Ja("ja-JP", "ja-JP", "ja"),
-    Ko("ko-KR", "ko-KR", "ko"),
-    Ar("ar-SA", "ar-SA", "ar");
+    ZhHans("zh-CN", "zh-Hans"),
+    ZhHant("zh-TW", "zh-Hant"),
+    En("en-US", "en"),
+    Ja("ja-JP", "ja"),
+    Ko("ko-KR", "ko"),
+    Ar("ar-SA", "ar");
 
     companion object {
         fun fromSystem(locale: Locale = Locale.getDefault()): TmdbLanguage = when (locale.language.lowercase(Locale.ROOT)) {

@@ -308,7 +308,7 @@ private fun addDropShadow(
 }
 
 
-val HeroRestLift = 24.dp
+val HeroRestLift = 44.dp
 
 @Composable
 fun HeroRow(
