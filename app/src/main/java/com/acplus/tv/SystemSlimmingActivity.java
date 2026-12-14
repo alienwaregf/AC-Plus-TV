@@ -60,6 +60,7 @@ public final class SystemSlimmingActivity extends ComponentActivity {
     public static final String KEY_NOTES = "slimming_notes";
     public static final String KEY_SLIMMING_DAILY = "slimming_daily_check";
     private static final String KEY_SLIMMING_LAST_DAILY = "slimming_last_daily_check";
+    private static final String KEY_FOLDERS_CACHE = "slimming_folders_cache";
 
     static final int STATE_INSTALLED = 0;
     static final int STATE_DISABLED = 1;
@@ -173,7 +174,13 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         });
         new Thread(() -> {
             FoldersResult result = liveFolders();
-            final List<String> found = result.folders;
+            List<String> resolved = result.folders;
+            if (resolved != null) {
+                saveCachedFolders(this, resolved);
+            } else {
+                resolved = loadCachedFolders(this);
+            }
+            final List<String> found = resolved;
             final int foundFailure = result.failure;
             final int foundHttpCode = result.httpCode;
             runOnUiThread(() -> {
@@ -190,12 +197,13 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                 if (match.level == Match.HIGH) {
                     loadList(match.folder, true);
                 } else {
-                    String makerNorm = normalise(Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
-                    List<String> makerTokens = tokens(Build.MANUFACTURER);
+                    Set<String> brandSet = brandTokens(Build.MANUFACTURER, Build.BRAND);
                     boolean sameBrand = false;
                     for (String folder : folders) {
-                        if (!makerNorm.isEmpty() && normalise(folder).contains(makerNorm)) { sameBrand = true; break; }
-                        if (!makerTokens.isEmpty() && !java.util.Collections.disjoint(tokens(folder), makerTokens)) { sameBrand = true; break; }
+                        if (!brandSet.isEmpty() && !java.util.Collections.disjoint(tokens(folder), brandSet)) {
+                            sameBrand = true;
+                            break;
+                        }
                     }
                     if (sameBrand) {
                         ui.setStatusText(getString(R.string.slimming_no_model_same_brand));
@@ -696,16 +704,42 @@ public final class SystemSlimmingActivity extends ComponentActivity {
     }
 
     private static List<String> sortFolders(List<String> folders) {
-        String brand = normalise(Build.BRAND == null ? "" : Build.BRAND);
+        Set<String> brands = brandTokens(Build.MANUFACTURER, Build.BRAND);
         List<String> same = new ArrayList<>();
         for (String f : folders) {
-            if (!brand.isEmpty() && normalise(f).startsWith(brand)) same.add(f);
+            List<String> ft = tokens(f);
+            if (!brands.isEmpty() && !ft.isEmpty() && brands.contains(ft.get(0))) same.add(f);
         }
         java.util.Collections.sort(same);
         if (!same.isEmpty()) return same;
         List<String> all = new ArrayList<>(folders);
         java.util.Collections.sort(all);
         return all;
+    }
+
+    private static void saveCachedFolders(Context ctx, List<String> list) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (String f : list) arr.put(f);
+            Config.prefs(ctx).edit().putString(KEY_FOLDERS_CACHE, arr.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static List<String> loadCachedFolders(Context ctx) {
+        String raw = Config.prefs(ctx).getString(KEY_FOLDERS_CACHE, null);
+        if (raw == null || raw.isEmpty()) return null;
+        try {
+            JSONArray arr = new JSONArray(raw);
+            List<String> out = new ArrayList<>(arr.length());
+            for (int i = 0; i < arr.length(); i++) {
+                String s = arr.optString(i);
+                if (s != null && !s.isEmpty()) out.add(s);
+            }
+            return out.isEmpty() ? null : out;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static final class FoldersResult {
@@ -773,7 +807,9 @@ public final class SystemSlimmingActivity extends ComponentActivity {
             conn.setRequestProperty("User-Agent", "cleanyourtv-fork-websettings");
             try {
                 int code = conn.getResponseCode();
-                if (code == 429) return new FetchResult(null, FETCH_RATE_LIMITED, code);
+                if (code == 429 || (code == 403 && "0".equals(conn.getHeaderField("X-RateLimit-Remaining")))) {
+                    return new FetchResult(null, FETCH_RATE_LIMITED, code);
+                }
                 if (code != 200) return new FetchResult(null, FETCH_HTTP, code);
                 try (InputStream in = conn.getInputStream()) {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -911,21 +947,104 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         }
     }
 
+    private static final Set<String> BRAND_NOISE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "co", "ltd", "inc", "corp", "corporation", "company", "technology", "technologies",
+            "electronics", "electronic", "group", "shenzhen", "beijing", "china", "tv", "smart"));
+
+    static Set<String> brandTokens(String maker, String brand) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String src : new String[]{maker, brand}) {
+            for (String t : tokens(src)) {
+                if (t.length() >= 2 && !BRAND_NOISE.contains(t)) out.add(t);
+            }
+        }
+        // Bidirectional sub-brand aliases used in cleanyourtv/examples.
+        String[][] aliases = {
+                {"tcl", "ffalcon"},
+                {"xiaomi", "redmi"},
+                {"hisense", "vidda"},
+                {"skyworth", "coocaa"},
+        };
+        for (String[] pair : aliases) {
+            if (out.contains(pair[0]) || out.contains(pair[1])) {
+                out.add(pair[0]);
+                out.add(pair[1]);
+            }
+        }
+        return out;
+    }
+
+    private static int androidMajorVersion() {
+        String rel = Build.VERSION.RELEASE;
+        if (rel != null) {
+            String digits = rel.trim().split("[^0-9]+")[0];
+            try {
+                if (!digits.isEmpty()) return Integer.parseInt(digits);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return 0;
+    }
+
+    private static Integer folderAndroidVersion(List<String> ft) {
+        for (int i = 0; i < ft.size(); i++) {
+            String t = ft.get(i);
+            if (t.startsWith("android") && t.length() > 7) {
+                try {
+                    return Integer.parseInt(t.substring(7));
+                } catch (NumberFormatException ignored) {
+                }
+            } else if ("android".equals(t) && i + 1 < ft.size()) {
+                try {
+                    return Integer.parseInt(ft.get(i + 1));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private static final Set<String> FOREIGN_REGIONS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "us", "eu", "uk", "jp", "au", "br", "sa", "tw", "hk", "pl", "ca", "indonesia", "latin", "america"));
+
+    private static boolean hasCnTag(List<String> ft) {
+        return ft.contains("cn") || ft.contains("china");
+    }
+
+    private static boolean hasForeignRegionTag(List<String> ft) {
+        for (String t : ft) {
+            if (FOREIGN_REGIONS.contains(t)) return true;
+        }
+        return false;
+    }
+
     static Match matchDevice(List<String> folders) {
-        return matchDevice(Build.MANUFACTURER, Build.MODEL, Build.DEVICE, Build.PRODUCT, folders);
+        boolean preferCn = "zh".equalsIgnoreCase(java.util.Locale.getDefault().getLanguage())
+                && !"TW".equalsIgnoreCase(java.util.Locale.getDefault().getCountry())
+                && !"HK".equalsIgnoreCase(java.util.Locale.getDefault().getCountry());
+        return matchDevice(Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE, Build.PRODUCT,
+                androidMajorVersion(), preferCn, folders);
     }
 
     static Match matchDevice(String maker, String model, String device, String product,
                              List<String> folders) {
-        List<String> makerTokens = tokens(maker);
+        return matchDevice(maker, "", model, device, product, 0, false, folders);
+    }
+
+    static Match matchDevice(String maker, String brand, String model, String device, String product,
+                             int androidVer, boolean preferCn, List<String> folders) {
+        Set<String> brandSet = brandTokens(maker, brand);
         Set<String> candidates = new LinkedHashSet<>();
         for (String base : new String[]{model, device, product}) {
             if (base == null || base.trim().isEmpty()) continue;
-            candidates.add(normalise(maker + base));
             candidates.add(normalise(base));
+            if (maker != null && !maker.trim().isEmpty()) candidates.add(normalise(maker + base));
+            if (brand != null && !brand.trim().isEmpty()) candidates.add(normalise(brand + base));
+            for (String b : brandSet) candidates.add(normalise(b + base));
         }
         List<List<String>> codenameTokens = new ArrayList<>();
-        for (String base : new String[]{device, product}) {
+        for (String base : new String[]{device, product, model}) {
+            if (base == null || normalise(base).length() < 4) continue;
             List<String> t = tokens(base);
             if (!t.isEmpty()) codenameTokens.add(t);
         }
@@ -936,43 +1055,76 @@ public final class SystemSlimmingActivity extends ComponentActivity {
             if (f.isEmpty()) continue;
             boolean high = false;
             for (String c : candidates) {
-                if (!c.isEmpty() && c.equals(f)) high = true;
+                if (!c.isEmpty() && c.equals(f)) {
+                    high = true;
+                    break;
+                }
             }
             if (!high) {
                 for (List<String> ct : codenameTokens) {
                     if (containsInOrder(ft, ct)
-                            && (makerTokens.isEmpty() || !java.util.Collections.disjoint(ft, makerTokens))) {
+                            && (brandSet.isEmpty() || !java.util.Collections.disjoint(ft, brandSet))) {
                         high = true;
                         break;
                     }
                 }
             }
-            if (high) {
-                if (!highs.contains(folder)) highs.add(folder);
-                continue;
+            if (high && !highs.contains(folder)) {
+                highs.add(folder);
             }
         }
         if (highs.size() == 1) return new Match(Match.HIGH, highs.get(0));
         if (highs.size() > 1) {
-            String base = null;
-            for (String h : highs) {
-                List<String> ht = tokens(h);
-                boolean prefixOfAll = true;
-                for (String o : highs) {
-                    if (o.equals(h)) continue;
-                    List<String> ot = tokens(o);
-                    if (ot.size() <= ht.size()
-                            || !ot.subList(0, ht.size()).equals(ht)) {
-                        prefixOfAll = false;
-                        break;
+            // 1. Disambiguate by Android major version if specified in folder names.
+            if (androidVer > 0) {
+                List<String> exactVer = new ArrayList<>();
+                List<String> nonConflictVer = new ArrayList<>();
+                for (String h : highs) {
+                    Integer fv = folderAndroidVersion(tokens(h));
+                    if (fv != null && fv == androidVer) exactVer.add(h);
+                    if (fv == null || fv == androidVer) nonConflictVer.add(h);
+                }
+                if (exactVer.size() == 1) return new Match(Match.HIGH, exactVer.get(0));
+                if (!exactVer.isEmpty()) highs = exactVer;
+                else if (nonConflictVer.size() == 1) return new Match(Match.HIGH, nonConflictVer.get(0));
+                else if (!nonConflictVer.isEmpty()) highs = nonConflictVer;
+            }
+            // 2. Disambiguate by region (-cn/-china vs foreign region tags).
+            if (highs.size() > 1 && preferCn) {
+                List<String> cnOnly = new ArrayList<>();
+                List<String> nonForeign = new ArrayList<>();
+                for (String h : highs) {
+                    List<String> ft = tokens(h);
+                    if (hasCnTag(ft)) cnOnly.add(h);
+                    if (!hasForeignRegionTag(ft)) nonForeign.add(h);
+                }
+                if (cnOnly.size() == 1) return new Match(Match.HIGH, cnOnly.get(0));
+                if (!cnOnly.isEmpty()) highs = cnOnly;
+                else if (nonForeign.size() == 1) return new Match(Match.HIGH, nonForeign.get(0));
+                else if (!nonForeign.isEmpty()) highs = nonForeign;
+            }
+            // 3. Fall back to the unique shortest common prefix base folder.
+            if (highs.size() > 1) {
+                String base = null;
+                for (String h : highs) {
+                    List<String> ht = tokens(h);
+                    boolean prefixOfAll = true;
+                    for (String o : highs) {
+                        if (o.equals(h)) continue;
+                        List<String> ot = tokens(o);
+                        if (ot.size() <= ht.size()
+                                || !ot.subList(0, ht.size()).equals(ht)) {
+                            prefixOfAll = false;
+                            break;
+                        }
+                    }
+                    if (prefixOfAll) {
+                        if (base != null) return new Match(Match.NONE, null);
+                        base = h;
                     }
                 }
-                if (prefixOfAll) {
-                    if (base != null) return new Match(Match.NONE, null);
-                    base = h;
-                }
+                if (base != null) return new Match(Match.HIGH, base);
             }
-            if (base != null) return new Match(Match.HIGH, base);
         }
         return new Match(Match.NONE, null);
     }
