@@ -34,9 +34,9 @@ object TmdbUtil {
      * - ZhHans: zh-CN -> zh-SG -> zh-HK -> zh-TW -> en-US
      * - ZhHant: zh-HK -> zh-TW -> zh-CN -> zh-SG -> en-US
      * - En:     en-US -> en
-     * - Ja:     ja-JP -> en-US -> en
-     * - Ko:     ko-KR -> en-US -> en
-     * - Ar:     ar-SA -> en-US -> en
+     * - Ja:     ja-JP -> ja -> en-US -> en
+     * - Ko:     ko-KR -> ko -> en-US -> en
+     * - Ar:     ar-SA -> ar -> en-US -> en
      */
     fun posterRank(
         lang: String,
@@ -51,9 +51,9 @@ object TmdbUtil {
             TmdbLanguage.ZhHans -> listOf("zh-CN", "zh-SG", "zh-HK", "zh-TW", "en-US")
             TmdbLanguage.ZhHant -> listOf("zh-HK", "zh-TW", "zh-CN", "zh-SG", "en-US")
             TmdbLanguage.En -> listOf("en-US", "en")
-            TmdbLanguage.Ja -> listOf("ja-JP", "en-US", "en")
-            TmdbLanguage.Ko -> listOf("ko-KR", "en-US", "en")
-            TmdbLanguage.Ar -> listOf("ar-SA", "en-US", "en")
+            TmdbLanguage.Ja -> listOf("ja-JP", "ja", "en-US", "en")
+            TmdbLanguage.Ko -> listOf("ko-KR", "ko", "en-US", "en")
+            TmdbLanguage.Ar -> listOf("ar-SA", "ar", "en-US", "en")
         }
         val idx = chain.indexOf(tag)
         return if (idx >= 0) idx else null
