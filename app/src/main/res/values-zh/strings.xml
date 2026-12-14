@@ -319,6 +319,7 @@
     <string name="ss_trending_hint">资深影迷轮播，8 秒换一张；没拉到内容时黑屏。</string>
     <string name="ss_poster_wall">海报墙</string>
     <string name="ss_poster_wall_hint">两排电影海报如拼贴画般不断滑动变换，需先配置 TMDB Key。</string>
+    <string name="ss_tmdb_no_key">未配置 TMDB API</string>
     <string name="wp_videos_note">你从手机发来的视频，静音、一个接一个播放。和航拍一样会动，按键时停在当前画面。</string>
     <string name="wp_videos_rotate">我的视频 · 轮播</string>
     <string name="wp_video_note">你从手机发来的这个视频，静音、循环播放。和航拍一样会动，按键时停在当前画面。</string>

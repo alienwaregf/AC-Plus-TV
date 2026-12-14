@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -30,8 +33,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.acplus.tv.R
 import com.acplus.tv.tmdb.TmdbPosterWall
+import com.acplus.tv.ui.theme.Type
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -99,6 +105,8 @@ internal fun PosterWallSaver(now: LocalDateTime, skips: ScreensaverSkips) {
     val tiles = remember { List(POSTER_SLOTS) { PosterTileState() } }
     val tileScope = rememberCoroutineScope()
     var urls by remember { mutableStateOf<List<String>>(emptyList()) }
+    var autoResetToken by remember { mutableIntStateOf(0) }
+    val hasTmdbKey = remember { TmdbPosterWall.hasKey(context) }
     val rng = remember { Random(System.currentTimeMillis()) }
     val deck = remember { mutableListOf<String>() }
     var deckPos = remember { IntArray(1) }
@@ -181,14 +189,16 @@ internal fun PosterWallSaver(now: LocalDateTime, skips: ScreensaverSkips) {
         }
     }
 
-    // 4-way D-pad: each press slides 1 random free tile in that direction without cancelling in-flight animations.
+    // 4-way D-pad: each press slides 1 random free tile in that direction without cancelling in-flight animations,
+    // and resets the auto-shift countdown so auto-shifting stays out of the way while pressing keys.
     LaunchedEffect(skips.posterDirections) {
         skips.posterDirections.collect { dir ->
+            autoResetToken++
             triggerOneShift(dir)
         }
     }
 
-    LaunchedEffect(urls) {
+    LaunchedEffect(urls, autoResetToken) {
         if (urls.size <= POSTER_SLOTS) return@LaunchedEffect
         // Wait until at least half the initial wall is visible before auto-shifting.
         while (tiles.count { it.current != null } < POSTER_SLOTS / 2) {
@@ -199,6 +209,16 @@ internal fun PosterWallSaver(now: LocalDateTime, skips: ScreensaverSkips) {
             val dir = PosterShiftDir.entries[rng.nextInt(PosterShiftDir.entries.size)]
             triggerOneShift(dir)
         }
+    }
+
+    if (urls.isEmpty() && !hasTmdbKey) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            BasicText(
+                text = stringResource(R.string.ss_tmdb_no_key),
+                style = Type.LargeTitle.copy(color = Color.White.copy(alpha = 0.85f)),
+            )
+        }
+        return
     }
 
     // Flush edge-to-edge on all four TV borders; crisp 4dp black dividers only between tiles.

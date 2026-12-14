@@ -593,7 +593,14 @@ private fun TrendingSaver(now: LocalDateTime, skips: ScreensaverSkips) {
         }
     }
     if (items.isEmpty()) {
-        Box(Modifier.fillMaxSize().background(Color.Black))
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            if (!com.acplus.tv.tmdb.TmdbPosterWall.hasKey(context)) {
+                BasicText(
+                    text = androidx.compose.ui.res.stringResource(com.acplus.tv.R.string.ss_tmdb_no_key),
+                    style = Type.LargeTitle.copy(color = Color.White.copy(alpha = 0.85f)),
+                )
+            }
+        }
         return
     }
     val index = TmdbTrending.currentIndex.coerceIn(items.indices)

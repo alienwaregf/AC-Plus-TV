@@ -318,6 +318,7 @@
     <string name="ss_trending_hint">TMDB 인기 작품을 8초마다 전환해 보여줍니다.</string>
     <string name="ss_poster_wall">포스터 월</string>
     <string name="ss_poster_wall_hint">두 줄의 영화·시리즈 포스터가 타일처럼 부드럽게 바뀝니다. TMDB Key가 필요합니다.</string>
+    <string name="ss_tmdb_no_key">TMDB API가 설정되지 않았습니다</string>
     <string name="wp_videos_note">휴대폰에서 보낸 영상을 무음으로 순서대로 재생합니다.</string>
     <string name="wp_videos_rotate">내 동영상 (순차 재생)</string>
     <string name="wp_video_note">휴대폰에서 보낸 영상을 무음으로 반복 재생합니다.</string>

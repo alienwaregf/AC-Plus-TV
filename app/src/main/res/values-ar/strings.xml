@@ -318,6 +318,7 @@
     <string name="ss_trending_hint">عرض أحدث أعمال TMDB كل 8 ثوانٍ.</string>
     <string name="ss_poster_wall">جدار الملصقات</string>
     <string name="ss_poster_wall_hint">صفّان من ملصقات الأفلام والمسلسلات تتبدل بسلاسة كالبلاط. يتطلب مفتاح TMDB.</string>
+    <string name="ss_tmdb_no_key">لم يتم إعداد TMDB API</string>
     <string name="wp_videos_note">مقاطعك الخاصة المرسلة من الهاتف، صامتة ومتتابعة.</string>
     <string name="wp_videos_rotate">فيديوهاتي (بالتناوب)</string>
     <string name="wp_video_note">مقطعك الخاص المرسل من الهاتف، صامت ومتكرر.</string>

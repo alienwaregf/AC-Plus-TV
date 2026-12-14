@@ -319,6 +319,7 @@
     <string name="ss_trending_hint">TMDB trending titles, one every 8 seconds. The screen stays black until the first fetch succeeds.</string>
     <string name="ss_poster_wall">Poster Wall</string>
     <string name="ss_poster_wall_hint">Two rows of movie posters shifting like tiles. Requires a TMDB API key.</string>
+    <string name="ss_tmdb_no_key">TMDB API Not Configured</string>
     <string name="wp_videos_note">Your own videos, sent from the phone, silent and one after another. They move like the aerial films and stop on the frame showing.</string>
     <string name="wp_videos_rotate">My Videos, In Turn</string>
     <string name="wp_video_note">Your own video, sent from the phone, silent and on a loop. It moves like the aerial films and stops on the frame showing.</string>

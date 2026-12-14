@@ -42,6 +42,8 @@ object TmdbPosterWall {
     private fun fileNameFor(url: String): String =
         url.substringAfterLast('/').ifBlank { url.hashCode().toString() }
 
+    fun hasKey(context: Context): Boolean = apiKey(context).isNotBlank()
+
     private fun apiKey(context: Context): String =
         context.applicationContext
             .getSharedPreferences(LAUNCHER_PREFS, Context.MODE_PRIVATE)
