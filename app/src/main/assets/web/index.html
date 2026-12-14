@@ -1852,7 +1852,7 @@ function renderScreensaver() {
   document.querySelectorAll('#ss [data-mode]').forEach(b => b.setAttribute('aria-checked', b.dataset.mode === state.screensaver ? 'true' : 'false'));
   $('#ssFoot').textContent = '';
   $('#ssFoot').hidden = true;
-  $('#ssTimeBox').hidden = !(state.screensaver === 'aerial' || state.screensaver === 'trending' || state.screensaver === 'videos' || state.screensaver === 'poster_wall');
+  $('#ssTimeBox').hidden = !(state.screensaver === 'aerial' || state.screensaver === 'trending' || state.screensaver === 'videos');
   $('#swSaverTime').checked = !!state.screensaverClock;
   const list = $('#videoList'); list.replaceChildren();
   const videos = state.videos || [];

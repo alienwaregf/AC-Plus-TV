@@ -220,7 +220,6 @@ internal fun PosterWallSaver(now: LocalDateTime, skips: ScreensaverSkips) {
                 }
             }
         }
-        Labels(caption = null, now = now, showTime = true, shade = false)
     }
 }
 
