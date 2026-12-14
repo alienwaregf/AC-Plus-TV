@@ -745,6 +745,7 @@ fun HomeScreen(
             vm.resumed,
             vm.screensaverVisible,
             heroFocused,
+            trailerUserPaused,
         ) { android.os.SystemClock.elapsedRealtime() }
         LaunchedEffect(
             heroVisible,
