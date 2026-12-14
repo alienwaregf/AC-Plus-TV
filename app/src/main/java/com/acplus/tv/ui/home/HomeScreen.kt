@@ -720,10 +720,6 @@ fun HomeScreen(
         )
         val showUpFullscreenHint = heroVisible &&
             !heroFocused &&
-            !inGrid &&
-            !previewActive &&
-            !shelfCardsData &&
-            overlay == Overlay.None &&
             !vm.screensaverVisible &&
             com.acplus.tv.tmdb.TmdbPosterWall.hasKey(appContext)
         val upHintAlpha by animateFloatAsState(
