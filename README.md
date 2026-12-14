@@ -4,15 +4,18 @@
 
 # AC+ TV Launcher
 
+**简体中文** · [繁體中文](README.zh-TW.md) · [English](README.en.md)
+
 **Aerial + CleanYourTV，二合一，一次装好。**
 
 打开电视，先看到想看的；系统臃肿，电视上自己就能瘦。<br>
 无广告、无推荐流，带资深影迷预告片轮播、Top Shelf 订阅卡片、和风天气与内置系统瘦身。
 
-[四大原创](#四大原创) · [对比](#对比) · [安装](#安装) · [致谢](#致谢)
+[四大原创](#四大原创) · [对比](#对比) · [安装](#安装) · [交流群](#交流群与赞赏-) · [致谢](#致谢)
 
 <a href="https://acplus-tv.github.io"><img alt="官网" src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-2997ff?style=for-the-badge&logo=safari&logoColor=white"></a>
 <a href="https://github.com/alienwaregf/AC-Plus-TV/releases/latest"><img alt="下载 APK" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-34a853?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://t.me/AC_Plus_TV"><img alt="Telegram 交流群" src="https://img.shields.io/badge/Telegram-%E4%BA%A4%E6%B5%81%E7%BE%A4-2AABEE?style=for-the-badge&logo=telegram&logoColor=white"></a>
 <a href="#安装"><img alt="安装" src="https://img.shields.io/badge/%E5%AE%89%E8%A3%85-d97757?style=for-the-badge&logo=gnubash&logoColor=white"></a>
 
 <a href="https://github.com/alienwaregf/AC-Plus-TV/releases/latest"><img alt="版本" src="https://img.shields.io/github/v/release/alienwaregf/AC-Plus-TV?style=flat-square&label=%E7%89%88%E6%9C%AC&color=2997ff"></a>
@@ -150,8 +153,8 @@ Aerial 那套：航拍片单每天现拉新目录；屏保还有视频、资深�
 
 | 电视 | 下载 |
 |---|---|
-| 📺 支持换桌面（大多数电视，如索尼） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8%20%7C%20x64-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
-| 📺 不支持换桌面（装不上桌面类 App，如部分 TCL、海信） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8%20%7C%20x64-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
+| 📺 支持换桌面（大多数电视，如索尼） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
+| 📺 不支持换桌面（装不上桌面类 App，如部分 TCL、海信） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
 然后装到电视上（文件名换成你下的那个）：
 
@@ -177,9 +180,11 @@ adb -s <电视IP>:5555 install -r ACPlus-TV-Launcher.apk
 
 ---
 
-## 联系与赞赏 ☕️
+## 交流群与赞赏 ☕️
 
-如果这个桌面让你家电视清爽了不少，欢迎加微信交流，或者请作者喝杯咖啡（完全自愿，软件永久免费开源）：
+> 💬 **官方 Telegram 交流群**：[**t.me/AC_Plus_TV**](https://t.me/AC_Plus_TV) — 版本更新通知、机型适配反馈、客厅折腾交流，欢迎加入！
+
+如果这个桌面让你家电视清爽了不少，也欢迎加微信交流，或者请作者喝杯咖啡（完全自愿，软件永久免费开源）：
 
 <div align="center">
 
