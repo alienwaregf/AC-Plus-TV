@@ -117,7 +117,10 @@ class MainActivity : ComponentActivity() {
     private val vm by viewModels<HomeViewModel>()
 
     private val packageReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = vm.reload()
+        override fun onReceive(context: Context, intent: Intent) {
+            com.acplus.tv.ui.home.resetWebViewFallbackState()
+            vm.reload()
+        }
     }
 
     private val externalAppsReceiver = object : BroadcastReceiver() {

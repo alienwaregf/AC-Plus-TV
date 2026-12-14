@@ -230,7 +230,41 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
     """.trimIndent()
 }
 
-private const val WEBVIEW_FALLBACK_TIMEOUT_MS = 12_000L
+private const val WEBVIEW_FALLBACK_TIMEOUT_MS = 5_500L
+private const val MIN_WEBVIEW_MAJOR = 70
+@Volatile private var cachedWebViewMajor: Int = -1
+@Volatile private var webViewEverPlayed: Boolean = false
+@Volatile private var webViewBroken: Boolean = false
+@Volatile private var consecutiveWebViewStalls: Int = 0
+
+internal fun resetWebViewFallbackState() {
+    cachedWebViewMajor = -1
+    webViewBroken = false
+    consecutiveWebViewStalls = 0
+}
+
+private fun webViewMajorVersion(context: Context): Int {
+    val cached = cachedWebViewMajor
+    if (cached >= 0) return cached
+    val versionName = runCatching {
+        if (Build.VERSION.SDK_INT >= 26) {
+            WebView.getCurrentWebViewPackage()?.versionName
+        } else {
+            val pm = context.packageManager
+            listOf(
+                "com.google.android.webview",
+                "com.android.webview",
+                "com.android.chrome",
+            ).firstNotNullOfOrNull { pkg ->
+                runCatching { pm.getPackageInfo(pkg, 0).versionName }.getOrNull()
+            }
+        }
+    }.getOrNull()
+    val major = versionName?.substringBefore('.')?.toIntOrNull() ?: 0
+    cachedWebViewMajor = major
+    Log.d(TAG, "detected WebView version=$versionName (major=$major)")
+    return major
+}
 
 @Composable
 internal fun TrailerPlayer(
@@ -242,8 +276,18 @@ internal fun TrailerPlayer(
     backgrounded: Boolean = false,
     onPlayingChanged: (Boolean) -> Unit = {},
     onEnded: () -> Unit = {},
+    onFallbackToNative: () -> Unit = {},
 ) {
-    var useNative by remember(trailerKey) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val latestFallback = rememberUpdatedState(onFallbackToNative)
+    var useNative by remember(trailerKey) {
+        val major = webViewMajorVersion(context)
+        val skipWebView = (major in 1 until MIN_WEBVIEW_MAJOR) || webViewBroken
+        if (skipWebView) {
+            Log.i(TAG, "direct native ExoPlayer (major=$major, broken=$webViewBroken) key=$trailerKey")
+        }
+        mutableStateOf(skipWebView)
+    }
     if (useNative) {
         NativeTrailerPlayer(
             trailerKey = trailerKey,
@@ -266,8 +310,11 @@ internal fun TrailerPlayer(
             onPlayingChanged = onPlayingChanged,
             onEnded = onEnded,
             onFallbackToNative = {
-                Log.i(TAG, "fallback to native ExoPlayer key=$trailerKey")
-                useNative = true
+                if (!useNative) {
+                    Log.i(TAG, "fallback to native ExoPlayer key=$trailerKey")
+                    useNative = true
+                    latestFallback.value()
+                }
             },
         )
     }
@@ -341,19 +388,35 @@ internal fun WebViewTrailerPlayer(
         val v = holder.view ?: return@LaunchedEffect
         if (backgrounded) v.onPause() else v.onResume()
     }
-    // If WebView fails to start playback within 12s while visible and unpaused,
-    // fall back to native ExoPlayer (covers old/broken WebViews that stall silently).
+    val fellBack = remember { BooleanArray(1) }
+    val disposed = remember { BooleanArray(1) }
+    fun triggerFallback(reason: String, markBroken: Boolean = false) {
+        if (disposed[0] || fellBack[0] || hasPlayed) return
+        fellBack[0] = true
+        if (markBroken && !webViewEverPlayed) {
+            webViewBroken = true
+        }
+        Log.i(TAG, "WebView fallback ($reason, broken=$webViewBroken) key=$trailerKey")
+        latestFallback.value()
+    }
+    // If WebView fails to start playback within 5.5s while visible and unpaused,
+    // fall back to native ExoPlayer before the 8s hero auto-advance fires.
     LaunchedEffect(hasPlayed, paused, backgrounded) {
         if (hasPlayed || paused || backgrounded) return@LaunchedEffect
         delay(WEBVIEW_FALLBACK_TIMEOUT_MS)
         if (!hasPlayed) {
-            Log.i(TAG, "WebView start timeout (${WEBVIEW_FALLBACK_TIMEOUT_MS}ms) key=$trailerKey")
-            latestFallback.value()
+            consecutiveWebViewStalls++
+            val markBroken = !webViewEverPlayed && consecutiveWebViewStalls >= 2
+            triggerFallback(
+                "timeout ${WEBVIEW_FALLBACK_TIMEOUT_MS}ms stalls=$consecutiveWebViewStalls",
+                markBroken = markBroken,
+            )
         }
     }
     val bridgeHolder = remember { arrayOfNulls<TrailerBridge>(1) }
     DisposableEffect(Unit) {
         onDispose {
+            disposed[0] = true
             Log.d(TAG, "dispose key=$trailerKey playing=${latestPlaying.value}")
             bridgeHolder[0]?.dispose()
             bridgeHolder[0] = null
@@ -400,6 +463,12 @@ internal fun WebViewTrailerPlayer(
                                 "console [${msg.messageLevel()}] ${msg.message()} " +
                                     "(${msg.sourceId()}:${msg.lineNumber()})",
                             )
+                            if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR &&
+                                msg.message()?.contains("SyntaxError", ignoreCase = true) == true &&
+                                !hasPlayed
+                            ) {
+                                post { triggerFallback("JS SyntaxError", markBroken = true) }
+                            }
                             return true
                         }
                     }
@@ -420,6 +489,9 @@ internal fun WebViewTrailerPlayer(
                                 "onReceivedError url=$failingUrl " +
                                     "code=$errorCode desc=$description",
                             )
+                            if (!hasPlayed && !playerReady) {
+                                post { triggerFallback("onReceivedError code=$errorCode") }
+                            }
                         }
                     }
                     val bridge = TrailerBridge(
@@ -429,6 +501,8 @@ internal fun WebViewTrailerPlayer(
                             // edge matters (and it keeps the logcat usable).
                             Log.d(TAG, "bridge onPlaying playing=$playing")
                             hasPlayed = true
+                            webViewEverPlayed = true
+                            consecutiveWebViewStalls = 0
                             if (!playing) {
                                 playing = true
                                 latestPlayingChanged.value(true)
@@ -464,7 +538,7 @@ internal fun WebViewTrailerPlayer(
                                 latestPlayingChanged.value(false)
                             }
                             if (!hasPlayed) {
-                                latestFallback.value()
+                                triggerFallback("YT error $code")
                             }
                         },
                         onReadyAction = {

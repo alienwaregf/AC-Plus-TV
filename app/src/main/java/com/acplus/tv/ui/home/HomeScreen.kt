@@ -899,6 +899,7 @@ fun HomeScreen(
                                 trailerPlaying = playing
                             },
                             onTrailerEnded = { advance() },
+                            onTrailerFallback = { heroTimerReset++ },
                             onOk = { TmdbTrending.playCurrentTrailer(appContext, showToast = false) },
                         )
                     }
