@@ -307,6 +307,7 @@ object TmdbTrending {
             }
             TrendingImages.prune(emptySet())
             com.acplus.tv.ui.home.HeroPosters.pruneDisk(emptySet(), Wallpapers.screenW, Wallpapers.screenH)
+            TmdbPosterWall.clearCache(app)
         }
     }
 

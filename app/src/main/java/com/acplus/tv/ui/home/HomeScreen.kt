@@ -926,6 +926,18 @@ fun HomeScreen(
                             onTrailerFallbackLoadingChanged = { trailerFallbackLoading = it },
                             onOk = { TmdbTrending.playCurrentTrailer(appContext, showToast = false) },
                         )
+                    } else if (Wallpapers.isTrending() && TmdbTrending.items.isEmpty() && !inGrid && !previewActive && !com.acplus.tv.tmdb.TmdbPosterWall.hasKey(appContext)) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(bottom = metrics.screenH - metrics.topRowY),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                text = stringResource(R.string.ss_tmdb_no_key),
+                                style = Type.LargeTitle.copy(color = Color.White.copy(alpha = 0.85f)),
+                            )
+                        }
                     }
                 },
                 frosted = if (isDockApp && !shelfCardsData) focusBgFrostedShown ?: Wallpapers.frosted.takeIf { Wallpapers.backdrop != null }

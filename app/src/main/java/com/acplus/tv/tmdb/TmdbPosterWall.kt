@@ -36,8 +36,21 @@ object TmdbPosterWall {
         "https://api.themoviedb.org/3/trending/all/week?language=$lang&page=$page"
     }
 
-    private fun posterDir(context: Context): File =
-        File(context.applicationContext.filesDir, DIR_NAME).apply { mkdirs() }
+    private fun posterDir(context: Context): File {
+        val app = context.applicationContext
+        // Clean up legacy filesDir/poster_wall from earlier beta so Clear Cache wipes everything.
+        runCatching {
+            val legacy = File(app.filesDir, DIR_NAME)
+            if (legacy.exists()) legacy.deleteRecursively()
+        }
+        return File(app.cacheDir, DIR_NAME).apply { mkdirs() }
+    }
+
+    fun clearCache(context: Context) {
+        val app = context.applicationContext
+        runCatching { File(app.cacheDir, DIR_NAME).deleteRecursively() }
+        runCatching { File(app.filesDir, DIR_NAME).deleteRecursively() }
+    }
 
     private fun fileNameFor(url: String): String =
         url.substringAfterLast('/').ifBlank { url.hashCode().toString() }

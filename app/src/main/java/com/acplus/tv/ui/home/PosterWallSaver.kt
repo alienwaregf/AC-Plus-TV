@@ -102,11 +102,20 @@ private class PosterTileState {
 @Composable
 internal fun PosterWallSaver(now: LocalDateTime, skips: ScreensaverSkips) {
     val context = LocalContext.current
+    val hasTmdbKey = remember { TmdbPosterWall.hasKey(context) }
+    if (!hasTmdbKey) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            BasicText(
+                text = stringResource(R.string.ss_tmdb_no_key),
+                style = Type.LargeTitle.copy(color = Color.White.copy(alpha = 0.85f)),
+            )
+        }
+        return
+    }
     val tiles = remember { List(POSTER_SLOTS) { PosterTileState() } }
     val tileScope = rememberCoroutineScope()
     var urls by remember { mutableStateOf<List<String>>(emptyList()) }
     var autoResetToken by remember { mutableIntStateOf(0) }
-    val hasTmdbKey = remember { TmdbPosterWall.hasKey(context) }
     val rng = remember { Random(System.currentTimeMillis()) }
     val deck = remember { mutableListOf<String>() }
     var deckPos = remember { IntArray(1) }
@@ -209,16 +218,6 @@ internal fun PosterWallSaver(now: LocalDateTime, skips: ScreensaverSkips) {
             val dir = PosterShiftDir.entries[rng.nextInt(PosterShiftDir.entries.size)]
             triggerOneShift(dir)
         }
-    }
-
-    if (urls.isEmpty() && !hasTmdbKey) {
-        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            BasicText(
-                text = stringResource(R.string.ss_tmdb_no_key),
-                style = Type.LargeTitle.copy(color = Color.White.copy(alpha = 0.85f)),
-            )
-        }
-        return
     }
 
     // Flush edge-to-edge on all four TV borders; crisp 4dp black dividers only between tiles.
