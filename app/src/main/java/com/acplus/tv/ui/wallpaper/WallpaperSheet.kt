@@ -298,7 +298,7 @@ fun WallpaperSheet(
                         when {
                             mode == ScreensaverMode.Videos -> stringResource(R.string.ss_videos_hint)
                             mode == ScreensaverMode.Trending -> stringResource(R.string.ss_trending_hint)
-                            mode == ScreensaverMode.System -> stringResource(R.string.ss_system_hint)
+                            mode == ScreensaverMode.PosterWall -> stringResource(R.string.ss_poster_wall_hint)
                             AerialSettings.backStartsScreensaver -> stringResource(R.string.ss_back_hint)
                             else -> null
                         },
@@ -319,7 +319,7 @@ fun WallpaperSheet(
                             AerialSettings.aerialQuality, AerialSettings::chooseAerialQuality,
                         )
                     }
-                    if (Wallpapers.screensaver == ScreensaverMode.Aerial || Wallpapers.screensaver == ScreensaverMode.Trending || Wallpapers.screensaver == ScreensaverMode.Videos) Choices(
+                    if (Wallpapers.screensaver == ScreensaverMode.Aerial || Wallpapers.screensaver == ScreensaverMode.Trending || Wallpapers.screensaver == ScreensaverMode.Videos || Wallpapers.screensaver == ScreensaverMode.PosterWall) Choices(
                         R.string.ss_show_time, stringResource(R.string.ss_show_time_hint), note,
                         listOf(true to R.string.st_on, false to R.string.st_off),
                         AerialSettings.screensaverClock, AerialSettings::chooseScreensaverClock,
@@ -608,7 +608,7 @@ private fun ScreensaverChoice(onStart: () -> Unit, onFocusMode: (ScreensaverMode
             ScreensaverMode.Aerial to R.string.ss_aerial,
             ScreensaverMode.Videos to R.string.ss_videos,
             ScreensaverMode.Trending to R.string.ss_trending,
-            ScreensaverMode.System to R.string.ss_system,
+            ScreensaverMode.PosterWall to R.string.ss_poster_wall,
         ).forEachIndexed { index, (mode, label) ->
             Chip(
                 stringResource(label), on = Wallpapers.screensaver == mode,

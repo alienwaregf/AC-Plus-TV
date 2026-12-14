@@ -1,6 +1,8 @@
 package com.acplus.tv.ui.home
 
 import android.util.Log
+import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.TmdbLanguage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -394,16 +396,37 @@ internal object YouTubeExtractor {
                 }
             }
 
-        // 1. Direct Chinese track (Simplified -> Traditional -> any zh)
-        val zh = find(listOf("zh-CN", "zh-Hans", "zh-SG"), manualOnly = true, prefix = false)
-            ?: find(listOf("zh"), manualOnly = true, prefix = true)
-            ?: find(listOf("zh-TW", "zh-Hant", "zh-HK", "zh-MO"), manualOnly = true, prefix = false)
-            ?: find(listOf("zh"), manualOnly = false, prefix = true)
-        if (zh != null) {
-            fetchAndParseCaptions(zh.baseUrl).takeIf { it.isNotEmpty() }?.let { return it }
+        // 1. Direct track in the user's preferred TMDB language
+        val pref = AerialSettings.tmdbLanguage
+        val direct = when (pref) {
+            TmdbLanguage.ZhHans ->
+                find(listOf("zh-CN", "zh-Hans", "zh-SG"), manualOnly = true, prefix = false)
+                    ?: find(listOf("zh"), manualOnly = true, prefix = true)
+                    ?: find(listOf("zh-TW", "zh-Hant", "zh-HK", "zh-MO"), manualOnly = true, prefix = false)
+                    ?: find(listOf("zh"), manualOnly = false, prefix = true)
+            TmdbLanguage.ZhHant ->
+                find(listOf("zh-TW", "zh-Hant", "zh-HK", "zh-MO"), manualOnly = true, prefix = false)
+                    ?: find(listOf("zh"), manualOnly = true, prefix = true)
+                    ?: find(listOf("zh-CN", "zh-Hans", "zh-SG"), manualOnly = true, prefix = false)
+                    ?: find(listOf("zh"), manualOnly = false, prefix = true)
+            TmdbLanguage.En ->
+                find(listOf("en"), manualOnly = true, prefix = true)
+                    ?: find(listOf("en"), manualOnly = false, prefix = true)
+            TmdbLanguage.Ja ->
+                find(listOf("ja"), manualOnly = true, prefix = true)
+                    ?: find(listOf("ja"), manualOnly = false, prefix = true)
+            TmdbLanguage.Ko ->
+                find(listOf("ko"), manualOnly = true, prefix = true)
+                    ?: find(listOf("ko"), manualOnly = false, prefix = true)
+            TmdbLanguage.Ar ->
+                find(listOf("ar"), manualOnly = true, prefix = true)
+                    ?: find(listOf("ar"), manualOnly = false, prefix = true)
+        }
+        if (direct != null) {
+            fetchAndParseCaptions(direct.baseUrl).takeIf { it.isNotEmpty() }?.let { return it }
         }
 
-        // 2. Auto-translated Simplified Chinese from original/English track
+        // 2. Auto-translated preferred language from original/English track
         val orig = originalLanguage.trim()
         val src = (if (orig.isNotEmpty()) find(listOf(orig), manualOnly = true, prefix = true) else null)
             ?: find(listOf("en"), manualOnly = true, prefix = true)
@@ -413,7 +436,8 @@ internal object YouTubeExtractor {
             ?: tracks.first()
 
         if (src.isTranslatable) {
-            val transUrl = if (src.baseUrl.contains("?")) "${src.baseUrl}&tlang=zh-Hans" else "${src.baseUrl}?tlang=zh-Hans"
+            val tlang = pref.captionLang
+            val transUrl = if (src.baseUrl.contains("?")) "${src.baseUrl}&tlang=$tlang" else "${src.baseUrl}?tlang=$tlang"
             fetchAndParseCaptions(transUrl).takeIf { it.isNotEmpty() }?.let { return it }
         }
 

@@ -4,7 +4,7 @@
 
 # AC+ TV Launcher
 
-[简体中文](README.md) · [繁體中文](README.zh-TW.md) · **English**
+[简体中文](README.md) · [繁體中文](README.zh-TW.md) · **English** · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
 
 **Aerial + CleanYourTV. Two in one, installed once.**
 
@@ -107,7 +107,7 @@ Connect your phone to the same Wi-Fi and open `http://<TV-IP>:8799` to reorder a
 
 ### 🖼️ Aerial Wallpapers & Screensavers
 
-Daily-refreshed Apple TV-style aerial playlists (1080p / 4K / 4K Dolby Vision), plus My Videos, Cinephile, and a minimal StandBy clock (white by day, dim red 18:00–06:00).
+Daily-refreshed Apple TV-style aerial playlists (1080p / 4K / 4K Dolby Vision), plus My Videos, Cinephile, and a macOS-inspired **Poster Wall** screensaver (100 trending movie & TV posters cached offline). Automatically follows your TV's system language across Simplified Chinese, Traditional Chinese, English, Japanese, Korean, and Arabic.
 
 | ![Aerial Wallpaper](screenshot/%E8%88%AA%E6%8B%8D%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![Aerial Screensaver](screenshot/%E8%88%AA%E6%8B%8D%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
 | :---: | :---: |

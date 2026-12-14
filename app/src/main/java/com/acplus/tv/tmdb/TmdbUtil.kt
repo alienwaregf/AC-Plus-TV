@@ -1,26 +1,61 @@
 package com.acplus.tv.tmdb
 
+import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.TmdbLanguage
+
 /**
  * Small shared TMDB helpers: the poster/logo language chain and the
- * v3/v4 key check. Both used to be copied in several places and had
- * already drifted apart in comments; they live here once now.
+ * v3/v4 key check.
  */
 object TmdbUtil {
 
     /**
-     * Poster/logo language preference: zh-CN -> zh-SG -> zh-HK -> zh-TW ->
-     * en-US -> ja-JP, matched exactly (a poster tagged with only the
-     * language and no region does not count as any of these).
-     * Any other language (including other Chinese) is skipped.
+     * Exact include_image_language query value (within TMDB's 5-language cap,
+     * including "null" for language-less backdrops).
      */
-    fun posterRank(lang: String, region: String): Int? = when {
-        lang == "zh" && region == "CN" -> 0
-        lang == "zh" && region == "SG" -> 1
-        lang == "zh" && region == "HK" -> 2
-        lang == "zh" && region == "TW" -> 3
-        lang == "en" && region == "US" -> 4
-        lang == "ja" && region == "JP" -> 5
-        else -> null
+    fun includeImageLanguages(preferred: TmdbLanguage = AerialSettings.tmdbLanguage): String = when (preferred) {
+        TmdbLanguage.ZhHans, TmdbLanguage.ZhHant -> "zh,en,null"
+        TmdbLanguage.En -> "en,null"
+        TmdbLanguage.Ja -> "ja,en,null"
+        TmdbLanguage.Ko -> "ko,en,null"
+        TmdbLanguage.Ar -> "ar,en,null"
+    }
+
+    fun includePosterLanguages(preferred: TmdbLanguage = AerialSettings.tmdbLanguage): String = when (preferred) {
+        TmdbLanguage.ZhHans, TmdbLanguage.ZhHant -> "zh,en"
+        TmdbLanguage.En -> "en"
+        TmdbLanguage.Ja -> "ja,en"
+        TmdbLanguage.Ko -> "ko,en"
+        TmdbLanguage.Ar -> "ar,en"
+    }
+
+    /**
+     * Strict exact poster/logo language preference driven by the TV's system language:
+     * - ZhHans: zh-CN -> zh-SG -> zh-HK -> zh-TW -> en-US
+     * - ZhHant: zh-HK -> zh-TW -> zh-CN -> zh-SG -> en-US
+     * - En:     en-US -> en
+     * - Ja:     ja-JP -> en-US -> en
+     * - Ko:     ko-KR -> en-US -> en
+     */
+    fun posterRank(
+        lang: String,
+        region: String,
+        preferred: TmdbLanguage = AerialSettings.tmdbLanguage,
+    ): Int? {
+        val l = lang.trim().lowercase()
+        if (l.isEmpty() || l == "null") return null
+        val r = region.trim().uppercase().takeUnless { it.isEmpty() || it == "NULL" }
+        val tag = if (r != null) "$l-$r" else l
+        val chain = when (preferred) {
+            TmdbLanguage.ZhHans -> listOf("zh-CN", "zh-SG", "zh-HK", "zh-TW", "en-US")
+            TmdbLanguage.ZhHant -> listOf("zh-HK", "zh-TW", "zh-CN", "zh-SG", "en-US")
+            TmdbLanguage.En -> listOf("en-US", "en")
+            TmdbLanguage.Ja -> listOf("ja-JP", "en-US", "en")
+            TmdbLanguage.Ko -> listOf("ko-KR", "en-US", "en")
+            TmdbLanguage.Ar -> listOf("ar-SA", "en-US", "en")
+        }
+        val idx = chain.indexOf(tag)
+        return if (idx >= 0) idx else null
     }
 
     /**

@@ -465,7 +465,7 @@ object TmdbAfuseArt {
             // default, so titles like 艶母 (TV 74717 "Taboo Charming
             // Mother") would never be found without it. This is the
             // general fix; no per-title mapping table is needed.
-            val url = "https://api.themoviedb.org/3/$endpoint?query=${URLEncoder.encode(title, "UTF-8")}&language=zh-CN&page=1&include_adult=true" +
+            val url = "https://api.themoviedb.org/3/$endpoint?query=${URLEncoder.encode(title, "UTF-8")}&language=${com.acplus.tv.settings.AerialSettings.tmdbLanguage.tmdbTag}&page=1&include_adult=true" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8_000
@@ -550,7 +550,7 @@ object TmdbAfuseArt {
             } else {
                 "https://api.themoviedb.org/3/movie/$id"
             }
-            val url = "$base?append_to_response=images&include_image_language=zh-CN,zh-SG,zh-HK,zh-TW,en-US,ja-JP,null" +
+            val url = "$base?append_to_response=images&include_image_language=${TmdbUtil.includeImageLanguages()}" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8_000
@@ -591,7 +591,7 @@ object TmdbAfuseArt {
     private fun fetchSeasonDetails(apiKey: String, seriesId: Int, season: Int, episode: Int): Pair<String?, String?> {
         return runCatching {
             val isV4 = TmdbUtil.isV4Key(apiKey)
-            val url = "https://api.themoviedb.org/3/tv/$seriesId/season/$season?append_to_response=images&include_image_language=zh-CN,zh-SG,zh-HK,zh-TW,en-US,ja-JP" +
+            val url = "https://api.themoviedb.org/3/tv/$seriesId/season/$season?append_to_response=images&include_image_language=${TmdbUtil.includePosterLanguages()}" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8_000

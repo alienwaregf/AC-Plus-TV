@@ -13,6 +13,7 @@ import com.acplus.tv.guard.GuardSetup
 import com.acplus.tv.system.DeviceClass
 import com.acplus.tv.wallpaper.AerialQuality
 import java.security.MessageDigest
+import java.util.Locale
 
 enum class FocusStyle(val key: String) {
     Standard("standard"), HighContrast("high_contrast");
@@ -50,6 +51,33 @@ enum class ClockHours(val key: String) {
 
     companion object {
         fun of(key: String?) = entries.firstOrNull { it.key == key } ?: System
+    }
+}
+
+enum class TmdbLanguage(
+    val key: String,
+    val tmdbTag: String,
+    val captionLang: String,
+) {
+    ZhHans("zh-CN", "zh-CN", "zh-Hans"),
+    ZhHant("zh-TW", "zh-TW", "zh-Hant"),
+    En("en-US", "en-US", "en"),
+    Ja("ja-JP", "ja-JP", "ja"),
+    Ko("ko-KR", "ko-KR", "ko"),
+    Ar("ar-SA", "ar-SA", "ar");
+
+    companion object {
+        fun fromSystem(locale: Locale = Locale.getDefault()): TmdbLanguage = when (locale.language.lowercase(Locale.ROOT)) {
+            "zh" -> {
+                val script = locale.script
+                val country = locale.country.uppercase(Locale.ROOT)
+                if (script.equals("Hant", ignoreCase = true) || country in setOf("TW", "HK", "MO")) ZhHant else ZhHans
+            }
+            "ja" -> Ja
+            "ko" -> Ko
+            "ar" -> Ar
+            else -> En
+        }
     }
 }
 
@@ -120,6 +148,8 @@ object AerialSettings {
     val screensaverChoices = listOf(2, 5, 10, 20, NEVER)
 
     var aerialQuality by mutableStateOf(AerialQuality.Auto); private set
+
+    val tmdbLanguage: TmdbLanguage get() = TmdbLanguage.fromSystem()
 
     var effects by mutableStateOf(Effects.Auto); private set
 

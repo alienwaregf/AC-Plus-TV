@@ -317,8 +317,8 @@
     <string name="ss_videos_hint">扫码从手机添加 MP4 或 MOV 视频，离线轮播；没有可播放的视频时黑屏。</string>
     <string name="ss_trending">资深影迷</string>
     <string name="ss_trending_hint">资深影迷轮播，8 秒换一张；没拉到内容时黑屏。</string>
-    <string name="ss_system">待机显示</string>
-    <string name="ss_system_hint">纯黑背景上只显示时钟，白天白色、晚上暗红色。</string>
+    <string name="ss_poster_wall">海报墙</string>
+    <string name="ss_poster_wall_hint">两排电影海报如拼贴画般不断滑动变换，需先配置 TMDB Key。</string>
     <string name="wp_videos_note">你从手机发来的视频，静音、一个接一个播放。和航拍一样会动，按键时停在当前画面。</string>
     <string name="wp_videos_rotate">我的视频 · 轮播</string>
     <string name="wp_video_note">你从手机发来的这个视频，静音、循环播放。和航拍一样会动，按键时停在当前画面。</string>

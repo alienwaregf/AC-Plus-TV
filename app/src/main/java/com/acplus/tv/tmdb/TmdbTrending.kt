@@ -28,6 +28,7 @@ import com.acplus.tv.apps.TopShelfContent
 import com.acplus.tv.apps.YoutubeSubs
 import com.acplus.tv.ratings.OmdbRatings
 import com.acplus.tv.ratings.Ratings
+import com.acplus.tv.settings.AerialSettings
 import com.acplus.tv.wallpaper.ScreensaverMode
 import com.acplus.tv.wallpaper.SharedCacheEvictor
 import com.acplus.tv.wallpaper.Wallpapers
@@ -92,8 +93,8 @@ object TmdbTrending {
     private const val MAX_ITEMS = 20
     private const val IMAGE_BASE = "https://image.tmdb.org/t/p/original"
     private const val PROVIDER_BASE = "https://media.themoviedb.org/t/p/h60"
-    private const val TRENDING_URL =
-        "https://api.themoviedb.org/3/trending/all/day?language=zh-CN&page=1"
+    private fun trendingUrl(): String =
+        "https://api.themoviedb.org/3/trending/all/day?language=${AerialSettings.tmdbLanguage.tmdbTag}&page=1"
 
     var items by mutableStateOf<List<TmdbItem>>(emptyList())
         private set
@@ -144,6 +145,7 @@ object TmdbTrending {
                     if (fetchedAt != null) root.put("fetched_at", fetchedAt)
                     if (itemsJson != null) root.put("items_json", itemsJson)
                     root.put("trailer_pick_version", TRAILER_PICK_VERSION)
+                    root.put("tmdb_lang", AerialSettings.tmdbLanguage.tmdbTag)
                     val file = trendingCacheFile()
                     file.parentFile?.mkdirs()
                     val tmp = java.io.File(file.parentFile, CACHE_FILE + "." + System.nanoTime() + ".tmp")
@@ -158,6 +160,7 @@ object TmdbTrending {
         readTrendingCache()?.optLong("fetched_at", 0) ?: 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
+    private var loadedLang = ""
     private var lastAttempt = 0L
     private var failed = false
     @Volatile
@@ -168,8 +171,17 @@ object TmdbTrending {
     private var ratingsFlushJob: Job? = null
 
     fun init(context: Context) {
-        if (started) return
+        val wantLang = AerialSettings.tmdbLanguage.tmdbTag
+        if (started) {
+            if (loadedLang.isNotEmpty() && loadedLang != wantLang) {
+                loadedLang = wantLang
+                lastAttempt = 0L
+                refresh(langChanged = true)
+            }
+            return
+        }
         started = true
+        loadedLang = wantLang
         app = context.applicationContext
         TrendingImages.init(app)
         launcherPrefs = app.getSharedPreferences(LAUNCHER_PREFS, Context.MODE_PRIVATE)
@@ -187,8 +199,9 @@ object TmdbTrending {
                 writeTrendingCache(null, itemsToJson(items))
             }
         }
-        if (keySet() && System.currentTimeMillis() - (cachedRoot?.optLong("fetched_at", 0) ?: 0) >= TTL_MS) {
-            refresh()
+        val cachedLang = cachedRoot?.optString("tmdb_lang", "") ?: ""
+        if (keySet() && (cachedLang != wantLang || System.currentTimeMillis() - (cachedRoot?.optLong("fetched_at", 0) ?: 0) >= TTL_MS)) {
+            refresh(langChanged = cachedLang.isNotEmpty() && cachedLang != wantLang)
         } else if (keySet() && items.any { it.logoUrl.isBlank() || !it.providersFetched || !it.trailerChecked }) {
             scope.launch {
                 val original = items
@@ -231,6 +244,13 @@ object TmdbTrending {
 
     fun refreshIfStale() {
         if (!started) return
+        val wantLang = AerialSettings.tmdbLanguage.tmdbTag
+        if (loadedLang.isNotEmpty() && loadedLang != wantLang) {
+            loadedLang = wantLang
+            lastAttempt = 0L
+            refresh(langChanged = true)
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - cachedFetchedAt() < TTL_MS) {
             refreshRatingsStale(allowOmdb = false)
@@ -391,7 +411,7 @@ object TmdbTrending {
         return TopShelfContent.launchCard(context, intent)
     }
 
-    private fun refresh(fromTick: Boolean = false) {
+    private fun refresh(fromTick: Boolean = false, langChanged: Boolean = false) {
         if (!::launcherPrefs.isInitialized) return
         if (!trendingGateOpen()) return
         val key = launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().trim()
@@ -401,7 +421,36 @@ object TmdbTrending {
         job?.cancel()
         job = scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { fetchTrending(key) }.onFailure { if (it is CancellationException) throw it }
+                runCatching {
+                    fetchTrending(key) { previewList ->
+                        if (langChanged) {
+                            scope.launch {
+                                val old = items.associateBy { it.mediaType + ":" + it.id }
+                                items = previewList.map { n ->
+                                    val o = old[n.mediaType + ":" + n.id]
+                                    if (o == null) n else n.copy(
+                                        backdropUrl = o.backdropUrl,
+                                        customBackdrop = o.customBackdrop,
+                                        providerUrls = o.providerUrls,
+                                        providersFetched = o.providersFetched,
+                                        imdbId = o.imdbId,
+                                        imdbRating = o.imdbRating,
+                                        rtPercent = o.rtPercent,
+                                        rtState = o.rtState,
+                                        rtAudiencePercent = o.rtAudiencePercent,
+                                        rtAudienceState = o.rtAudienceState,
+                                        omdbFetchedAt = o.omdbFetchedAt,
+                                        traktRating = o.traktRating,
+                                        traktVotes = o.traktVotes,
+                                        traktFetchedAt = o.traktFetchedAt,
+                                        trailerKey = o.trailerKey,
+                                        trailerChecked = o.trailerChecked,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }.onFailure { if (it is CancellationException) throw it }
             }
             result.onFailure { e ->
                 failed = true
@@ -438,9 +487,13 @@ object TmdbTrending {
         }
     }
 
-    private suspend fun fetchTrending(key: String): List<TmdbItem> {
+    private suspend fun fetchTrending(
+        key: String,
+        onBaseListReady: (List<TmdbItem>) -> Unit = {},
+    ): List<TmdbItem> {
         val isV4 = TmdbUtil.isV4Key(key)
-        val url = if (isV4) TRENDING_URL else "$TRENDING_URL&api_key=${URLEncoder.encode(key, "UTF-8")}"
+        val base = trendingUrl()
+        val url = if (isV4) base else "$base&api_key=${URLEncoder.encode(key, "UTF-8")}"
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8_000
         c.readTimeout = 8_000
@@ -458,6 +511,7 @@ object TmdbTrending {
             val body = c.inputStream.use { it.readBytes().decodeToString() }
             val filtered = parseTrending(JSONObject(body))
             if (filtered.isEmpty()) throw IOException("no usable trending items")
+            onBaseListReady(filtered)
             var customBackdrop = 0
             var withLogo = 0
             val result = ArrayList<TmdbItem>()
@@ -522,7 +576,7 @@ object TmdbTrending {
             } else {
                 "https://api.themoviedb.org/3/movie/${item.id}"
             }
-            val url = "$base?append_to_response=images,watch/providers,videos&include_image_language=zh-CN,zh-SG,zh-HK,zh-TW,en-US,ja-JP,null" +
+            val url = "$base?append_to_response=images,watch/providers,videos&include_image_language=${TmdbUtil.includeImageLanguages()}" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(key, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 5_000

@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.TmdbLanguage
 import kotlinx.coroutines.delay
 
 // Plays a YouTube trailer inline in the hero, muted, via the IFrame API.
@@ -88,10 +90,70 @@ private class TrailerBridge(
 
 private class WebViewHolder(var view: WebView? = null)
 
-private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): String {
+private data class CaptionLangSpec(
+    val prefPrimary: String,
+    val prefSecondary: String,
+    val prefExact: String,
+    val transCodes: String,
+    val fallbackTransCode: String,
+    val fallbackTransName: String,
+)
+
+private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean, captionLang: TmdbLanguage): String {
     val safeKey = key.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
     val safeOrigLang = originalLanguage.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
     val wantUnmute = if (!muted) "true" else "false"
+    val (prefPrimary, prefSecondary, prefExact, transCodes, fallbackTransCode, fallbackTransName) = when (captionLang) {
+        TmdbLanguage.ZhHans -> CaptionLangSpec(
+            "['zh-CN', 'zh-Hans', 'zh-SG']",
+            "['zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO']",
+            "['zh']",
+            "['zh-Hans', 'zh-CN']",
+            "zh-Hans",
+            "Chinese (Simplified)",
+        )
+        TmdbLanguage.ZhHant -> CaptionLangSpec(
+            "['zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO']",
+            "['zh-CN', 'zh-Hans', 'zh-SG']",
+            "['zh']",
+            "['zh-Hant', 'zh-TW']",
+            "zh-Hant",
+            "Chinese (Traditional)",
+        )
+        TmdbLanguage.En -> CaptionLangSpec(
+            "['en', 'en-US', 'en-GB']",
+            "['en']",
+            "['en']",
+            "['en']",
+            "en",
+            "English",
+        )
+        TmdbLanguage.Ja -> CaptionLangSpec(
+            "['ja', 'ja-JP']",
+            "['ja']",
+            "['ja']",
+            "['ja']",
+            "ja",
+            "Japanese",
+        )
+        TmdbLanguage.Ko -> CaptionLangSpec(
+            "['ko', 'ko-KR']",
+            "['ko']",
+            "['ko']",
+            "['ko']",
+            "ko",
+            "Korean",
+        )
+        TmdbLanguage.Ar -> CaptionLangSpec(
+            "['ar', 'ar-SA']",
+            "['ar']",
+            "['ar']",
+            "['ar']",
+            "ar",
+            "Arabic",
+        )
+    }
+    val hlTag = captionLang.tmdbTag
     return """
         <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="origin"><style>
         html,body{margin:0;padding:0;background:#000;width:100%;height:100%;overflow:hidden}
@@ -103,17 +165,19 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
         var ORIG_LANG = '$safeOrigLang';
         var captionPicked = false;
         var captionRetryScheduled = false;
-        function pickZhTranslationLang(mod) {
+        function pickTargetTranslationLang(mod) {
+          var want = $transCodes;
           try {
             var langs = player.getOption(mod, 'translationLanguages');
             if (langs && langs.length) {
-              for (var i = 0; i < langs.length; i++) {
-                var c = langs[i].languageCode;
-                if (c === 'zh-Hans' || c === 'zh-CN') return langs[i];
+              for (var w = 0; w < want.length; w++) {
+                for (var i = 0; i < langs.length; i++) {
+                  if (langs[i].languageCode === want[w]) return langs[i];
+                }
               }
             }
           } catch (e) {}
-          return {languageCode: 'zh-Hans', languageName: 'Chinese (Simplified)'};
+          return {languageCode: '$fallbackTransCode', languageName: '$fallbackTransName'};
         }
         function buildTrackOpt(track, translationLang) {
           var opt = {languageCode: track.languageCode};
@@ -132,10 +196,10 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
               tracks = player.getOption('cc', 'tracklist');
             }
             if (!tracks || !tracks.length) return false;
-            var t = findTrack(tracks, ['zh-CN', 'zh-Hans', 'zh-SG'], true, false)
-              || findTrack(tracks, ['zh'], true, true)
-              || findTrack(tracks, ['zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO'], true, false)
-              || findTrack(tracks, ['zh'], false, false);
+            var t = findTrack(tracks, $prefPrimary, true, false)
+              || findTrack(tracks, $prefExact, true, true)
+              || findTrack(tracks, $prefSecondary, true, false)
+              || findTrack(tracks, $prefExact, false, false);
             if (t) {
               player.setOption(mod, 'track', buildTrackOpt(t, null));
               captionPicked = true;
@@ -143,8 +207,8 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
             }
             var src = defaultTrack(tracks, ORIG_LANG);
             if (src && src.is_translateable !== false) {
-              var zhLang = pickZhTranslationLang(mod);
-              player.setOption(mod, 'track', buildTrackOpt(src, zhLang));
+              var targetLang = pickTargetTranslationLang(mod);
+              player.setOption(mod, 'track', buildTrackOpt(src, targetLang));
               var cur = player.getOption(mod, 'track');
               if (cur && cur.is_servable !== false) {
                 captionPicked = true;
@@ -204,7 +268,7 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
         function onYouTubeIframeAPIReady() {
           player = new YT.Player('p', {
             videoId: '$safeKey',
-            playerVars: {autoplay:1, mute:1, enablejsapi:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, cc_load_policy:1, cc_lang_pref:'zh-CN', hl:'zh-CN', origin:'https://com.acplus.tv'},
+            playerVars: {autoplay:1, mute:1, enablejsapi:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, cc_load_policy:1, cc_lang_pref:'$hlTag', hl:'$hlTag', origin:'https://com.acplus.tv'},
             events: {
               onReady: function(e){
                 TrailerBridge.onReady();
@@ -577,7 +641,7 @@ internal fun WebViewTrailerPlayer(
                     // app as the embedder, which YouTube accepts.
                     loadDataWithBaseURL(
                         "https://com.acplus.tv/",
-                        trailerHtml(trailerKey, originalLanguage, latestMuted.value),
+                        trailerHtml(trailerKey, originalLanguage, latestMuted.value, AerialSettings.tmdbLanguage),
                         "text/html",
                         "UTF-8",
                         null,

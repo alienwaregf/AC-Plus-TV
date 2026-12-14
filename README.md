@@ -4,7 +4,7 @@
 
 # AC+ TV Launcher
 
-**简体中文** · [繁體中文](README.zh-TW.md) · [English](README.en.md)
+**简体中文** · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
 
 **Aerial + CleanYourTV，二合一，一次装好。**
 
@@ -107,7 +107,7 @@
 
 ### 🖼️ 航拍壁纸 / 屏保
 
-Aerial 那套：航拍片单每天现拉新目录；屏保还有视频、资深影迷、待机显示（纯黑时钟，白天纯白、夜里 18:00–06:00 暗红）。
+Aerial 那套：航拍片单每天现拉新目录；屏保支持航拍、我的视频、资深影迷以及 macOS 风格的 **海报墙**（100 张热门电影与剧集海报离线轮播），同时全面支持简中 / 繁中 / 英语 / 日语 / 韩语 / 阿拉伯语六语自动跟随系统语言。
 
 | ![航拍壁纸实拍](screenshot/%E8%88%AA%E6%8B%8D%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![航拍屏保实拍](screenshot/%E8%88%AA%E6%8B%8D%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
 | :---: | :---: |

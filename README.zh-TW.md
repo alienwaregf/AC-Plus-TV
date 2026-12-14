@@ -4,7 +4,7 @@
 
 # AC+ TV Launcher
 
-[简体中文](README.md) · **繁體中文** · [English](README.en.md)
+[简体中文](README.md) · **繁體中文** · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
 
 **Aerial + CleanYourTV，二合一，一次裝好。**
 
@@ -107,7 +107,7 @@
 
 ### 🖼️ 航拍桌布 / 螢幕保護程式
 
-延續 Aerial 的航拍體驗：每日拉取最新航拍片單；螢幕保護支援航拍、我的影片、資深影迷與待機時鐘（白天純白、夜間 18:00–06:00 暗紅）。
+延續 Aerial 的航拍體驗：每日拉取最新航拍片單；螢幕保護支援航拍、我的影片、資深影迷以及 macOS 風格的 **海報牆**（100 張熱門電影與劇集海報離線輪播），並完整支援簡中 / 繁中 / 英語 / 日語 / 韓語 / 阿拉伯語六語自動跟隨系統語言。
 
 | ![航拍桌布實拍](screenshot/%E8%88%AA%E6%8B%8D%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![航拍屏保實拍](screenshot/%E8%88%AA%E6%8B%8D%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
 | :---: | :---: |

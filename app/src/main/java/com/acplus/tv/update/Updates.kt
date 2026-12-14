@@ -72,6 +72,7 @@ object Updates {
     private var checker: UpdateCheck? = null
 
     fun init(context: Context) {
+        if (BuildConfig.BETA) return
         if (started) return
         started = true
         appContext = context.applicationContext
@@ -101,6 +102,7 @@ object Updates {
         maxAgeMs: Long = UpdateCheck.MAX_AGE_MS,
         networkCameUp: Boolean = false,
     ) {
+        if (BuildConfig.BETA) return
         checker?.check(force, maxAgeMs, networkCameUp, when {
             force -> "forced"
             networkCameUp -> "network"

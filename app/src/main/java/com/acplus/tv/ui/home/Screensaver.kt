@@ -109,7 +109,7 @@ fun Screensaver(visible: Boolean, apps: List<AppEntry>, now: LocalDateTime, skip
                         AerialStart.start(context)
                     },
                 )
-                ScreensaverMode.System -> ClockSaver(apps, now, plain = true, nightTint = true)
+                ScreensaverMode.PosterWall -> PosterWallSaver(now, skips)
                 ScreensaverMode.Videos -> when {
                     videosEmpty -> Box(Modifier.fillMaxSize().background(Color.Black))
                     videosFailed -> ClockSaver(apps, now)
@@ -134,7 +134,6 @@ class ScreensaverSkips {
         val mode = Wallpapers.screensaver
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (mode == ScreensaverMode.System) return false
                 val step = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) flow.tryEmit(step)
                 return true
@@ -225,7 +224,7 @@ private fun labelShade(): ImageBitmap {
 }
 
 @Composable
-private fun Labels(
+internal fun Labels(
     caption: String?,
     now: LocalDateTime,
     showTime: Boolean = true,

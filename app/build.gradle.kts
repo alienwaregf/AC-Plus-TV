@@ -36,8 +36,19 @@ android {
         // `./gradlew -Pdiag ...`: a build for one reporter's TV whose logcat shows no app lines;
         // see system/DiagLog.kt.
         val diag = project.hasProperty("diag")
+        val beta = project.hasProperty("beta")
         buildConfigField("boolean", "DIAG", diag.toString())
+        buildConfigField("boolean", "BETA", beta.toString())
         if (diag) versionNameSuffix = "-diag"
+        if (beta) {
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            manifestPlaceholders["appName"] = "AC+ Beta"
+            manifestPlaceholders["appBanner"] = "@drawable/banner_beta"
+        } else {
+            manifestPlaceholders["appName"] = "@string/app_name"
+            manifestPlaceholders["appBanner"] = "@drawable/banner"
+        }
         if (project.hasProperty("testPkg")) {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
@@ -45,7 +56,7 @@ android {
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
-        resourceConfigurations += listOf("en", "zh", "b+zh+Hant")
+        resourceConfigurations += listOf("en", "zh", "b+zh+Hant", "ja", "ko", "ar")
     }
 
     // A call newer than minSdk fails the release build (lintVital runs with assembleRelease):

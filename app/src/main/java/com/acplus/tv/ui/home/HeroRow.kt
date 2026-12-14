@@ -499,7 +499,7 @@ fun HeroRow(
     ) {
         TrendingSlideImages(slide)
         if (online && showTrailer && activeTrailerKey.isNotBlank()) {
-            key(activeTrailerKey) {
+            key(activeTrailerKey, com.acplus.tv.settings.AerialSettings.tmdbLanguage) {
                 TrailerPlayer(
                     trailerKey = activeTrailerKey,
                     originalLanguage = activeTrailerLang,

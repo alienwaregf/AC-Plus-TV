@@ -44,10 +44,13 @@ data class Wallpaper(
 )
 
 enum class ScreensaverMode(val key: String) {
-    Aerial("aerial"), Videos("videos"), Trending("trending"), System("system");
+    Aerial("aerial"), Videos("videos"), Trending("trending"), PosterWall("poster_wall");
 
     companion object {
-        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Aerial
+        fun of(key: String?) = when (key) {
+            "system" -> PosterWall
+            else -> entries.firstOrNull { it.key == key } ?: Aerial
+        }
     }
 }
 
@@ -187,6 +190,12 @@ object Wallpapers {
         // Rotate the aerial playlist when the user switches to the aerial wallpaper
         // (user, 2026-12-06): takeDaily only adds a film when today hasn't rotated yet.
         if (id == LIVE) runCatching { AerialSet.takeDaily(app) }
+        // One-way wallpaper -> screensaver pairing; changing screensaver directly never touches wallpaper.
+        when (id) {
+            LIVE -> chooseScreensaver(ScreensaverMode.Aerial)
+            TRENDING -> chooseScreensaver(ScreensaverMode.Trending)
+            AUTO -> chooseScreensaver(ScreensaverMode.PosterWall)
+        }
     }
 
     fun chooseScreensaver(mode: ScreensaverMode) {

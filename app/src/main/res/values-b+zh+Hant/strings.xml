@@ -316,8 +316,8 @@
     <string name="ss_videos_hint">掃碼從手機新增 MP4 或 MOV 影片，離線輪播；沒有可播放的影片時黑屏。</string>
     <string name="ss_trending">資深影迷</string>
     <string name="ss_trending_hint">資深影迷輪播，8 秒換一張；沒拉到內容時黑屏。</string>
-    <string name="ss_system">待機顯示</string>
-    <string name="ss_system_hint">純黑背景上只顯示時鐘，白天白色、晚上暗紅色。</string>
+    <string name="ss_poster_wall">海報牆</string>
+    <string name="ss_poster_wall_hint">兩排電影海報如拼貼畫般不斷滑動變換，需先設定 TMDB Key。</string>
     <string name="wp_videos_note">你從手機傳來的影片，靜音、一個接一個播放。和航拍一樣會動，按鍵時停在目前畫面。</string>
     <string name="wp_videos_rotate">我的影片 · 輪播</string>
     <string name="wp_video_note">你從手機傳來的這個影片，靜音、循環播放。和航拍一樣會動，按鍵時停在目前畫面。</string>
