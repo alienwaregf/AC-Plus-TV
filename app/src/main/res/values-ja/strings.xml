@@ -166,6 +166,7 @@
     <string name="trailer_none">この作品の予告編はありません</string>
     <string name="trailer_no_youtube">YouTube がインストールされていません</string>
     <string name="trailer_hint">🆗 で予告編を再生</string>
+    <string name="hero_up_fullscreen">上を押して全画面表示</string>
 
     <string name="st_plate">ドック背景</string>
     <string name="st_plate_hint">Apple TV のようなすりガラスのプレートを表示するか、壁紙の上に直接配置します。</string>

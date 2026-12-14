@@ -166,6 +166,7 @@
     <string name="trailer_none">이 작품의 예고편이 없습니다</string>
     <string name="trailer_no_youtube">YouTube가 설치되어 있지 않습니다</string>
     <string name="trailer_hint">🆗 키로 예고편 재생</string>
+    <string name="hero_up_fullscreen">위로 눌러 전체 화면</string>
 
     <string name="st_plate">독 배경</string>
     <string name="st_plate_hint">Apple TV 스타일의 반투명 유리 플레이트를 표시하거나 배경 위에 바로 배치합니다.</string>

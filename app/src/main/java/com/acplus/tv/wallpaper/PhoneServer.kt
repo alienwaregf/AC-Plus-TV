@@ -85,6 +85,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                         "wallpaperAlwaysMoves" -> { onMain { AerialSettings.chooseWallpaperAlwaysMoves(on) }; true }
                         "showWeather" -> { onMain { AerialSettings.chooseShowWeather(on) }; true }
                         "screensaverClock" -> { onMain { AerialSettings.chooseScreensaverClock(on) }; true }
+                        "trailerCaptions" -> { onMain { AerialSettings.chooseTrailerCaptions(on) }; true }
                         else -> false
                     }
                     json(state().put("saved", known))
@@ -259,6 +260,7 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("wallpaperAlwaysMoves", AerialSettings.wallpaperAlwaysMoves)
             .put("showWeather", AerialSettings.showWeather)
             .put("screensaverClock", AerialSettings.screensaverClock)
+            .put("trailerCaptions", AerialSettings.trailerCaptions)
             .put("wallpapers", list)
             .put("apps", JSONArray().apply {
                 val apps = AppCatalog.loaded.map { it to (AppNames.of(it.key) ?: it.label) }.sortedBy { it.second }

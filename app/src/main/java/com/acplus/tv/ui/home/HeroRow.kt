@@ -351,8 +351,8 @@ fun HeroRow(
     onTrailerPlayingChanged: (Boolean) -> Unit = {},
     onTrailerEnded: () -> Unit = {},
     onTrailerFallbackLoadingChanged: (Boolean) -> Unit = {},
-    // Called when the user presses OK on the focused hero: jump to the
-    // YouTube app and play this slide's trailer.
+    onTrailerUserPausedChanged: (Boolean) -> Unit = {},
+    // Legacy hook; desktop OK toggles pause/play on the inline trailer.
     onOk: () -> Unit = {},
 ) {
     if (items.isEmpty()) return
@@ -394,6 +394,14 @@ fun HeroRow(
     // resumes in place.
     var activeTrailerKey by remember { mutableStateOf("") }
     var activeTrailerLang by remember { mutableStateOf("") }
+    var userPaused by remember(activeTrailerKey) { mutableStateOf(false) }
+    LaunchedEffect(activeTrailerKey) { onTrailerUserPausedChanged(false) }
+    LaunchedEffect(focused) {
+        if (!focused && userPaused) {
+            userPaused = false
+            onTrailerUserPausedChanged(false)
+        }
+    }
     // True while waiting out the 2s settle after a slide change. The held
     // trailer stays composed, paused and hidden, until the user has sat
     // on one slide for two full seconds: every slide change restarts this
@@ -491,7 +499,12 @@ fun HeroRow(
                 if (!e.isSelect()) return@onKeyEvent false
                 if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
                     Sounds.select()
-                    onOk()
+                    if (showTrailer && activeTrailerKey.isNotBlank()) {
+                        userPaused = !userPaused
+                        onTrailerUserPausedChanged(userPaused)
+                    } else {
+                        onOk()
+                    }
                 }
                 true
             }
@@ -512,7 +525,7 @@ fun HeroRow(
                     // Focused hero plays with sound; 1st app row (dock)
                     // keeps playing, muted; grid / overlay / background pauses.
                     muted = !focused,
-                    paused = paused || settling,
+                    paused = paused || settling || userPaused,
                     backgrounded = !resumed || screensaverVisible,
                     onPlayingChanged = { playing ->
                         trailerPlaying = playing

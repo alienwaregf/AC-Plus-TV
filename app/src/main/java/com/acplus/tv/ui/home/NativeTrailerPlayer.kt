@@ -255,7 +255,7 @@ internal fun NativeTrailerPlayer(
             },
             modifier = Modifier.fillMaxSize(),
         )
-        if (activeSubtitle.isNotEmpty() && hasPlayed) {
+        if (com.acplus.tv.settings.AerialSettings.trailerCaptions && activeSubtitle.isNotEmpty() && hasPlayed) {
             BasicText(
                 text = activeSubtitle,
                 style = TextStyle(

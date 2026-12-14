@@ -29,6 +29,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -707,11 +711,25 @@ fun HomeScreen(
             label = "hero-dots-shift",
         )
         // While a trailer is playing only the logo stays on screen, so the
-        // page dots fade out with the rest of the hero info.
+        // Page dots show in full-screen hero mode (fading out while a trailer plays);
+        // on the Dock, the Apple TV-style "向上进入全屏幕" chevron prompt takes that spot.
         val dotsAlpha by animateFloatAsState(
-            targetValue = if (trailerPlaying) 0f else 1f,
+            targetValue = if (heroFocused && !trailerPlaying) 1f else 0f,
             animationSpec = if (reduced) snap() else tween(durationMillis = 400, easing = Motion.Ease),
             label = "hero-dots-alpha",
+        )
+        val showUpFullscreenHint = heroVisible &&
+            !heroFocused &&
+            !inGrid &&
+            !previewActive &&
+            !shelfCardsData &&
+            overlay == Overlay.None &&
+            !vm.screensaverVisible &&
+            com.acplus.tv.tmdb.TmdbPosterWall.hasKey(appContext)
+        val upHintAlpha by animateFloatAsState(
+            targetValue = if (showUpFullscreenHint) 1f else 0f,
+            animationSpec = if (reduced) snap() else tween(durationMillis = 320, easing = Motion.Ease),
+            label = "hero-up-hint-alpha",
         )
         // Advance to the next hero slide. Shared by the 8s auto-advance and
         // by the trailer-ended callback, so a finished trailer moves on.
@@ -723,6 +741,7 @@ fun HomeScreen(
             }
         }
         var trailerFallbackLoading by remember { mutableStateOf(false) }
+        var trailerUserPaused by remember { mutableStateOf(false) }
         val slideStartedAt = remember(
             heroVisible,
             heroTimerReset,
@@ -738,11 +757,12 @@ fun HomeScreen(
             vm.resumed,
             vm.screensaverVisible,
             trailerPlaying,
+            trailerUserPaused,
             trailerFallbackLoading,
             heroFocused,
         ) {
             if (!heroVisible || !vm.resumed || vm.screensaverVisible) return@LaunchedEffect
-            if (trailerPlaying) return@LaunchedEffect
+            if (trailerPlaying || trailerUserPaused) return@LaunchedEffect
             if (trailerFallbackLoading) {
                 delay(10_000)
                 advance()
@@ -924,7 +944,8 @@ fun HomeScreen(
                             },
                             onTrailerEnded = { advance() },
                             onTrailerFallbackLoadingChanged = { trailerFallbackLoading = it },
-                            onOk = { TmdbTrending.playCurrentTrailer(appContext, showToast = false) },
+                            onTrailerUserPausedChanged = { trailerUserPaused = it },
+                            onOk = {},
                         )
                     } else if (Wallpapers.isTrending() && TmdbTrending.items.isEmpty() && !inGrid && !previewActive && !com.acplus.tv.tmdb.TmdbPosterWall.hasKey(appContext)) {
                         Box(
@@ -967,6 +988,49 @@ fun HomeScreen(
                     dotIndex,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = dotsBottomInset + 12.dp + HeroRestLift).offset(y = dotsShift).graphicsLayer { alpha = dotsAlpha },
                 )
+                if (upHintAlpha > 0.01f) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = dotsBottomInset + PlatePadV + 10.dp)
+                            .graphicsLayer {
+                                alpha = upHintAlpha
+                                translationY = (-scroll.value + dockSlide * 0.35f)
+                            },
+                    ) {
+                        val chevronBmp = remember(appContext) {
+                            android.graphics.BitmapFactory.decodeResource(
+                                appContext.resources,
+                                R.drawable.ic_chevron_compact_up,
+                            )?.asImageBitmap()
+                        }
+                        if (chevronBmp != null) {
+                            androidx.compose.foundation.Image(
+                                bitmap = chevronBmp,
+                                contentDescription = null,
+                                filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                                modifier = Modifier
+                                    .size(width = 30.dp, height = 8.5.dp)
+                                    .graphicsLayer { alpha = 0.64f },
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(
+                            text = stringResource(R.string.hero_up_fullscreen),
+                            style = Type.Caption.copy(
+                                fontSize = 13.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+                                color = Color.White.copy(alpha = 0.62f),
+                                shadow = androidx.compose.ui.graphics.Shadow(
+                                    color = Color.Black.copy(alpha = 0.28f),
+                                    offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+                                    blurRadius = 3f,
+                                ),
+                            ),
+                        )
+                    }
+                }
             }
 
             Box(

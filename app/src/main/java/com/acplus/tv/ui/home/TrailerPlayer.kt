@@ -99,10 +99,18 @@ private data class CaptionLangSpec(
     val fallbackTransName: String,
 )
 
-private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean, captionLang: TmdbLanguage): String {
+private fun trailerHtml(
+    key: String,
+    originalLanguage: String,
+    muted: Boolean,
+    captionLang: TmdbLanguage,
+    captionsEnabled: Boolean,
+): String {
     val safeKey = key.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
     val safeOrigLang = originalLanguage.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
     val wantUnmute = if (!muted) "true" else "false"
+    val wantCaptions = if (captionsEnabled) "true" else "false"
+    val ccPolicy = if (captionsEnabled) 1 else 0
     val (prefPrimary, prefSecondary, prefExact, transCodes, fallbackTransCode, fallbackTransName) = when (captionLang) {
         TmdbLanguage.ZhHans -> CaptionLangSpec(
             "['zh-CN', 'zh-Hans', 'zh-SG']",
@@ -163,6 +171,7 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean, c
         <script>
         var player;
         var ORIG_LANG = '$safeOrigLang';
+        var wantCaptions = $wantCaptions;
         var captionPicked = false;
         var captionRetryScheduled = false;
         function pickTargetTranslationLang(mod) {
@@ -231,6 +240,12 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean, c
           setTimeout(function(){ if (!captionPicked) pickCaptionTrack(false); }, 1500);
           setTimeout(function(){ if (!captionPicked) pickCaptionTrack(false); }, 3500);
         }
+        function disableCaptions() {
+          try { player.setOption('captions', 'track', {}); } catch (e) {}
+          try { player.setOption('cc', 'track', {}); } catch (e) {}
+          try { player.unloadModule('captions'); } catch (e) {}
+          try { player.unloadModule('cc'); } catch (e) {}
+        }
         function findTrack(tracks, langs, manualOnly, exactOnly) {
           for (var i = 0; i < langs.length; i++) {
             for (var j = 0; j < tracks.length; j++) {
@@ -268,20 +283,30 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean, c
         function onYouTubeIframeAPIReady() {
           player = new YT.Player('p', {
             videoId: '$safeKey',
-            playerVars: {autoplay:1, mute:1, enablejsapi:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, cc_load_policy:1, cc_lang_pref:'$hlTag', hl:'$hlTag', origin:'https://com.acplus.tv'},
+            playerVars: {autoplay:1, mute:1, enablejsapi:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, cc_load_policy:$ccPolicy, cc_lang_pref:'$hlTag', hl:'$hlTag', origin:'https://com.acplus.tv'},
             events: {
               onReady: function(e){
                 TrailerBridge.onReady();
                 e.target.playVideo();
                 if ($wantUnmute) { try { e.target.unMute(); } catch (err) {} }
-                player.loadModule('captions');
-                pickCaptionTrack(false);
+                if (wantCaptions) {
+                  player.loadModule('captions');
+                  pickCaptionTrack(false);
+                } else {
+                  disableCaptions();
+                }
               },
-              onApiChange: function(){ pickCaptionTrack(false); },
+              onApiChange: function(){ if (wantCaptions) { pickCaptionTrack(false); } else { disableCaptions(); } },
               onStateChange: function(e){
                 if(e.data === YT.PlayerState.PLAYING){
                   TrailerBridge.onPlaying();
-                  if (!pickCaptionTrack(true)) scheduleCaptionRetries();
+                  if (wantCaptions) {
+                    if (!pickCaptionTrack(true)) scheduleCaptionRetries();
+                  } else {
+                    disableCaptions();
+                    setTimeout(disableCaptions, 800);
+                    setTimeout(disableCaptions, 2000);
+                  }
                 }
                 else if(e.data === YT.PlayerState.PAUSED){ TrailerBridge.onPaused(); }
                 else if(e.data === YT.PlayerState.ENDED){ TrailerBridge.onEnded(); }
@@ -475,6 +500,16 @@ internal fun WebViewTrailerPlayer(
         }
         holder.view?.evaluateJavascript(js, null)
     }
+    val captionsOn = AerialSettings.trailerCaptions
+    LaunchedEffect(captionsOn, playerReady) {
+        if (!playerReady) return@LaunchedEffect
+        val js = if (captionsOn) {
+            "wantCaptions=true; try { player.loadModule('captions'); captionPicked=false; captionRetryScheduled=false; if(!pickCaptionTrack(true)) scheduleCaptionRetries(); } catch(e) {}"
+        } else {
+            "wantCaptions=false; disableCaptions(); setTimeout(disableCaptions, 400);"
+        }
+        holder.view?.evaluateJavascript(js, null)
+    }
     LaunchedEffect(backgrounded) {
         val v = holder.view ?: return@LaunchedEffect
         if (backgrounded) v.onPause() else v.onResume()
@@ -641,7 +676,7 @@ internal fun WebViewTrailerPlayer(
                     // app as the embedder, which YouTube accepts.
                     loadDataWithBaseURL(
                         "https://com.acplus.tv/",
-                        trailerHtml(trailerKey, originalLanguage, latestMuted.value, AerialSettings.tmdbLanguage),
+                        trailerHtml(trailerKey, originalLanguage, latestMuted.value, AerialSettings.tmdbLanguage, AerialSettings.trailerCaptions),
                         "text/html",
                         "UTF-8",
                         null,

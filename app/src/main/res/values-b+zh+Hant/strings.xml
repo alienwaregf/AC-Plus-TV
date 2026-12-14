@@ -319,6 +319,7 @@
     <string name="ss_poster_wall">海報牆</string>
     <string name="ss_poster_wall_hint">兩排電影海報如拼貼畫般不斷滑動變換，需先設定 TMDB Key。</string>
     <string name="ss_tmdb_no_key">未設定 TMDB API</string>
+    <string name="hero_up_fullscreen">向上進入全螢幕</string>
     <string name="wp_videos_note">你從手機傳來的影片，靜音、一個接一個播放。和航拍一樣會動，按鍵時停在目前畫面。</string>
     <string name="wp_videos_rotate">我的影片 · 輪播</string>
     <string name="wp_video_note">你從手機傳來的這個影片，靜音、循環播放。和航拍一樣會動，按鍵時停在目前畫面。</string>

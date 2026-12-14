@@ -166,6 +166,7 @@
     <string name="trailer_none">لا يوجد إعلان لهذا العمل</string>
     <string name="trailer_no_youtube">تطبيق YouTube غير مثبّت</string>
     <string name="trailer_hint">اضغط 🆗 لتشغيل الإعلان</string>
+    <string name="hero_up_fullscreen">اضغط للأعلى لملء الشاشة</string>
 
     <string name="st_plate">لوح الصف العلوي</string>
     <string name="st_plate_hint">لوح زجاجي مصنفر أسفل الصف العلوي مثل Apple TV أو بدون لوح.</string>

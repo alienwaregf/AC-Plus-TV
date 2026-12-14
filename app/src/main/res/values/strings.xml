@@ -167,6 +167,7 @@
     <string name="trailer_none">No trailer for this title</string>
     <string name="trailer_no_youtube">YouTube is not installed</string>
     <string name="trailer_hint">Press 🆗 to play the trailer</string>
+    <string name="hero_up_fullscreen">Press Up for Full Screen</string>
 
     <string name="st_plate">Top Row</string>
     <string name="st_plate_hint">A plate of frosted glass under the top row, as on Apple TV, or the apps straight on the wallpaper.</string>

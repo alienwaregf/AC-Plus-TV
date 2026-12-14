@@ -128,6 +128,8 @@ object AerialSettings {
 
     var screensaverClock by mutableStateOf(true); private set
 
+    var trailerCaptions by mutableStateOf(true); private set
+
     private var chosenAllNames by mutableStateOf(false)
 
     val showAllNames: Boolean get() = chosenAllNames
@@ -190,6 +192,7 @@ object AerialSettings {
         wallpaperAlwaysMoves = bool("wallpaper_always_moves", false)
         showWeather = bool("show_weather", true)
         screensaverClock = bool("screensaver_clock", true)
+        trailerCaptions = bool("trailer_captions", true)
         uiSounds = UiSounds.of(str("ui_sounds_kind")) ?: when {
             !bool("ui_sounds", true) -> UiSounds.Off
             Settings.System.getInt(app.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 1) == 1 -> UiSounds.Tv
@@ -311,6 +314,11 @@ object AerialSettings {
     fun chooseScreensaverClock(on: Boolean) {
         screensaverClock = on
         save { putBoolean("screensaver_clock", on) }
+    }
+
+    fun chooseTrailerCaptions(on: Boolean) {
+        trailerCaptions = on
+        save { putBoolean("trailer_captions", on) }
     }
 
     fun chooseBackStartsScreensaver(on: Boolean) {
