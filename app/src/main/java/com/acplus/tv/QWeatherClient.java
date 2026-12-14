@@ -205,7 +205,10 @@ public final class QWeatherClient {
     QWeatherClient() {
     }
 
+    private static volatile Context sAppContext;
+
     public static void load(final Context context, final Callback callback) {
+        if (context != null) sAppContext = context.getApplicationContext();
         final long seq = LOAD_SEQ.incrementAndGet();
         EXECUTOR.execute(new Runnable() {
             @Override
@@ -792,6 +795,8 @@ public final class QWeatherClient {
 
     private static JSONObject fetchJson(String host, String key, String path) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL("https://" + host + path).openConnection();
+        Context ctx = sAppContext;
+        if (ctx != null) com.acplus.tv.update.LegacyUpdateTls.configure(ctx, c);
         c.setConnectTimeout(8000);
         c.setReadTimeout(8000);
         c.setRequestProperty("Accept", "application/json");

@@ -230,32 +230,7 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
     """.trimIndent()
 }
 
-@SuppressLint("SetJavaScriptEnabled")
-private const val MIN_WEBVIEW_MAJOR = 85
 private const val WEBVIEW_FALLBACK_TIMEOUT_MS = 12_000L
-
-@Volatile
-private var cachedWebViewMajor: Int = -1
-
-private fun webViewMajorVersion(context: Context): Int {
-    val cached = cachedWebViewMajor
-    if (cached >= 0) return cached
-    val major = runCatching {
-        val pkgVer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WebView.getCurrentWebViewPackage()?.versionName
-        } else null
-        val fromPkg = pkgVer?.substringBefore('.')?.toIntOrNull()
-        if (fromPkg != null && fromPkg > 0) {
-            fromPkg
-        } else {
-            val ua = WebSettings.getDefaultUserAgent(context)
-            Regex("""Chrome/(\d+)""").find(ua)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        }
-    }.getOrDefault(0)
-    cachedWebViewMajor = major
-    Log.i(TAG, "detected system WebView major=$major (min=$MIN_WEBVIEW_MAJOR)")
-    return major
-}
 
 @Composable
 internal fun TrailerPlayer(
@@ -268,9 +243,7 @@ internal fun TrailerPlayer(
     onPlayingChanged: (Boolean) -> Unit = {},
     onEnded: () -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val initialNative = remember(context) { webViewMajorVersion(context) < MIN_WEBVIEW_MAJOR }
-    var useNative by remember(trailerKey, initialNative) { mutableStateOf(initialNative) }
+    var useNative by remember(trailerKey) { mutableStateOf(false) }
     if (useNative) {
         NativeTrailerPlayer(
             trailerKey = trailerKey,
@@ -300,6 +273,7 @@ internal fun TrailerPlayer(
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun WebViewTrailerPlayer(
     trailerKey: String,

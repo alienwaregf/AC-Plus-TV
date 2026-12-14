@@ -19,15 +19,15 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 
-final class LegacyUpdateTls {
+public final class LegacyUpdateTls {
     private static SSLSocketFactory socketFactory;
 
     private LegacyUpdateTls() {}
 
-    static void configure(Context context, HttpURLConnection connection)
+    public static void configure(Context context, HttpURLConnection connection)
             throws IOException, GeneralSecurityException {
 
-        if (Build.VERSION.SDK_INT >= 24 || !(connection instanceof HttpsURLConnection)) return;
+        if (Build.VERSION.SDK_INT >= 25 || !(connection instanceof HttpsURLConnection)) return;
         ((HttpsURLConnection) connection).setSSLSocketFactory(socketFactory(context));
 
     }
@@ -35,9 +35,10 @@ final class LegacyUpdateTls {
     private static synchronized SSLSocketFactory socketFactory(Context context)
             throws IOException, GeneralSecurityException {
         if (socketFactory == null) {
-            try (InputStream root = context.getResources().openRawResource(R.raw.isrg_root_x1)) {
+            try (InputStream x1 = context.getResources().openRawResource(R.raw.isrg_root_x1);
+                 InputStream x2 = context.getResources().openRawResource(R.raw.isrg_root_x2)) {
                 SSLContext tls = SSLContext.getInstance("TLS");
-                tls.init(null, new TrustManager[] {trustManager(root)}, null);
+                tls.init(null, new TrustManager[] {trustManager(x1, x2)}, null);
                 socketFactory = tls.getSocketFactory();
             }
         }
@@ -46,10 +47,16 @@ final class LegacyUpdateTls {
 
     static X509TrustManager trustManager(InputStream extraRoot)
             throws IOException, GeneralSecurityException {
+        return trustManager(extraRoot, null);
+    }
+
+    static X509TrustManager trustManager(InputStream rootX1, InputStream rootX2)
+            throws IOException, GeneralSecurityException {
         KeyStore roots = KeyStore.getInstance(KeyStore.getDefaultType());
         roots.load(null, null);
-        roots.setCertificateEntry("isrg-root-x1", CertificateFactory.getInstance("X.509")
-                .generateCertificate(extraRoot));
+        CertificateFactory cf = CertificateFactory.getInstance("X.509");
+        if (rootX1 != null) roots.setCertificateEntry("isrg-root-x1", cf.generateCertificate(rootX1));
+        if (rootX2 != null) roots.setCertificateEntry("isrg-root-x2", cf.generateCertificate(rootX2));
         return new AdditionalRootTrustManager(manager(null), manager(roots));
     }
 
