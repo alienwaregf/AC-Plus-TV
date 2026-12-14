@@ -232,6 +232,8 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
 
 private const val WEBVIEW_FALLBACK_TIMEOUT_MS = 5_500L
 private const val MIN_WEBVIEW_MAJOR = 70
+private const val MODERN_WEBVIEW_MAJOR = 85
+private const val BROKEN_STALL_THRESHOLD = 3
 @Volatile private var cachedWebViewMajor: Int = -1
 @Volatile private var webViewEverPlayed: Boolean = false
 @Volatile private var webViewBroken: Boolean = false
@@ -280,14 +282,16 @@ internal fun TrailerPlayer(
 ) {
     val context = LocalContext.current
     val latestFallbackLoading = rememberUpdatedState(onFallbackLoadingChanged)
+    val major = remember(trailerKey) { webViewMajorVersion(context) }
+    val canTripBroken = major == 0 || major in MIN_WEBVIEW_MAJOR until MODERN_WEBVIEW_MAJOR
     var useNative by remember(trailerKey) {
-        val major = webViewMajorVersion(context)
-        val skipWebView = (major in 1 until MIN_WEBVIEW_MAJOR) || webViewBroken
+        val skipWebView = (major in 1 until MIN_WEBVIEW_MAJOR) || (canTripBroken && webViewBroken)
         if (skipWebView) {
             Log.i(TAG, "direct native ExoPlayer (major=$major, broken=$webViewBroken) key=$trailerKey")
         }
         mutableStateOf(skipWebView)
     }
+    var fallbackFromTimeout by remember(trailerKey) { mutableStateOf(false) }
     DisposableEffect(trailerKey) {
         onDispose { latestFallbackLoading.value(false) }
     }
@@ -300,11 +304,22 @@ internal fun TrailerPlayer(
             paused = paused,
             backgrounded = backgrounded,
             onPlayingChanged = { playing ->
-                if (playing) latestFallbackLoading.value(false)
+                if (playing) {
+                    latestFallbackLoading.value(false)
+                    if (fallbackFromTimeout && canTripBroken && !webViewEverPlayed) {
+                        fallbackFromTimeout = false
+                        consecutiveWebViewStalls++
+                        if (consecutiveWebViewStalls >= BROKEN_STALL_THRESHOLD) {
+                            webViewBroken = true
+                            Log.i(TAG, "WebView marked broken after $consecutiveWebViewStalls confirmed stalls (major=$major)")
+                        }
+                    }
+                }
                 onPlayingChanged(playing)
             },
             onEnded = onEnded,
             onFailed = {
+                fallbackFromTimeout = false
                 latestFallbackLoading.value(false)
             },
         )
@@ -316,11 +331,13 @@ internal fun TrailerPlayer(
             muted = muted,
             paused = paused,
             backgrounded = backgrounded,
+            canTripBroken = canTripBroken,
             onPlayingChanged = onPlayingChanged,
             onEnded = onEnded,
-            onFallbackToNative = {
+            onFallbackToNative = { timedOut ->
                 if (!useNative) {
-                    Log.i(TAG, "fallback to native ExoPlayer key=$trailerKey")
+                    Log.i(TAG, "fallback to native ExoPlayer (timedOut=$timedOut) key=$trailerKey")
+                    fallbackFromTimeout = timedOut
                     latestFallbackLoading.value(true)
                     useNative = true
                 }
@@ -338,9 +355,10 @@ internal fun WebViewTrailerPlayer(
     muted: Boolean = true,
     paused: Boolean = false,
     backgrounded: Boolean = false,
+    canTripBroken: Boolean = false,
     onPlayingChanged: (Boolean) -> Unit = {},
     onEnded: () -> Unit = {},
-    onFallbackToNative: () -> Unit = {},
+    onFallbackToNative: (timedOut: Boolean) -> Unit = {},
 ) {
     // The WebView stays invisible until the video has actually started
     // (hasPlayed), then fades in over 900ms. Before PLAYING the still
@@ -399,14 +417,14 @@ internal fun WebViewTrailerPlayer(
     }
     val fellBack = remember { BooleanArray(1) }
     val disposed = remember { BooleanArray(1) }
-    fun triggerFallback(reason: String, markBroken: Boolean = false) {
+    fun triggerFallback(reason: String, timedOut: Boolean = false, markBroken: Boolean = false) {
         if (disposed[0] || fellBack[0] || hasPlayed) return
         fellBack[0] = true
-        if (markBroken && !webViewEverPlayed) {
+        if (markBroken && canTripBroken && !webViewEverPlayed) {
             webViewBroken = true
         }
         Log.i(TAG, "WebView fallback ($reason, broken=$webViewBroken) key=$trailerKey")
-        latestFallback.value()
+        latestFallback.value(timedOut)
     }
     // If WebView fails to start playback within 5.5s while visible and unpaused,
     // fall back to native ExoPlayer before the 8s hero auto-advance fires.
@@ -414,12 +432,7 @@ internal fun WebViewTrailerPlayer(
         if (hasPlayed || paused || backgrounded) return@LaunchedEffect
         delay(WEBVIEW_FALLBACK_TIMEOUT_MS)
         if (!hasPlayed) {
-            consecutiveWebViewStalls++
-            val markBroken = !webViewEverPlayed && consecutiveWebViewStalls >= 2
-            triggerFallback(
-                "timeout ${WEBVIEW_FALLBACK_TIMEOUT_MS}ms stalls=$consecutiveWebViewStalls",
-                markBroken = markBroken,
-            )
+            triggerFallback("timeout ${WEBVIEW_FALLBACK_TIMEOUT_MS}ms", timedOut = true)
         }
     }
     val bridgeHolder = remember { arrayOfNulls<TrailerBridge>(1) }

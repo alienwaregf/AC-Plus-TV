@@ -347,6 +347,7 @@ fun HeroRow(
     // catch up to the current slide; if the slide did not change, the
     // paused video simply resumes in place.
     screensaverVisible: Boolean = false,
+    online: Boolean = true,
     onTrailerPlayingChanged: (Boolean) -> Unit = {},
     onTrailerEnded: () -> Unit = {},
     onTrailerFallbackLoadingChanged: (Boolean) -> Unit = {},
@@ -402,7 +403,14 @@ fun HeroRow(
     // a timer alone -- so pressing back to the held slide resumes it in
     // place instead of reloading it.
     var settling by remember { mutableStateOf(false) }
-    LaunchedEffect(displayedItem.mediaType, displayedItem.id, displayedItem.trailerKey, resumed, screensaverVisible, paused) {
+    LaunchedEffect(displayedItem.mediaType, displayedItem.id, displayedItem.trailerKey, resumed, screensaverVisible, paused, online) {
+        if (!online) {
+            showTrailer = false
+            activeTrailerKey = ""
+            activeTrailerLang = ""
+            settling = false
+            return@LaunchedEffect
+        }
         if (!resumed || screensaverVisible || paused) return@LaunchedEffect
         // Back on the slide whose trailer is still held: stop waiting and
         // resume it in place -- no reload, no new attempt.
@@ -490,7 +498,7 @@ fun HeroRow(
             .graphicsLayer { alpha = heroAlpha }
     ) {
         TrendingSlideImages(slide)
-        if (showTrailer && activeTrailerKey.isNotBlank()) {
+        if (online && showTrailer && activeTrailerKey.isNotBlank()) {
             key(activeTrailerKey) {
                 TrailerPlayer(
                     trailerKey = activeTrailerKey,

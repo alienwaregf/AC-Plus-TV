@@ -918,6 +918,7 @@ fun HomeScreen(
                             paused = trailerPaused,
                             resumed = vm.resumed,
                             screensaverVisible = vm.screensaverVisible,
+                            online = vm.network.kind != com.acplus.tv.system.NetKind.Offline,
                             onTrailerPlayingChanged = { playing ->
                                 trailerPlaying = playing
                             },
