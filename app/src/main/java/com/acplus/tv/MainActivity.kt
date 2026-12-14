@@ -90,6 +90,7 @@ import com.acplus.tv.system.SystemScreensaver
 import com.acplus.tv.system.Diagnostics
 import com.acplus.tv.system.Sounds
 import com.acplus.tv.system.NetKind
+import com.acplus.tv.system.Receivers
 import com.acplus.tv.system.SystemProbe
 import com.acplus.tv.system.HisenseSources
 import com.acplus.tv.system.HisiliconTpvSources
@@ -163,7 +164,7 @@ class MainActivity : ComponentActivity() {
                 if (bitmap != null) runOnUiThread { window.setBackgroundDrawable(BitmapDrawable(resources, bitmap)) }
             }.start()
         }
-        ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_EXPORTED)
+        Receivers.register(this, unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_EXPORTED)
         if (GuardSetup.isUserUnlocked(this)) startReal(null)
     }
 
@@ -301,7 +302,7 @@ class MainActivity : ComponentActivity() {
             setContent(content = home)
         }
 
-        ContextCompat.registerReceiver(
+        Receivers.register(
             this, screenOnReceiver,
             IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) },
             ContextCompat.RECEIVER_NOT_EXPORTED,
@@ -310,7 +311,7 @@ class MainActivity : ComponentActivity() {
         // mounted, which on Sony KD-65X9088H came after the boot catch-up: they stayed off Home
         // until Aerial restarted (issue #1829). No package broadcast is sent for them, only this
         // one, so it is heard while Home exists, stopped or not. Protected: only the system sends it.
-        ContextCompat.registerReceiver(
+        Receivers.register(
             this, externalAppsReceiver,
             IntentFilter(Intent.ACTION_EXTERNAL_APPLICATIONS_AVAILABLE).apply { addAction(Intent.ACTION_EXTERNAL_APPLICATIONS_UNAVAILABLE) },
             ContextCompat.RECEIVER_EXPORTED,
@@ -839,7 +840,7 @@ class MainActivity : ComponentActivity() {
         }
         idleHandler.postDelayed({ GuardSetup.rebindIfStalled(appCtx) }, 5_000)
         vm.reloadIfPackagesChanged()
-        ContextCompat.registerReceiver(
+        Receivers.register(
             this, packageReceiver,
             IntentFilter().apply {
                 addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -850,7 +851,7 @@ class MainActivity : ComponentActivity() {
             },
             ContextCompat.RECEIVER_EXPORTED,
         )
-        ContextCompat.registerReceiver(
+        Receivers.register(
             this, volumeReceiver,
             IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
             ContextCompat.RECEIVER_EXPORTED,
@@ -1138,7 +1139,7 @@ class MainActivity : ComponentActivity() {
                 runCatching { context.packageManager.getPackageInfo("com.jmgo.launcher", 0) }.isSuccess
 
         internal fun hidesStandardTasks(context: Context): Boolean =
-            Build.VERSION.SDK_INT >= 33 &&
+            Build.VERSION.SDK_INT >= 31 &&
                 runCatching { context.packageManager.getPackageInfo("com.tianci.system", 0) }.isSuccess
 
         fun isSystemHome(context: Context): Boolean = runCatching {

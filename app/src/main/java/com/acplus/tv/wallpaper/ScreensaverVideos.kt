@@ -16,6 +16,7 @@ data class ScreensaverVideo(val id: String, val name: String, val file: File)
 object ScreensaverVideos {
     const val MAX_FILE_BYTES = 2_000_000_000L
     private const val KEEP_FREE_BYTES = 1024L * 1024 * 1024
+    private const val MIN_KEEP_FREE_BYTES = 256L * 1024 * 1024
     private const val MAX_VIDEOS = 64
     private val idPattern = Regex("[a-f0-9]{32}")
 
@@ -40,9 +41,13 @@ object ScreensaverVideos {
         val films = all(context)
         if (films.size + reservedSlots >= MAX_VIDEOS) return 0
         val stored = films.sumOf { it.file.length() }
-        val free = directory(context).usableSpace + pending - reservedBytes
-        return minOf((free + stored) / 2 - stored, free - KEEP_FREE_BYTES, MAX_FILE_BYTES).coerceAtLeast(0)
+        val dir = directory(context)
+        val free = (dir.usableSpace + pending - reservedBytes).coerceAtLeast(0L)
+        return minOf((free + stored) / 2 - stored, free - keepFree(dir.totalSpace), MAX_FILE_BYTES).coerceAtLeast(0)
     }
+
+    internal fun keepFree(totalBytes: Long): Long =
+        if (totalBytes <= 0) KEEP_FREE_BYTES else minOf(KEEP_FREE_BYTES, totalBytes / 8).coerceAtLeast(MIN_KEEP_FREE_BYTES)
 
     @Synchronized
     private fun reserve(context: Context, length: Long): Boolean {

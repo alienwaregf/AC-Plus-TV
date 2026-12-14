@@ -126,7 +126,7 @@ class AerialDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         startedAt = SystemClock.uptimeMillis()
         running = this
         registry.currentState = Lifecycle.State.RESUMED
-        runCatching { ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED) }
+        runCatching { com.acplus.tv.system.Receivers.register(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED) }
     }
 
     override fun onDreamingStopped() {

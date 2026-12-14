@@ -228,7 +228,7 @@ fun VideoWallpaper(
         val film = p.currentMediaItem?.mediaId ?: return false
         val at = p.currentPosition
         val started = android.os.SystemClock.elapsedRealtime()
-        val frame = withTimeoutOrNull(LEAVE_FRAME_MS) { frameOf(film, at, held = true) } ?: return false
+        val frame = withTimeoutOrNull(LEAVE_HELD_MS) { frameOf(film, at, held = true) } ?: return false
         Wallpapers.showLiveFrame(frame.first)
         cover.snapTo(0f)
         release()
@@ -389,3 +389,4 @@ private const val RETRIEVER_WAIT_MS = 3_000L
 private const val CATCH_UP_WAIT_MS = 1_500L
 
 private const val SAME_SPOT_MS = 1_500L
+private const val LEAVE_HELD_MS = 700L

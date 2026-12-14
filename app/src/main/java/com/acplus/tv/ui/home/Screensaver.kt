@@ -306,6 +306,9 @@ internal val SaverClockSide = 56.dp
  */
 private var aerialsOverHttp by mutableStateOf(false)
 
+internal fun tlsFailure(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(8).any { it is javax.net.ssl.SSLException || it is java.security.cert.CertificateException }
+
 private var aerialQualityCap: AerialQuality? = null
 
 @Composable
@@ -415,8 +418,13 @@ private fun AerialSaver(
                     attempt++
                     return
                 }
-                if (!aerialsOverHttp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                if (!aerialsOverHttp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && tlsFailure(error)) {
                     aerialsOverHttp = true
+                    DiagLog.i("aerials over HTTP after ${error.errorCodeName}")
+                    load(player.currentMediaItemIndex)
+                } else if (aerialsOverHttp && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+                    aerialsOverHttp = false
+                    DiagLog.i("aerials back over HTTPS after ${error.errorCodeName}")
                     load(player.currentMediaItemIndex)
                 } else {
                     failures++

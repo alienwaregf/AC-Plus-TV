@@ -9,6 +9,7 @@
     <string name="cc_settings">設定</string>
     <string name="cc_muted">已靜音</string>
     <string name="cc_volume_external">外接</string>
+    <string name="cc_volume_external_arc">外置音響 · ARC</string>
     <string name="cc_home_default">AC+ 是預設桌面</string>
     <string name="cc_home_guarded">桌面守護已開啟</string>
     <string name="cc_home_not_default">尚未設為預設桌面</string>

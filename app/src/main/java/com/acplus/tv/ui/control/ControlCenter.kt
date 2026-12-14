@@ -571,12 +571,14 @@ private fun SliderRow(
     steps: Int,
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    showTrack: Boolean = true,
     onClick: () -> Unit,
 ) {
     val atLevel by rememberUpdatedState(level)
+    val trackVisible by rememberUpdatedState(showTrack)
     val doStep by rememberUpdatedState(onStep)
     val step = { by: Int ->
-        if ((by > 0 && atLevel >= 0.999f) || (by < 0 && atLevel <= 0.001f)) Sounds.limit() else Sounds.step()
+        if (trackVisible && ((by > 0 && atLevel >= 0.999f) || (by < 0 && atLevel <= 0.001f))) Sounds.limit() else Sounds.step()
         doStep(by)
     }
     val stepCount by rememberUpdatedState(steps.coerceAtLeast(1))
@@ -612,15 +614,20 @@ private fun SliderRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GlyphIcon(glyph, fg, 18.dp, level = level)
-            Canvas(Modifier.weight(1f).height(6.dp)) {
-                val r = CornerRadius(size.height / 2)
-                drawRoundRect(fg.copy(alpha = 0.2f), cornerRadius = r)
-                drawRoundRect(fg, size = Size(size.width * fraction, size.height), cornerRadius = r)
+            if (showTrack) {
+                Canvas(Modifier.weight(1f).height(6.dp)) {
+                    val r = CornerRadius(size.height / 2)
+                    drawRoundRect(fg.copy(alpha = 0.2f), cornerRadius = r)
+                    drawRoundRect(fg, size = Size(size.width * fraction, size.height), cornerRadius = r)
+                }
             }
             BasicText(
                 value,
                 style = Type.Headline.copy(color = fg, textAlign = TextAlign.End),
-                modifier = Modifier.widthIn(min = 28.dp),
+                modifier = if (showTrack) Modifier.widthIn(min = 28.dp) else Modifier.weight(1f),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -633,11 +640,13 @@ private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester) {
         glyph = if (volume.muted && !volume.external) Glyph.SpeakerMuted else Glyph.Speaker,
         level = if (volume.muted || volume.external) 0f else volume.fraction,
         value = when {
+            volume.external && volume.hdmiArc -> stringResource(R.string.cc_volume_external_arc)
             volume.external -> stringResource(R.string.cc_volume_external)
             volume.muted -> stringResource(R.string.cc_muted)
             else -> volume.level.toString()
         },
         steps = volume.max,
+        showTrack = !volume.external,
         onStep = vm::adjustVolume,
         modifier = Modifier.focusProperties { up = returnTo },
         onClick = vm::toggleMute,

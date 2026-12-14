@@ -41,6 +41,7 @@ import com.acplus.tv.system.CecSwitch
 import com.acplus.tv.system.CoocaaHome
 import com.acplus.tv.system.DeviceProfile
 import com.acplus.tv.system.DiagLog
+import com.acplus.tv.system.Receivers
 import com.acplus.tv.system.SystemProbe
 
 /**
@@ -403,10 +404,42 @@ class HomeGuardService : AccessibilityService() {
         // counts as the cover. Sony BRAVIA VH2 (Android 12): an HDMI-CEC wake opened com.sony.dtv.tvx
         // 1.5 s after Home showed, and the guard pulled Aerial over the HDMI input.
         val front = frontByUsage()
+        if (front == null && usageStatsAllowed(this) && !coverRecheckPosted) {
+            coverRecheckPosted = true
+            DiagLog.i("guard: Home covered at once, usage stats name nothing yet; looking again in $COVER_RECHECK_MS ms")
+            handler.postDelayed({
+                takeOverIfStockHomeInFront("Home covered at once, looked at again", woke = false, coveredSilently = true)
+                coverRecheckPosted = false
+            }, COVER_RECHECK_MS)
+            return false
+        }
         if (!coveredUnseen(aerialResumedAt, aerialPausedAt, broughtBackAt, front, stockHomes.keys)) return false
         Log.i(TAG, "Aerial's Home was covered ${aerialPausedAt - aerialResumedAt} ms after it showed, with no window change")
         return true
     }
+
+    private var noSignalConfirmed = false
+
+    private val noSignalRecheck = Runnable {
+        noSignalConfirmed = true
+        try {
+            takeOverIfStockHomeInFront("woke on Xiaomi's input page, looked at again", woke = true)
+        } finally {
+            noSignalConfirmed = false
+        }
+    }
+
+    private fun noSignalOnXiaomiInput(window: Pair<String, String>): Boolean {
+        if (window.first != "com.xiaomi.mitv.tvplayer" || !window.second.endsWith(".ExternalSourceActivity")) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return false
+        val tim = getSystemService(Context.TV_INPUT_SERVICE) as? android.media.tv.TvInputManager ?: return false
+        return runCatching {
+            val inputs = tim.tvInputList.filter { it.isPassthroughInput && it.type != android.media.tv.TvInputInfo.TYPE_TUNER }
+            inputs.isNotEmpty() && inputs.none { tim.getInputState(it.id) == android.media.tv.TvInputManager.INPUT_STATE_CONNECTED }
+        }.getOrDefault(false)
+    }
+
+    private var coverRecheckPosted = false
 
     private fun scheduleBootRechecks() {
         handler.removeCallbacks(bootRecheck)
@@ -687,6 +720,7 @@ class HomeGuardService : AccessibilityService() {
             if (!GuardSetup.isUserUnlocked(this@HomeGuardService)) return
             // The guard's own press for the stock launcher's tile, not the viewer's.
             if (SystemClock.uptimeMillis() - ownHomeAt < OWN_HOME_MS) return
+            com.acplus.tv.dream.AerialDream.endForHome()
             // On disk as well: in the boot window, answering Home here can end with accessibility
             // restarted (frontAfterHome), and the guard that starts then has to know of it too.
             if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS && GuardSetup.isUserUnlocked(this@HomeGuardService)) {
@@ -1144,9 +1178,9 @@ class HomeGuardService : AccessibilityService() {
         volumeSeen = volumeNow()
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
         // Sent by system_server (non-protected), so it needs an exported receiver on Android 14.
-        ContextCompat.registerReceiver(this, dangbeiShutdown, IntentFilter(DANGBEI_STR_SHUTDOWN), ContextCompat.RECEIVER_EXPORTED)
+        Receivers.register(this, dangbeiShutdown, IntentFilter(DANGBEI_STR_SHUTDOWN), ContextCompat.RECEIVER_EXPORTED)
         @Suppress("DEPRECATION")
-        ContextCompat.registerReceiver(this, homeKey, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_NOT_EXPORTED)
+        Receivers.register(this, homeKey, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_NOT_EXPORTED)
         contentResolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ADB_ENABLED), false, adbObserver)
         contentResolver.registerContentObserver(Settings.Secure.getUriFor("screensaver_components"), false, screensaverObserver)
         GuardSetup.ensureAdb(this)
@@ -1466,7 +1500,17 @@ class HomeGuardService : AccessibilityService() {
             // once-per-boot key rebind there would not happen (seen on this TV's boot).
             GuardSetup.rebindForJmgoKeys(this)
         }
-        val stockInFront = last == null || (last.first in stockHomes && !jmgoPlayer) ||
+        val noSignal = woke && last != null && !hasBootSource() && noSignalOnXiaomiInput(last)
+        if (noSignal && !noSignalConfirmed) {
+            DiagLog.i("guard: $reason on Xiaomi's input page with no input connected; looking again in $NO_SIGNAL_RECHECK_MS ms")
+            handler.removeCallbacks(noSignalRecheck)
+            handler.postDelayed(noSignalRecheck, NO_SIGNAL_RECHECK_MS)
+            return
+        }
+        if (noSignal) DiagLog.i("guard: $reason; still no input connected on Xiaomi's input page; bringing Aerial back")
+        val fallbackInFront = last != null && isFallbackHomeScreen(last.first, last.second)
+        if (fallbackInFront) DiagLog.i("guard: $reason with Android's FallbackHome in front; bringing Aerial back")
+        val stockInFront = last == null || (last.first in stockHomes && !jmgoPlayer) || noSignal || fallbackInFront ||
             isHomeChooser(last.first, last.second) ||
             firmwarePushedAtBoot(last.first) ||
             (coveredSilently && aerialCoveredUnseen(last))
@@ -2720,6 +2764,8 @@ class HomeGuardService : AccessibilityService() {
         private const val WAKE_CHOOSER_MS = 60_000L
         private val BOOT_RECHECKS_MS = listOf(30_000L, 45_000L)
         private const val COVERED_UNSEEN_MS = 3_000L
+        private const val COVER_RECHECK_MS = 3_500L
+        private const val NO_SIGNAL_RECHECK_MS = 5_000L
         private const val DEAF_AFTER_MS = 20_000L
         /** How long Home with no front seen yet waits for a window change; see homeKey. */
         private const val UNKNOWN_FRONT_HOME_MS = 400L

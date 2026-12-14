@@ -493,6 +493,7 @@ object GuardSetup {
         if (adbDancing) return // the toggle below writes a 0 on purpose; nothing may undo it
         if (!isUserUnlocked(context) || !keepAdb(context)) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
+        if (usbOtgFollowsAdb) return
         val resolver = context.contentResolver
         if (Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) == 0) {
             runCatching {
@@ -543,6 +544,12 @@ object GuardSetup {
                 }
             }
         }.apply { isDaemon = true }.start()
+    }
+
+    private val usbOtgFollowsAdb: Boolean by lazy {
+        runCatching { java.io.File("/vendor/etc/adb_enable_on.ini").exists() }
+            .getOrDefault(false)
+            .also { if (it) DiagLog.i("guard: USB OTG mode follows ADB on this board; keep_adb writes nothing") }
     }
 
     /** adbd answering on the TV itself; a refusal means it is not in TCP mode. */

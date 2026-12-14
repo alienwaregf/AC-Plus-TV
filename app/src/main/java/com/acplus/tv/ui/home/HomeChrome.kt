@@ -90,6 +90,7 @@ import com.acplus.tv.settings.ClockHours
 import com.acplus.tv.wallpaper.Images
 import com.acplus.tv.system.NetKind
 import com.acplus.tv.system.NetworkStatus
+import com.acplus.tv.system.Receivers
 import androidx.compose.ui.graphics.asAndroidPath
 import com.acplus.tv.ui.components.Dissolve
 import com.acplus.tv.ui.components.Pressable
@@ -145,7 +146,7 @@ fun rememberNow(): State<LocalDateTime> {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
-                    ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                    Receivers.register(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
                     registered = true
                     refresh()
                 }
