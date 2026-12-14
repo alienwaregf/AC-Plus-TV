@@ -1004,35 +1004,74 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         return null;
     }
 
-    private static final Set<String> FOREIGN_REGIONS = new java.util.HashSet<>(java.util.Arrays.asList(
-            "us", "eu", "uk", "jp", "au", "br", "sa", "tw", "hk", "pl", "ca", "indonesia", "latin", "america"));
+    private static final Set<String> ALL_REGIONS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "cn", "china", "us", "eu", "uk", "gb", "jp", "au", "br", "sa", "tw", "hk", "pl", "ca",
+            "indonesia", "latin", "america"));
 
-    private static boolean hasCnTag(List<String> ft) {
-        return ft.contains("cn") || ft.contains("china");
+    private static final Set<String> EU_COUNTRIES = new java.util.HashSet<>(java.util.Arrays.asList(
+            "DE", "FR", "IT", "ES", "NL", "BE", "AT", "SE", "DK", "FI", "PT", "IE", "CZ", "HU",
+            "RO", "GR", "SK", "BG", "HR", "SI", "LT", "LV", "EE", "CY", "MT", "LU", "PL", "GB"));
+
+    private static final Set<String> LATAM_COUNTRIES = new java.util.HashSet<>(java.util.Arrays.asList(
+            "BR", "MX", "AR", "CL", "CO", "PE", "UY", "PY", "EC", "BO", "VE", "CR", "PA", "DO",
+            "GT", "HN", "SV", "NI"));
+
+    private static String tvCountryCode() {
+        String c = java.util.Locale.getDefault().getCountry();
+        if (c != null && !c.trim().isEmpty()) return c.trim().toUpperCase(java.util.Locale.ROOT);
+        for (String prop : new String[]{"persist.sys.country", "ro.product.locale.region"}) {
+            try {
+                Class<?> sp = Class.forName("android.os.SystemProperties");
+                String v = (String) sp.getMethod("get", String.class, String.class).invoke(null, prop, "");
+                if (v != null && !v.trim().isEmpty()) return v.trim().toUpperCase(java.util.Locale.ROOT);
+            } catch (Exception ignored) {
+            }
+        }
+        return "";
     }
 
-    private static boolean hasForeignRegionTag(List<String> ft) {
+    static Set<String> countryRegionTags(String country) {
+        Set<String> tags = new LinkedHashSet<>();
+        if (country == null || country.trim().isEmpty()) return tags;
+        String cc = country.trim().toUpperCase(java.util.Locale.ROOT);
+        tags.add(cc.toLowerCase(java.util.Locale.ROOT));
+        if ("CN".equals(cc)) tags.add("china");
+        if ("GB".equals(cc)) tags.add("uk");
+        if ("ID".equals(cc)) tags.add("indonesia");
+        if (EU_COUNTRIES.contains(cc)) tags.add("eu");
+        if (LATAM_COUNTRIES.contains(cc)) {
+            tags.add("latin");
+            tags.add("america");
+        }
+        return tags;
+    }
+
+    private static boolean hasAnyTag(List<String> ft, Set<String> tags) {
         for (String t : ft) {
-            if (FOREIGN_REGIONS.contains(t)) return true;
+            if (tags.contains(t)) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasOtherRegionTag(List<String> ft, Set<String> myRegions) {
+        for (String t : ft) {
+            if (ALL_REGIONS.contains(t) && !myRegions.contains(t)) return true;
         }
         return false;
     }
 
     static Match matchDevice(List<String> folders) {
-        boolean preferCn = "zh".equalsIgnoreCase(java.util.Locale.getDefault().getLanguage())
-                && !"TW".equalsIgnoreCase(java.util.Locale.getDefault().getCountry())
-                && !"HK".equalsIgnoreCase(java.util.Locale.getDefault().getCountry());
         return matchDevice(Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE, Build.PRODUCT,
-                androidMajorVersion(), preferCn, folders);
+                androidMajorVersion(), tvCountryCode(), folders);
     }
 
     static Match matchDevice(String maker, String model, String device, String product,
                              List<String> folders) {
-        return matchDevice(maker, "", model, device, product, 0, false, folders);
+        return matchDevice(maker, "", model, device, product, 0, "", folders);
     }
 
     static Match matchDevice(String maker, String brand, String model, String device, String product,
-                             int androidVer, boolean preferCn, List<String> folders) {
+                             int androidVer, String country, List<String> folders) {
         Set<String> brandSet = brandTokens(maker, brand);
         Set<String> candidates = new LinkedHashSet<>();
         for (String base : new String[]{model, device, product}) {
@@ -1089,19 +1128,20 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                 else if (nonConflictVer.size() == 1) return new Match(Match.HIGH, nonConflictVer.get(0));
                 else if (!nonConflictVer.isEmpty()) highs = nonConflictVer;
             }
-            // 2. Disambiguate by region (-cn/-china vs foreign region tags).
-            if (highs.size() > 1 && preferCn) {
-                List<String> cnOnly = new ArrayList<>();
-                List<String> nonForeign = new ArrayList<>();
+            // 2. Disambiguate by Android TV's configured country/region.
+            Set<String> myRegions = countryRegionTags(country);
+            if (highs.size() > 1 && !myRegions.isEmpty()) {
+                List<String> regionMatch = new ArrayList<>();
+                List<String> nonConflictRegion = new ArrayList<>();
                 for (String h : highs) {
                     List<String> ft = tokens(h);
-                    if (hasCnTag(ft)) cnOnly.add(h);
-                    if (!hasForeignRegionTag(ft)) nonForeign.add(h);
+                    if (hasAnyTag(ft, myRegions)) regionMatch.add(h);
+                    if (!hasOtherRegionTag(ft, myRegions)) nonConflictRegion.add(h);
                 }
-                if (cnOnly.size() == 1) return new Match(Match.HIGH, cnOnly.get(0));
-                if (!cnOnly.isEmpty()) highs = cnOnly;
-                else if (nonForeign.size() == 1) return new Match(Match.HIGH, nonForeign.get(0));
-                else if (!nonForeign.isEmpty()) highs = nonForeign;
+                if (regionMatch.size() == 1) return new Match(Match.HIGH, regionMatch.get(0));
+                if (!regionMatch.isEmpty()) highs = regionMatch;
+                else if (nonConflictRegion.size() == 1) return new Match(Match.HIGH, nonConflictRegion.get(0));
+                else if (!nonConflictRegion.isEmpty()) highs = nonConflictRegion;
             }
             // 3. Fall back to the unique shortest common prefix base folder.
             if (highs.size() > 1) {
