@@ -349,7 +349,7 @@ fun HeroRow(
     screensaverVisible: Boolean = false,
     onTrailerPlayingChanged: (Boolean) -> Unit = {},
     onTrailerEnded: () -> Unit = {},
-    onTrailerFallback: () -> Unit = {},
+    onTrailerFallbackLoadingChanged: (Boolean) -> Unit = {},
     // Called when the user presses OK on the focused hero: jump to the
     // YouTube app and play this slide's trailer.
     onOk: () -> Unit = {},
@@ -515,7 +515,7 @@ fun HeroRow(
                         onTrailerPlayingChanged(false)
                         onTrailerEnded()
                     },
-                    onFallbackToNative = onTrailerFallback,
+                    onFallbackLoadingChanged = onTrailerFallbackLoadingChanged,
                 )
             }
         }

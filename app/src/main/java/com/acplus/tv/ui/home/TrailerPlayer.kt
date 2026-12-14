@@ -97,7 +97,7 @@ private fun trailerHtml(key: String, originalLanguage: String, muted: Boolean): 
         html,body{margin:0;padding:0;background:#000;width:100%;height:100%;overflow:hidden}
         #p{position:absolute;left:0;top:0;width:100%;height:100%}
         </style></head><body><div id="p"></div>
-        <script src="https://www.youtube.com/iframe_api"></script>
+        <script src="https://www.youtube.com/iframe_api" onerror="TrailerBridge.onError(-1)"></script>
         <script>
         var player;
         var ORIG_LANG = '$safeOrigLang';
@@ -276,10 +276,10 @@ internal fun TrailerPlayer(
     backgrounded: Boolean = false,
     onPlayingChanged: (Boolean) -> Unit = {},
     onEnded: () -> Unit = {},
-    onFallbackToNative: () -> Unit = {},
+    onFallbackLoadingChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val latestFallback = rememberUpdatedState(onFallbackToNative)
+    val latestFallbackLoading = rememberUpdatedState(onFallbackLoadingChanged)
     var useNative by remember(trailerKey) {
         val major = webViewMajorVersion(context)
         val skipWebView = (major in 1 until MIN_WEBVIEW_MAJOR) || webViewBroken
@@ -287,6 +287,9 @@ internal fun TrailerPlayer(
             Log.i(TAG, "direct native ExoPlayer (major=$major, broken=$webViewBroken) key=$trailerKey")
         }
         mutableStateOf(skipWebView)
+    }
+    DisposableEffect(trailerKey) {
+        onDispose { latestFallbackLoading.value(false) }
     }
     if (useNative) {
         NativeTrailerPlayer(
@@ -296,8 +299,14 @@ internal fun TrailerPlayer(
             muted = muted,
             paused = paused,
             backgrounded = backgrounded,
-            onPlayingChanged = onPlayingChanged,
+            onPlayingChanged = { playing ->
+                if (playing) latestFallbackLoading.value(false)
+                onPlayingChanged(playing)
+            },
             onEnded = onEnded,
+            onFailed = {
+                latestFallbackLoading.value(false)
+            },
         )
     } else {
         WebViewTrailerPlayer(
@@ -312,8 +321,8 @@ internal fun TrailerPlayer(
             onFallbackToNative = {
                 if (!useNative) {
                     Log.i(TAG, "fallback to native ExoPlayer key=$trailerKey")
+                    latestFallbackLoading.value(true)
                     useNative = true
-                    latestFallback.value()
                 }
             },
         )

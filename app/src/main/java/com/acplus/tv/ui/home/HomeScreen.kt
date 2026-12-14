@@ -722,13 +722,36 @@ fun HomeScreen(
                 TmdbTrending.currentIndex = (TmdbTrending.currentIndex + 1) % count
             }
         }
-        LaunchedEffect(heroVisible, heroTimerReset, TmdbTrending.currentIndex, vm.resumed, vm.screensaverVisible, trailerPlaying, heroFocused) {
+        var trailerFallbackLoading by remember { mutableStateOf(false) }
+        val slideStartedAt = remember(
+            heroVisible,
+            heroTimerReset,
+            TmdbTrending.currentIndex,
+            vm.resumed,
+            vm.screensaverVisible,
+            heroFocused,
+        ) { android.os.SystemClock.elapsedRealtime() }
+        LaunchedEffect(
+            heroVisible,
+            heroTimerReset,
+            TmdbTrending.currentIndex,
+            vm.resumed,
+            vm.screensaverVisible,
+            trailerPlaying,
+            trailerFallbackLoading,
+            heroFocused,
+        ) {
             if (!heroVisible || !vm.resumed || vm.screensaverVisible) return@LaunchedEffect
-            while (true) {
-                delay(8_000)
-                if (trailerPlaying) continue
+            if (trailerPlaying) return@LaunchedEffect
+            if (trailerFallbackLoading) {
+                delay(10_000)
                 advance()
+                return@LaunchedEffect
             }
+            val elapsed = android.os.SystemClock.elapsedRealtime() - slideStartedAt
+            val remaining = (8_000L - elapsed).coerceAtLeast(0L)
+            if (remaining > 0L) delay(remaining)
+            advance()
         }
         LaunchedEffect(TmdbTrending.currentIndex, heroVisible, vm.resumed, vm.screensaverVisible) {
             if (!heroVisible || !vm.resumed || vm.screensaverVisible) return@LaunchedEffect
@@ -899,7 +922,7 @@ fun HomeScreen(
                                 trailerPlaying = playing
                             },
                             onTrailerEnded = { advance() },
-                            onTrailerFallback = { heroTimerReset++ },
+                            onTrailerFallbackLoadingChanged = { trailerFallbackLoading = it },
                             onOk = { TmdbTrending.playCurrentTrailer(appContext, showToast = false) },
                         )
                     }
