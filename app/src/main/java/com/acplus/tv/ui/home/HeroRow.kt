@@ -135,6 +135,7 @@ internal object HeroPosters {
         val keepStems = keepUrls.mapTo(HashSet()) { diskStem("${w}x${h}:$it") }
         runCatching {
             dir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
                 val stem = f.name.substringBefore('.')
                 if (stem !in keepStems) f.delete()
             }
@@ -227,25 +228,132 @@ private fun downloadBitmap(url: String, maxWidthPx: Int = Int.MAX_VALUE): Bitmap
 
 internal object TitleLogos {
     private const val MAX_BYTES = 6 * 1024 * 1024
+    private const val MAX_W = 1000
+    private const val MAX_H = 420
 
     private val cache = object : LruCache<String, Bitmap>(MAX_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    fun peek(url: String): Bitmap? = synchronized(cache) { cache.get(url) }
+
+    private fun logosDir(): java.io.File? =
+        TrendingImages.bakedDir()?.let { java.io.File(it, "logos") }
+
+    private fun diskStem(url: String): String {
+        val md = java.security.MessageDigest.getInstance("SHA-1")
+        return md.digest(url.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun readBaked(url: String): Bitmap? {
+        val dir = logosDir() ?: return null
+        val file = java.io.File(dir, "${diskStem(url)}.png")
+        if (!file.exists()) return null
+        return BitmapFactory.decodeFile(
+            file.path,
+            BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 },
+        )
+    }
+
+    private fun writeBaked(url: String, bmp: Bitmap) {
+        val dir = logosDir() ?: return
+        val stem = diskStem(url)
+        val tmp = java.io.File(dir, "$stem.png.${System.nanoTime()}.tmp")
+        runCatching {
+            dir.mkdirs()
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val dst = java.io.File(dir, "$stem.png")
+            if (!tmp.renameTo(dst)) tmp.delete()
+        }.onFailure { tmp.delete() }
+    }
+
+    fun bakeToDiskIfMissing(url: String) {
+        val dir = logosDir() ?: return
+        val dst = java.io.File(dir, "${diskStem(url)}.png")
+        if (dst.exists()) return
+        val lockObj = inFlight.computeIfAbsent(url) { Any() }
+        synchronized(lockObj) {
+            if (dst.exists()) return
+            try {
+                val decoded = downloadBitmap(url) ?: return
+                val raw = smoothDownscale(decoded, MAX_W, MAX_H)
+                val bmp = addDropShadow(raw, radiusFraction = 0.045f, minRadius = 6f, maxRadius = 28f, alpha = 205)
+                writeBaked(url, bmp)
+                bmp.recycle()
+            } finally {
+                inFlight.remove(url, lockObj)
+            }
+        }
+    }
+
+    fun pruneDisk(keepUrls: Set<String>) {
+        val dir = logosDir() ?: return
+        if (!dir.exists()) return
+        val keepStems = keepUrls.mapTo(HashSet()) { diskStem(it) }
+        runCatching {
+            dir.listFiles()?.forEach { f ->
+                if (!f.isFile || f.name.endsWith(".tmp")) return@forEach
+                val stem = f.name.substringBefore('.')
+                if (stem !in keepStems) f.delete()
+            }
+        }
+    }
 
     fun load(url: String): Bitmap? {
         synchronized(cache) { cache.get(url)?.let { return it } }
-        val raw = downloadBitmap(url) ?: return null
-        val bmp = addDropShadow(raw, radiusFraction = 0.045f, minRadius = 6f, maxRadius = 28f, alpha = 205)
-        synchronized(cache) {
-            cache.get(url)?.let { bmp.recycle(); return it }
-            cache.put(url, bmp)
+        val lockObj = inFlight.computeIfAbsent(url) { Any() }
+        synchronized(lockObj) {
+            synchronized(cache) { cache.get(url)?.let { return it } }
+            try {
+                val bmp = readBaked(url) ?: run {
+                    val decoded = downloadBitmap(url) ?: return null
+                    val raw = smoothDownscale(decoded, MAX_W, MAX_H)
+                    val finished = addDropShadow(raw, radiusFraction = 0.045f, minRadius = 6f, maxRadius = 28f, alpha = 205)
+                    writeBaked(url, finished)
+                    finished
+                }
+                synchronized(cache) {
+                    cache.get(url)?.let { bmp.recycle(); return it }
+                    cache.put(url, bmp)
+                }
+                return bmp
+            } finally {
+                inFlight.remove(url, lockObj)
+            }
         }
-        return bmp
     }
 
     fun trimMemory() {
         synchronized(cache) { cache.evictAll() }
     }
+}
+
+/**
+ * Progressive mipmap-style downscale: halves iteratively whenever >2x larger than
+ * the target box, then performs the final filtered scale, preventing bilinear aliasing
+ * on thin-stroke logos while keeping huge TMDB original PNGs comfortably under 6 MB.
+ */
+private fun smoothDownscale(src: Bitmap, maxW: Int, maxH: Int): Bitmap {
+    if (src.width <= maxW && src.height <= maxH) return src
+    val scale = minOf(maxW.toFloat() / src.width, maxH.toFloat() / src.height)
+    val targetW = (src.width * scale).roundToInt().coerceAtLeast(1)
+    val targetH = (src.height * scale).roundToInt().coerceAtLeast(1)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    var cur = src
+    while (cur.width / 2 >= targetW && cur.height / 2 >= targetH) {
+        val nextW = (cur.width / 2).coerceAtLeast(targetW)
+        val nextH = (cur.height / 2).coerceAtLeast(targetH)
+        val next = Bitmap.createBitmap(nextW, nextH, Bitmap.Config.ARGB_8888)
+        Canvas(next).drawBitmap(cur, null, Rect(0, 0, nextW, nextH), paint)
+        cur.recycle()
+        cur = next
+    }
+    if (cur.width == targetW && cur.height == targetH) return cur
+    val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+    Canvas(out).drawBitmap(cur, null, Rect(0, 0, targetW, targetH), paint)
+    cur.recycle()
+    return out
 }
 
 internal object ProviderLogos {

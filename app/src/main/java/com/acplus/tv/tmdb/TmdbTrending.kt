@@ -228,7 +228,6 @@ object TmdbTrending {
                 TrendingImages.prune(list.flatMapTo(HashSet()) { item ->
                     buildList {
                         add(item.backdropUrl)
-                        if (item.logoUrl.isNotBlank()) add(item.logoUrl)
                         addAll(item.providerUrls)
                     }
                 })
@@ -236,6 +235,9 @@ object TmdbTrending {
                     list.mapTo(HashSet()) { it.backdropUrl },
                     Wallpapers.screenW,
                     Wallpapers.screenH,
+                )
+                com.acplus.tv.ui.home.TitleLogos.pruneDisk(
+                    list.mapNotNullTo(HashSet()) { it.logoUrl.takeIf(String::isNotBlank) },
                 )
                 prefetchHeroImages(list)
             }
@@ -1019,7 +1021,9 @@ internal suspend fun prefetchHeroImages(items: List<TmdbItem>) {
             com.acplus.tv.ui.home.HeroPosters.bakeToDiskIfMissing(item.backdropUrl, w, h)
             yield()
         }
-        if (item.logoUrl.isNotBlank()) TrendingImages.prefetch(item.logoUrl)
+        if (item.logoUrl.isNotBlank()) {
+            com.acplus.tv.ui.home.TitleLogos.bakeToDiskIfMissing(item.logoUrl)
+        }
         yield()
         for (u in item.providerUrls) {
             TrendingImages.prefetch(u)

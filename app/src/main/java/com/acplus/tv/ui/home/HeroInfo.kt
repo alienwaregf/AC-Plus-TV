@@ -122,9 +122,13 @@ fun HeroInfo(
     dotsTotal: Int = 0,
     dotsIndex: Int = 0,
 ) {
-    var titleLogo by remember(item.logoUrl) { mutableStateOf<ImageBitmap?>(null) }
+    var titleLogo by remember(item.logoUrl) {
+        mutableStateOf(
+            item.logoUrl.takeIf { it.isNotBlank() }?.let { TitleLogos.peek(it)?.asImageBitmap() },
+        )
+    }
     LaunchedEffect(item.logoUrl) {
-        if (item.logoUrl.isBlank()) return@LaunchedEffect
+        if (item.logoUrl.isBlank() || titleLogo != null) return@LaunchedEffect
         val bmp = withContext(Dispatchers.IO) { TitleLogos.load(item.logoUrl) }
         if (bmp != null) titleLogo = bmp.asImageBitmap()
     }
