@@ -124,14 +124,31 @@ fun Screensaver(visible: Boolean, apps: List<AppEntry>, now: LocalDateTime, skip
     }
 }
 
+enum class PosterShiftDir { Left, Right, Up, Down }
+
 class ScreensaverSkips {
     private val flow = MutableSharedFlow<Int>(extraBufferCapacity = 8)
     val steps: SharedFlow<Int> get() = flow
     private val trailerFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val trailerRequests: SharedFlow<Unit> get() = trailerFlow
+    private val posterDirFlow = MutableSharedFlow<PosterShiftDir>(extraBufferCapacity = 16)
+    val posterDirections: SharedFlow<PosterShiftDir> get() = posterDirFlow
 
     fun onKey(event: KeyEvent): Boolean {
         val mode = Wallpapers.screensaver
+        if (mode == ScreensaverMode.PosterWall) {
+            val dir = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> PosterShiftDir.Up
+                KeyEvent.KEYCODE_DPAD_DOWN -> PosterShiftDir.Down
+                KeyEvent.KEYCODE_DPAD_LEFT -> PosterShiftDir.Left
+                KeyEvent.KEYCODE_DPAD_RIGHT -> PosterShiftDir.Right
+                else -> null
+            }
+            if (dir != null) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) posterDirFlow.tryEmit(dir)
+                return true
+            }
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val step = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
