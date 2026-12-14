@@ -352,8 +352,6 @@ fun HeroRow(
     onTrailerEnded: () -> Unit = {},
     onTrailerFallbackLoadingChanged: (Boolean) -> Unit = {},
     onTrailerUserPausedChanged: (Boolean) -> Unit = {},
-    // Legacy hook; desktop OK toggles pause/play on the inline trailer.
-    onOk: () -> Unit = {},
 ) {
     if (items.isEmpty()) return
     val item = items[index.coerceIn(items.indices)]
@@ -502,8 +500,6 @@ fun HeroRow(
                     if (showTrailer && activeTrailerKey.isNotBlank()) {
                         userPaused = !userPaused
                         onTrailerUserPausedChanged(userPaused)
-                    } else {
-                        onOk()
                     }
                 }
                 true

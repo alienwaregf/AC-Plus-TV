@@ -941,7 +941,6 @@ fun HomeScreen(
                             onTrailerEnded = { advance() },
                             onTrailerFallbackLoadingChanged = { trailerFallbackLoading = it },
                             onTrailerUserPausedChanged = { trailerUserPaused = it },
-                            onOk = {},
                         )
                     } else if (Wallpapers.isTrending() && TmdbTrending.items.isEmpty() && !inGrid && !previewActive && !com.acplus.tv.tmdb.TmdbPosterWall.hasKey(appContext)) {
                         Box(

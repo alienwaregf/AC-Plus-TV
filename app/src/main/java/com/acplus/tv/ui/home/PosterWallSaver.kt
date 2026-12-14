@@ -45,7 +45,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDateTime
 import kotlin.random.Random
 
 private const val POSTER_ROWS = 2
@@ -100,7 +99,7 @@ private class PosterTileState {
  * - 4-way D-pad control: Up/Down/Left/Right triggers one random tile sliding in that direction
  */
 @Composable
-internal fun PosterWallSaver(now: LocalDateTime, skips: ScreensaverSkips) {
+internal fun PosterWallSaver(skips: ScreensaverSkips) {
     val context = LocalContext.current
     val hasTmdbKey = remember { TmdbPosterWall.hasKey(context) }
     if (!hasTmdbKey) {

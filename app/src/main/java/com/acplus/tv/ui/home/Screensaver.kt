@@ -109,7 +109,7 @@ fun Screensaver(visible: Boolean, apps: List<AppEntry>, now: LocalDateTime, skip
                         AerialStart.start(context)
                     },
                 )
-                ScreensaverMode.PosterWall -> PosterWallSaver(now, skips)
+                ScreensaverMode.PosterWall -> PosterWallSaver(skips)
                 ScreensaverMode.Videos -> when {
                     videosEmpty -> Box(Modifier.fillMaxSize().background(Color.Black))
                     videosFailed -> ClockSaver(apps, now)
@@ -241,7 +241,7 @@ private fun labelShade(): ImageBitmap {
 }
 
 @Composable
-internal fun Labels(
+private fun Labels(
     caption: String?,
     now: LocalDateTime,
     showTime: Boolean = true,
