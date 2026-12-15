@@ -628,12 +628,9 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         // Cleared data cannot be recovered — restoring only re-enables the
         // app — so ask first instead of silently wiping data.
         final List<String> usePkgs = pkgs;
-        String noun = usePkgs.size() == 1 ? "app" : "apps";
         new AlertDialog.Builder(this)
-                .setMessage("Batch deactivation will force-stop " + usePkgs.size() + " " + noun
-                        + " and clear their data to free space. Cleared data cannot be recovered;"
-                        + " restoring only re-enables the app.")
-                .setPositiveButton("Deactivate", (dialog, which) ->
+                .setMessage(getString(R.string.slimming_batch_confirm_msg, usePkgs.size()))
+                .setPositiveButton(R.string.slimming_batch_confirm_btn, (dialog, which) ->
                         runPkgBatch(usePkgs, R.string.slimming_disable_running,
                                 R.string.slimming_disable_done, PkgOp.DISABLE))
                 .setNegativeButton(android.R.string.cancel, null)

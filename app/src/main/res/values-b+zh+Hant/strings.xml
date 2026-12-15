@@ -367,6 +367,8 @@
     <string name="slimming_disable_running">正在停用 %1$d/%2$d：%3$s</string>
     <string name="slimming_disable_done">✅ 瘦身完成：已停用 %1$d 個，略過 %2$d 個，失敗 %3$d 個</string>
     <string name="slimming_disable_nothing">建議清單裡沒有可停用的應用。</string>
+    <string name="slimming_batch_confirm_msg">批次停用將強制停止 %1$d 個應用並清除其資料以釋放空間。已清除的資料無法復原，還原操作只會重新啟用應用。</string>
+    <string name="slimming_batch_confirm_btn">確認停用</string>
     <string name="slimming_restore_running">正在啟用 %1$d/%2$d：%3$s</string>
     <string name="slimming_restore_done">✅ 恢復完成：已啟用 %1$d 個，略過 %2$d 個，失敗 %3$d 個</string>
     <string name="slimming_restore_nothing">建議清單裡沒有可恢復的應用。</string>

@@ -367,6 +367,8 @@
     <string name="slimming_disable_running">無効化中 %1$d/%2$d：%3$s</string>
     <string name="slimming_disable_done">✅ 完了：無効化 %1$d · スキップ %2$d · 失敗 %3$d</string>
     <string name="slimming_disable_nothing">推奨リストに無効化対象はありません。</string>
+    <string name="slimming_batch_confirm_msg">一括無効化では %1$d 個のアプリを強制停止し、空き容量確保のためデータを消去します。消去したデータは復元できず、元に戻すとアプリの再有効化のみ行われます。</string>
+    <string name="slimming_batch_confirm_btn">無効化する</string>
     <string name="slimming_restore_running">復元中 %1$d/%2$d：%3$s</string>
     <string name="slimming_restore_done">✅ 復元完了：有効化 %1$d · スキップ %2$d · 失敗 %3$d</string>
     <string name="slimming_restore_nothing">推奨リストに復元対象はありません。</string>

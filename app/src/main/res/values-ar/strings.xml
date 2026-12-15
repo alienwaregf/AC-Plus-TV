@@ -367,6 +367,8 @@
     <string name="slimming_disable_running">جارٍ التعطيل %1$d/%2$d: %3$s</string>
     <string name="slimming_disable_done">✅ اكتمل التخفيف: تعطيل %1$d · تخطّي %2$d · فشل %3$d</string>
     <string name="slimming_disable_nothing">لا يوجد ما يتم تعطيله في القائمة الموصى بها.</string>
+    <string name="slimming_batch_confirm_msg">سيؤدي التعطيل الجماعي إلى إيقاف %1$d تطبيقًا قسرًا ومسح بياناتها لتوفير المساحة. لا يمكن استرداد البيانات الممسوحة؛ الاستعادة تعيد تمكين التطبيقات فقط.</string>
+    <string name="slimming_batch_confirm_btn">تأكيد التعطيل</string>
     <string name="slimming_restore_running">جارٍ الاستعادة %1$d/%2$d: %3$s</string>
     <string name="slimming_restore_done">✅ اكتملت الاستعادة: تفعيل %1$d · تخطّي %2$d · فشل %3$d</string>
     <string name="slimming_restore_nothing">لا يوجد ما يتم استعادته في القائمة الموصى بها.</string>

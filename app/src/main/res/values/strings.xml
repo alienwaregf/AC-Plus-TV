@@ -368,6 +368,8 @@
     <string name="slimming_disable_running">Deactivating %1$d/%2$d: %3$s</string>
     <string name="slimming_disable_done">✅ Slimming done: %1$d deactivated, %2$d skipped, %3$d failed</string>
     <string name="slimming_disable_nothing">Nothing to deactivate in the recommended list.</string>
+    <string name="slimming_batch_confirm_msg">Batch deactivation will force-stop %1$d apps and clear their data to free space. Cleared data cannot be recovered; restoring only re-enables the apps.</string>
+    <string name="slimming_batch_confirm_btn">Deactivate</string>
     <string name="slimming_restore_running">Enabling %1$d/%2$d: %3$s</string>
     <string name="slimming_restore_done">✅ Restore done: %1$d enabled, %2$d skipped, %3$d failed</string>
     <string name="slimming_restore_nothing">Nothing to restore in the recommended list.</string>
