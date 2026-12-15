@@ -72,14 +72,14 @@
 | ![YouTube Top Shelf 實拍](screenshot/TopShelf_YouTube_115XR90M2.png) | ![Bilibili Top Shelf 實拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube 訂閱 | Bilibili 熱門 |
-| ![虎牙 Top Shelf 實拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf 實拍](screenshot/TopShelf_AfuseKtV_115XR90M2.png) |
+| ![虎牙 Top Shelf 實拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf 實拍](screenshot/TopShelf_AfuseKtV-1.JPG) |
 | 虎牙直播 | AfuseKtV |
 
 ### 3. 🌦️ 和風天氣：常駐膠囊 + 全螢幕天氣頁
 
 桌面右上角常駐時間與即時天氣，點進內建「天氣」圖示即可打開深色全螢幕天氣頁——即時溫度、體感、空氣品質、天氣預警、逐時與七天預報、日出日落及生活指數一覽無遺；Top Shelf 模式下也支援直接展開天氣大卡片。
 
-![天氣 Shelf 實拍：七天預報、空氣品質條、日出日落、預警藥丸](screenshot/%E5%A4%A9%E6%B0%94_115XR90M2.png)
+![天氣 Shelf 實拍：七天預報、空氣品質條、日出日落、預警藥丸](screenshot/TopShelf_%E5%A4%A9%E6%B0%94.JPG)
 
 <p align="center"><em>Top Shelf 模式下的天氣 Shelf：七天預報在上，空氣品質條在下，Dock 留在底部、內容自動避讓</em></p>
 

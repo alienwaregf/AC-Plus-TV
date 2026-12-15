@@ -72,14 +72,14 @@ Apple TV のように、最上段のアプリにフォーカスすると Dock �
 | ![YouTube Top Shelf](screenshot/TopShelf_YouTube_115XR90M2.png) | ![Bilibili Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube 登録チャンネル | Bilibili トレンド |
-| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV_115XR90M2.png) |
+| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV-1.JPG) |
 | Huya ライブ | AfuseKtV |
 
 ### 3. 🌦️ 天気：ステータス表示＋全画面予報
 
 右上に現在時刻と天気をすっきり表示。内蔵の天気タイルを開くと、ダーク基調の全画面予報（現在気温・体感温度・空気質 AQI・警報・時間別＆7 日間予報・日の出/日の入り・生活指数）を表示します。
 
-![天気 Top Shelf](screenshot/%E5%A4%A9%E6%B0%94_115XR90M2.png)
+![天気 Top Shelf](screenshot/TopShelf_%E5%A4%A9%E6%B0%94.JPG)
 
 <p align="center"><em>天気 Top Shelf：上に 7 日間予報、下に AQI バーを表示</em></p>
 
