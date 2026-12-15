@@ -380,7 +380,7 @@
     <string name="slimming_toast_not_installed">%1$s は未インストールのためスキップしました</string>
     <string name="store_title">アプリストア</string>
     <string name="store_subtitle">公式直リンク · 自動アップデート確認</string>
-    <string name="wp_author_wechat">スキャンして「グループ参加」と記載</string>
+    <string name="wp_author_wechat">グループ参加 / 有料リモート設定</string>
     <string name="wp_buy_coffee">コーヒーをおごる ☕️</string>
     <string name="menu_grant_install">インストール権限を付与</string>
 </resources>

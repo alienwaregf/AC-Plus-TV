@@ -154,7 +154,7 @@ AC+ TV Launcher は永久無料・オープンソースです。気に入って�
 
 <div align="center">
 
-| スキャンして「グループ参加」と記載 | 応援（WeChat） | 応援（Alipay） |
+| グループ参加 / 有料リモート設定 | 応援（WeChat） | 応援（Alipay） |
 | :---: | :---: | :---: |
 | <img src="app/src/main/res/drawable-nodpi/qr_author_wechat.png" width="160" alt="Author WeChat"> | <img src="app/src/main/res/drawable-nodpi/qr_buy_coffee.png" width="160" alt="WeChat Coffee"> | <img src="app/src/main/res/drawable-nodpi/qr_buy_coffee_alipay.png" width="160" alt="Alipay Coffee"> |
 
