@@ -11,6 +11,17 @@
 افتح التلفاز وشاهد ما تريد فوراً، وخفّف النظام مباشرة من التلفاز.<br>
 بدون إعلانات أو توصيات مزعجة — مع عشّاق السينما (تشغيل تلقائي للإعلانات)، بطاقات Top Shelf، طقس QWeather، وتخفيف النظام المدمج.
 
+</div>
+
+<div dir="rtl">
+
+> [!IMPORTANT]
+> **مجاني ومفتوح المصدر · للاستخدام الشخصي والمنزلي غير التجاري فقط**: يُحظر تمامًا إعادة بيع ملفات APK أو إعادة التوزيع للربح أو التثبيت المسبق على الأجهزة التجارية دون إذن خطي مسبق من المؤلف، مع الاحتفاظ بالحق في الملاحقة القانونية. راجع [الترخيص وإشعار الاستخدام غير التجاري](#الترخيص-وإشعار-الاستخدام-غير-التجاري).
+
+</div>
+
+<div align="center" dir="rtl">
+
 <a href="https://acplus-tv.github.io"><img alt="الموقع الرسمي" src="https://img.shields.io/badge/Website-2997ff?style=for-the-badge&logo=safari&logoColor=white"></a>
 <a href="https://github.com/alienwaregf/AC-Plus-TV/releases/latest"><img alt="تنزيل APK" src="https://img.shields.io/badge/Download%20APK-34a853?style=for-the-badge&logo=android&logoColor=white"></a>
 <a href="https://t.me/AC_Plus_TV"><img alt="مجموعة Telegram" src="https://img.shields.io/badge/Telegram-Join%20Group-2AABEE?style=for-the-badge&logo=telegram&logoColor=white"></a>
@@ -27,9 +38,6 @@
 ---
 
 <div dir="rtl">
-
-> [!IMPORTANT]
-> **مجاني ومفتوح المصدر · للاستخدام الشخصي والمنزلي غير التجاري فقط**: يُحظر تمامًا إعادة بيع ملفات APK أو إعادة التوزيع للربح أو التثبيت المسبق على الأجهزة التجارية دون إذن خطي مسبق من المؤلف، مع الاحتفاظ بالحق في الملاحقة القانونية. راجع [الترخيص وإشعار الاستخدام غير التجاري](#الترخيص-وإشعار-الاستخدام-غير-التجاري).
 
 ## لماذا «AC+»
 

@@ -11,6 +11,13 @@
 Turn on your TV and see what you actually want to watch. Clean up system bloat right on the TV.<br>
 No ads, no recommendation feeds — featuring Cinephile auto-playing trailers, Top Shelf content cards, QWeather, and built-in System Slimming.
 
+</div>
+
+> [!IMPORTANT]
+> **Free & Open Source · Personal Non-Commercial Use Only**: Commercial use, reselling APKs/bundles, rebranding for profit, or pre-installing on commercial TV boxes is strictly prohibited without prior written authorization. See [License & Non-Commercial Notice](#license--non-commercial-notice).
+
+<div align="center">
+
 [Four Originals](#four-originals) · [Comparison](#comparison) · [Install](#install) · [Community](#community--support-) · [Acknowledgements](#acknowledgements)
 
 <a href="https://acplus-tv.github.io"><img alt="Website" src="https://img.shields.io/badge/Website-2997ff?style=for-the-badge&logo=safari&logoColor=white"></a>
@@ -29,9 +36,6 @@ No ads, no recommendation feeds — featuring Cinephile auto-playing trailers, T
 *What greets you when you turn on the TV: YouTube subscription cards above, frosted glass Dock below*
 
 </div>
-
-> [!IMPORTANT]
-> **Free & Open Source · Personal Non-Commercial Use Only**: Commercial use, reselling APKs/bundles, rebranding for profit, or pre-installing on commercial TV boxes is strictly prohibited without prior written authorization. See [License & Non-Commercial Notice](#license--non-commercial-notice).
 
 ---
 
