@@ -193,10 +193,12 @@ fun VideoWallpaper(
         }
     }
 
-    suspend fun frameOf(film: String, at: Long, held: Boolean): Pair<Bitmap, Long>? {
+    suspend fun frameOf(film: String, at: Long, held: Boolean, decode: Boolean = true): Pair<Bitmap, Long>? {
         val w = surface?.width?.takeIf { it > 0 } ?: Wallpapers.screenW
         val h = surface?.height?.takeIf { it > 0 } ?: Wallpapers.screenH
         if (held && screenShaped(shape?.shape ?: 0f)) surface?.let { copyFrame(it) }?.let { return it to at }
+        // No decoder of Aerial's own behind an app: see letGo (#2011).
+        if (!decode) return if (held) null else withContext(Dispatchers.IO) { Wallpapers.videoPoster(film, w, h) }?.let { it to at }
         keyFrameOfVideo(context, film, at, w, h)?.let { return it }
         return withContext(Dispatchers.IO) {
             (if (held || fileFramesJam(context)) null else fileFrame(context, film, at, w, h))?.let { it to at }
@@ -216,9 +218,25 @@ fun VideoWallpaper(
         val spot = Wallpapers.videoSpot()
         if (spot?.first == film && kotlin.math.abs(spot.second - at) < SAME_SPOT_MS) return
         catchUp?.cancel()
+        // Not behind an app: a key frame read from the file starts a decoder while the app starts
+        // its own, freezing AirPlay mirroring on single-decoder TVs like MiTV4 (#2011).
+        if (behindAppNow) return
         catchUp = scope.launch {
             frameOf(film, at, held = false)?.let { (frame, moment) ->
                 Wallpapers.useLiveFrame(frame, film, moment, wanted = { player == null })
+            }
+        }
+    }
+
+    /** Back on Home after letGo behind an app, where no frame was read: catch up to the stop point. */
+    fun catchUpOnReturn() {
+        val (film, at) = Wallpapers.videoLeftSpot() ?: return
+        if (AerialSettings.wallpaperAlwaysMoves || catchUp?.isActive == true) return
+        val spot = Wallpapers.videoSpot()
+        if (spot?.first == film && kotlin.math.abs(spot.second - at) < SAME_SPOT_MS) return
+        catchUp = scope.launch {
+            frameOf(film, at, held = false)?.let { (frame, moment) ->
+                Wallpapers.useLiveFrame(frame, film, moment, wanted = { player == null && keepNow })
             }
         }
     }
@@ -228,7 +246,7 @@ fun VideoWallpaper(
         val film = p.currentMediaItem?.mediaId ?: return false
         val at = p.currentPosition
         val started = android.os.SystemClock.elapsedRealtime()
-        val frame = withTimeoutOrNull(LEAVE_HELD_MS) { frameOf(film, at, held = true) } ?: return false
+        val frame = withTimeoutOrNull(LEAVE_HELD_MS) { frameOf(film, at, held = true, decode = false) } ?: return false
         Wallpapers.showLiveFrame(frame.first)
         cover.snapTo(0f)
         release()
@@ -302,7 +320,10 @@ fun VideoWallpaper(
     }
     LaunchedEffect(keep) {
         if (!keep && !play && player != null && cover.value == 0f) letGo()
-        if (keep && player == null) VideoSaverFrames.apply()
+        if (keep && player == null) {
+            VideoSaverFrames.apply()
+            catchUpOnReturn()
+        }
     }
     DisposableEffect(Unit) { onDispose { release() } }
 

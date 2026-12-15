@@ -474,6 +474,8 @@ class MainActivity : ComponentActivity() {
             DiagLog.i("$reason: opening ${intent.first}, what the TV starts on")
             BootOpen.noteOpened(this@MainActivity, again)
             openedAppSinceHome = true
+            // An app that is one of the TV's Homes as well, chosen to start on: opened on purpose (#2023).
+            if (pkg != null && pkg != packageName && isHomeApp(pkg)) HomeGuardService.allowStockLauncher(this@MainActivity)
             open(intent.second)
             if (again && id != null) nudgeVolumeAfterReopen()
         }

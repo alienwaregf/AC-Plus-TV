@@ -27,19 +27,33 @@ internal fun settingsLaunchIntent(context: Context, intent: Intent): Intent {
 internal object LaunchFallback {
     private var rest: List<Intent> = emptyList()
     private var armedAt = 0L
+    private var coveredAt = 0L
 
     fun arm(rest: List<Intent>) {
         this.rest = rest
         armedAt = SystemClock.uptimeMillis()
+        coveredAt = 0L
+    }
+
+    /**
+     * The guard is bringing AC+ back over the stock launcher it did not open. A settings page
+     * that crashes on the way in shows that launcher first, so AC+ returns later than [BOUNCE_MS] (#1995).
+     */
+    fun coveredByStockHome() {
+        val now = SystemClock.uptimeMillis()
+        if (rest.isNotEmpty() && now - armedAt <= COVER_MS) coveredAt = now
     }
 
     fun next(): Intent? {
         val pages = rest
         rest = emptyList()
-        if (pages.isEmpty() || SystemClock.uptimeMillis() - armedAt > BOUNCE_MS) return null
+        val age = SystemClock.uptimeMillis() - armedAt
+        val soon = age <= BOUNCE_MS || (coveredAt >= armedAt && age <= COVER_MS)
+        if (pages.isEmpty() || !soon) return null
         arm(pages.drop(1))
         return pages.first()
     }
 
     private const val BOUNCE_MS = 800L
+    private const val COVER_MS = 2_500L
 }

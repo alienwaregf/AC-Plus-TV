@@ -33,42 +33,41 @@ object ScreensaverVideos {
             }.getOrNull()
         }.sortedBy { it.id }
 
-    private var reservedBytes = 0L
-    private var reservedSlots = 0
+    /** Active streams reserve one library slot and the full declared size each. Guarded by this. */
+    private val inFlight = mutableMapOf<File, Long>()
 
     @Synchronized
     fun room(context: Context, pending: Long = 0): Long {
         val films = all(context)
-        if (films.size + reservedSlots >= MAX_VIDEOS) return 0
+        if (films.size + inFlight.size >= MAX_VIDEOS) return 0
         val stored = films.sumOf { it.file.length() }
+        val reserved = inFlight.values.sum()
+        // Sample files before free space. Bytes arriving between the two reads can only
+        // make the estimate more conservative.
+        val written = inFlight.entries.sumOf { (part, length) -> minOf(part.length(), length) }
         val dir = directory(context)
-        val free = (dir.usableSpace + pending - reservedBytes).coerceAtLeast(0L)
-        return minOf((free + stored) / 2 - stored, free - keepFree(dir.totalSpace), MAX_FILE_BYTES).coerceAtLeast(0)
+        return roomForUpload(dir.usableSpace + pending, dir.totalSpace, stored, reserved, written)
+    }
+
+    internal fun roomForUpload(usable: Long, total: Long, stored: Long, reserved: Long, written: Long): Long {
+        // Project the library after the active streams finish. The filesystem has already
+        // deducted their written bytes, but all of each film counts against the half-share.
+        val free = (usable - (reserved - written)).coerceAtLeast(0L)
+        val library = stored + reserved
+        return minOf((free + library) / 2 - library, free - keepFree(total), MAX_FILE_BYTES).coerceAtLeast(0)
     }
 
     internal fun keepFree(totalBytes: Long): Long =
         if (totalBytes <= 0) KEEP_FREE_BYTES else minOf(KEEP_FREE_BYTES, totalBytes / 8).coerceAtLeast(MIN_KEEP_FREE_BYTES)
 
-    @Synchronized
-    private fun reserve(context: Context, length: Long): Boolean {
-        if (length > room(context)) return false
-        reservedBytes += length
-        reservedSlots++
-        return true
-    }
-
-    @Synchronized
-    private fun release(length: Long) {
-        reservedBytes = (reservedBytes - length).coerceAtLeast(0)
-        reservedSlots = (reservedSlots - 1).coerceAtLeast(0)
-    }
-
     fun receive(context: Context, input: InputStream, length: Long, name: String): ReceiveResult {
         if (titleOf(name) == null) return ReceiveResult.Rejected("bad_name")
         if (length <= 0) return ReceiveResult.Rejected("empty")
-        if (!reserve(context, length)) return ReceiveResult.Rejected("no_room")
         val part = File(directory(context), "import-${UUID.randomUUID().toString().replace("-", "")}.part")
-        var held = true
+        synchronized(this) {
+            if (length > room(context)) return ReceiveResult.Rejected("no_room")
+            inFlight[part] = length
+        }
         return try {
             part.outputStream().use { out ->
                 val buffer = ByteArray(256 * 1024)
@@ -80,14 +79,17 @@ object ScreensaverVideos {
                     left -= n
                 }
             }
-            held = false
-            release(length)
-            add(context, part, name)
+            // Transfer the reserved slot to the published film without admitting another
+            // stream in between. add() credits the completed file via its pending size.
+            synchronized(this) {
+                inFlight.remove(part)
+                add(context, part, name)
+            }
         } catch (e: IOException) {
             Log.w("AerialVideos", "screensaver video upload broke off", e)
             ReceiveResult.Rejected("interrupted")
         } finally {
-            if (held) release(length)
+            synchronized(this) { inFlight.remove(part) }
             part.delete()
         }
     }
@@ -101,8 +103,10 @@ object ScreensaverVideos {
     private fun add(context: Context, upload: File, name: String): ReceiveResult {
         val root = directory(context)
         // Only abandoned imports, never a film that has been published or one being copied now.
-        root.listFiles()?.filter { it.name.startsWith("import-") && it.lastModified() < System.currentTimeMillis() - 3_600_000 }
-            ?.forEach { it.deleteRecursively() }
+        root.listFiles()?.filter {
+            it.name.startsWith("import-") && it != upload && it !in inFlight &&
+                it.lastModified() < System.currentTimeMillis() - 3_600_000
+        }?.forEach { it.deleteRecursively() }
         val size = upload.length()
         if (size <= 0 || size > room(context, pending = size)) return ReceiveResult.Rejected("no_room")
         val title = titleOf(name) ?: return ReceiveResult.Rejected("bad_name")

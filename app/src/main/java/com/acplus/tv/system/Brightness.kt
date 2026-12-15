@@ -88,8 +88,12 @@ object Brightness {
             }
             MitvPanel.usable(context) -> (mitvLevel ?: MitvPanel.level(context) ?: storedLevel(context) ?: 50) / 100f
             isXiaomi(context) -> null
+            // Where the profile says screen_brightness moves nothing, the middleware's own backlight
+            // if it answers (Konka 9652 #2033, Coocaa 5S09_A3 #2021; see VendorBacklight).
+            DeviceProfile.current(context).ignoresScreenBrightness && VendorBacklight.level() != null ->
+                VendorBacklight.level()?.let { it / 100f }
             isTcl(context) || isSony(context) || isVidaa(context) || isLetv(context) || SystemProbe.skyworthPicturePanel(context) ||
-                DeviceProfile.current(context).ignoresScreenBrightness ||
+                DeviceProfile.current(context).ignoresScreenBrightness || xgimiWithoutLightEngine() ||
                 Build.VERSION.SDK_INT >= 23 && !Settings.System.canWrite(context) -> null
             else -> {
                 if (probeSkyworth) {
@@ -101,6 +105,13 @@ object Brightness {
             }
         }
     }
+
+    /**
+     * An XGIMI on the MStar `ironman` platform (its GimiConfigManager is there) without the DLP
+     * light-engine HAL: nothing a third-party app can write changes the picture (issue #1822).
+     */
+    private fun xgimiWithoutLightEngine(): Boolean =
+        !SystemProbe.hasXgimiBrightness && runCatching { Class.forName("com.xgimi.clients.GimiConfigManager") }.isSuccess
 
     fun xgimiStep(current: Float, direction: Int): Float? {
         if (!SystemProbe.hasXgimiBrightness) return null
@@ -136,6 +147,12 @@ object Brightness {
             val value = if (next == 10) 100 else (next - 1) * 11
             JmgoDlp.setLevel(context, value)
             return value / 100f
+        }
+        if (DeviceProfile.current(context).ignoresScreenBrightness && !isXiaomi(context) && !isTcl(context)) {
+            VendorBacklight.level()?.let { current ->
+                VendorBacklight.setLevel(stepPercent(current, direction))
+                return VendorBacklight.level()?.let { it / 100f }
+            }
         }
         val current = level(context, probeSkyworth = false) ?: return null
         val percent = Math.round(current * 100)
