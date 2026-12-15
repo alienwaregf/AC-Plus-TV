@@ -72,14 +72,14 @@
 | ![YouTube Top Shelf 实拍](screenshot/TopShelf_YouTube_115XR90M2.png) | ![哔哩 Top Shelf 实拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube 订阅 | 哔哩热门 |
-| ![虎牙 Top Shelf 实拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf 实拍](screenshot/TopShelf_AfuseKtV-1.JPG) |
+| ![虎牙 Top Shelf 实拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf 实拍](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) |
 | 虎牙直播 | AfuseKtV |
 
 ### 3. 🌦️ 和风天气：常驻胶囊 + 全屏天气页
 
 桌面右上角常驻时间与实时天气，点进内置「天气」图标可查看暗色全屏天气页——实时温度、体感、空气质量、天气预警、整点与七天预报、日出日落及生活指数一屏尽览；Top Shelf 模式下也支持直接展开天气大卡片。
 
-![天气 Shelf 实拍：七天预报、空气质量条、日出日落、预警药丸](screenshot/TopShelf_%E5%A4%A9%E6%B0%94.JPG)
+![天气 Shelf 实拍：七天预报、空气质量条、日出日落、预警药丸](screenshot/TopShelf_%E5%A4%A9%E6%B0%94_115XR90M2.png)
 
 <p align="center"><em>Top Shelf 模式下的天气 Shelf：七天预报在上，空气质量条在下，Dock 留在下面、内容避开它</em></p>
 

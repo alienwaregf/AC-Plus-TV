@@ -72,14 +72,14 @@ Apple TV처럼 상단 행 앱에 포커스하면 Dock 위에 콘텐츠 카드가
 | ![YouTube Top Shelf](screenshot/TopShelf_YouTube_115XR90M2.png) | ![Bilibili Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube 구독 | Bilibili 인기 |
-| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV-1.JPG) |
+| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) |
 | Huya 라이브 | AfuseKtV |
 
 ### 3. 🌦️ 날씨: 상태 표시 + 전체 화면 예보
 
 오른쪽 상단에 시계와 날씨가 깔끔하게 표시됩니다. 내장 날씨 타일을 열면 다크 톤의 전체 화면 예보(현재 기온, 체감 온도, 대기질 AQI, 기상 특보, 시간별·7일 예보, 일출/일몰, 생활 지수)를 확인할 수 있습니다.
 
-![날씨 Top Shelf](screenshot/TopShelf_%E5%A4%A9%E6%B0%94.JPG)
+![날씨 Top Shelf](screenshot/TopShelf_%E5%A4%A9%E6%B0%94_115XR90M2.png)
 
 <p align="center"><em>날씨 Top Shelf: 상단 7일 예보, 하단 대기질 바</em></p>
 

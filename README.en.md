@@ -72,14 +72,14 @@ Just like Apple TV, focusing any top-row app displays rich content cards above t
 | ![YouTube Top Shelf](screenshot/TopShelf_YouTube_115XR90M2.png) | ![Bilibili Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube Subscriptions | Bilibili Trending |
-| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV-1.JPG) |
+| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) |
 | Huya Live | AfuseKtV |
 
 ### 3. 🌦️ QWeather: Status Pill + Full-Screen Forecast
 
 Live clock and weather sit cleanly in the top-right corner. Open the built-in Weather tile for an atmospheric dark full-screen forecast — current temperature, feels-like, AQI, weather alerts, hourly & 7-day outlook, sunrise/sunset, and lifestyle indices. Top Shelf mode also expands a full weather card right above the Dock.
 
-![Weather Shelf: 7-day forecast, AQI bar, sunrise/sunset, alerts](screenshot/TopShelf_%E5%A4%A9%E6%B0%94.JPG)
+![Weather Shelf: 7-day forecast, AQI bar, sunrise/sunset, alerts](screenshot/TopShelf_%E5%A4%A9%E6%B0%94_115XR90M2.png)
 
 <p align="center"><em>Weather Top Shelf: 7-day forecast above, AQI bar below, keeping the Dock cleanly separated</em></p>
 
