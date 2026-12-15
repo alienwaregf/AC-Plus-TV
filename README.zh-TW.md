@@ -188,7 +188,7 @@ adb -s <電視IP>:5555 install -r ACPlus-TV-Launcher.apk
 
 <div align="center">
 
-| 作者微信 | 請作者喝咖啡（微信） | 請作者喝咖啡（支付寶） |
+| 掃碼備註進群 | 請作者喝咖啡（微信） | 請作者喝咖啡（支付寶） |
 | :---: | :---: | :---: |
 | <img src="app/src/main/res/drawable-nodpi/qr_author_wechat.png" width="160" alt="作者微信"> | <img src="app/src/main/res/drawable-nodpi/qr_buy_coffee.png" width="160" alt="微信贊賞"> | <img src="app/src/main/res/drawable-nodpi/qr_buy_coffee_alipay.png" width="160" alt="支付寶贊賞"> |
 

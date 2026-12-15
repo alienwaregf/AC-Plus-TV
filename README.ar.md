@@ -70,7 +70,7 @@ AC+ TV Launcher مجاني ومفتوح المصدر للأبد.
 
 <div align="center">
 
-| WeChat المطوّر | دعم (WeChat) | دعم (Alipay) |
+| امسح واكتب للانضمام للمجموعة | دعم (WeChat) | دعم (Alipay) |
 | :---: | :---: | :---: |
 | <img src="app/src/main/res/drawable-nodpi/qr_author_wechat.png" width="160" alt="Author WeChat"> | <img src="app/src/main/res/drawable-nodpi/qr_buy_coffee.png" width="160" alt="WeChat Coffee"> | <img src="app/src/main/res/drawable-nodpi/qr_buy_coffee_alipay.png" width="160" alt="Alipay Coffee"> |
 

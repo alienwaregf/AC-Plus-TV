@@ -380,7 +380,7 @@
     <string name="slimming_toast_not_installed">%1$s غير مثبّت، تم التخطّي</string>
     <string name="store_title">متجر التطبيقات</string>
     <string name="store_subtitle">روابط رسمية مباشرة · فحص التحديثات تلقائياً</string>
-    <string name="wp_author_wechat">WeChat المطوّر</string>
+    <string name="wp_author_wechat">امسح واكتب للانضمام للمجموعة</string>
     <string name="wp_buy_coffee">ادعمني بفنجان قهوة ☕️</string>
     <string name="menu_grant_install">منح إذن التثبيت</string>
 </resources>
