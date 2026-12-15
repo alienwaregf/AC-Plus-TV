@@ -146,6 +146,15 @@ adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
 
 ---
 
+## 라이선스 및 비상업적 이용 안내
+
+- 본 프로젝트는 [pengchujin/aerial-tv](https://github.com/pengchujin/aerial-tv)(MIT License)를 기반으로 하며, 업스트림 코드는 원본 MIT 저작권 및 허가 고지를 유지합니다(자세한 내용은 [LICENSE](LICENSE) 참조).
+- **AC+ TV Launcher의 오리지널 기능 코드, UI 리소스, 브랜드 명칭 및 공식 배포 APK는 개인 학습 및 가정용 비상업적 용도로만 사용할 수 있습니다.**
+- **저작권자의 사전 서면 동의 없이 모든 상업적 이용을 엄격히 금지합니다**(APK·번들 재판매, 출처 제거·리브랜딩을 통한 영리 배포, 상업용 TV 박스·하드웨어 사전 탑재 판매 등 포함).
+- 이를 위반하여 영리 목적으로 사용할 경우, 관련 법률에 따라 법적 책임을 물을 수 있습니다.
+
+---
+
 ## 커뮤니티 및 후원 ☕️
 
 > 💬 **공식 Telegram 그룹**: [**t.me/AC_Plus_TV**](https://t.me/AC_Plus_TV) — 업데이트 소식, TV 기종별 피드백, 거실 세팅 공유 등 누구나 환영합니다!

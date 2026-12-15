@@ -180,6 +180,15 @@ Open `http://<TV-IP>:8799` on your phone to enter your TMDB and QWeather keys (o
 
 ---
 
+## License & Non-Commercial Notice
+
+- This project is derived from [pengchujin/aerial-tv](https://github.com/pengchujin/aerial-tv) (MIT License). All upstream code retains its original MIT copyright and permission notice (see [LICENSE](LICENSE)).
+- **All original code, UI assets, branding, and official compiled APKs of AC+ TV Launcher are strictly for personal and non-commercial home use only.**
+- **Without prior written authorization from the author, any commercial use is strictly prohibited** (including reselling APKs or bundles, stripping attribution/rebranding for profit, or pre-installing on commercial TV boxes/hardware).
+- The author reserves the right to pursue legal liability in accordance with applicable laws against any unauthorized commercial use.
+
+---
+
 ## Community & Support ☕️
 
 > 💬 **Official Telegram Group**: [**t.me/AC_Plus_TV**](https://t.me/AC_Plus_TV) — Release updates, TV model adaptation feedback, and living-room setup chat. Everyone is welcome!

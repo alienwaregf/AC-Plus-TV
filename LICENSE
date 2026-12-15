@@ -1,3 +1,34 @@
+AC+ TV Launcher License & Non-Commercial Notice
+Copyright (c) 2026 alienwaregf
+
+===============================================================================
+Part 1 — AC+ TV Launcher Original Works & Official Releases (Non-Commercial)
+===============================================================================
+
+All original code, features, UI assets, branding ("AC+" / "AC+ TV Launcher"),
+and officially compiled release packages (APKs) created for AC+ TV Launcher
+are provided free of charge strictly for personal, non-commercial, and home
+use only.
+
+Without prior written authorization from the author (alienwaregf), NO
+individual, group, or commercial entity may use, distribute, repackage,
+rebrand, pre-install on commercial hardware/TV boxes, resell, or otherwise
+exploit AC+ TV Launcher or its compiled APKs for any commercial or
+for-profit purpose (including selling APKs, bundles, or repackaged builds on
+e-commerce or secondhand platforms).
+
+The author reserves the right to pursue legal liability in accordance with
+applicable laws against any unauthorized commercial use.
+
+===============================================================================
+Part 2 — Upstream Foundation Notice (MIT License)
+===============================================================================
+
+Portions of this project are derived from pengchujin/aerial-tv
+(https://github.com/pengchujin/aerial-tv), which is licensed under the MIT
+License. Those upstream portions remain subject to the original MIT License
+reproduced verbatim below:
+
 MIT License
 
 Copyright (c) 2026 pengchujin
