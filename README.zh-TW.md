@@ -55,9 +55,9 @@
 
 打開電視就是今日熱門電影與影集。全螢幕高畫質劇照輪播，停頓片刻即可在桌面原地自動播放帶字幕的預告片，免點擊、免跳轉 App，同時顯示 TMDB、IMDb、爛番茄評分與串流平台；按確認鍵直達 YouTube 觀看完整預告，螢幕保護程式同樣支援全螢幕劇照輪播。
 
-| ![資深影迷桌布實拍](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![資深影迷屏保實拍](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
-| :---: | :---: |
-| 桌面：帶 Dock 與狀態膠囊 | 螢幕保護：全螢幕輪播 |
+| ![資深影迷桌布實拍](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![資深影迷預告片播放中實拍](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E6%A1%8C-%E6%92%AD%E6%94%BE%E4%B8%AD_115XR90M2.png) | ![資深影迷屏保實拍](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
+| :---: | :---: | :---: |
+| 桌面：帶 Dock 與狀態膠囊 | 桌面：原地自動播放預告片 | 螢幕保護：全螢幕輪播 |
 
 > 在手機網頁端填寫一次 TMDB Key 即可開啟。
 
@@ -72,8 +72,12 @@
 | ![YouTube Top Shelf 實拍](screenshot/TopShelf_YouTube_115XR90M2.png) | ![Bilibili Top Shelf 實拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube 訂閱 | Bilibili 熱門 |
-| ![虎牙 Top Shelf 實拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf 實拍](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) |
-| 虎牙直播 | AfuseKtV |
+| ![MyBV Top Shelf 實拍](screenshot/TopShelf-MyBV_115XR90M2.png) | ![虎牙 Top Shelf 實拍](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) |
+| MyBV | 虎牙直播 |
+| ![AfuseKtV Top Shelf 實拍 1](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) | ![AfuseKtV Top Shelf 實拍 2](screenshot/TopShelf_AfuseKtV-2_115XR90M2.png) |
+| AfuseKtV 1 | AfuseKtV 2 |
+| ![BrowseHere Top Shelf 實拍](screenshot/TopShelf_BrowseHere_115XR90M2.png) | ![天氣 Top Shelf 實拍](screenshot/TopShelf_%E5%A4%A9%E6%B0%94_115XR90M2.png) |
+| BrowseHere | 天氣卡片 |
 
 ### 3. 🌦️ 和風天氣：常駐膠囊 + 全螢幕天氣頁
 
@@ -117,9 +121,9 @@
 
 延續 Aerial 的航拍體驗：每日拉取最新航拍片單；螢幕保護支援航拍、我的影片、資深影迷以及 macOS 風格的 **海報牆**（100 張熱門電影與劇集海報離線輪播），並完整支援簡中 / 繁中 / 英語 / 日語 / 韓語 / 阿拉伯語六語自動跟隨系統語言。
 
-| ![航拍桌布實拍](screenshot/%E8%88%AA%E6%8B%8D%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![航拍屏保實拍](screenshot/%E8%88%AA%E6%8B%8D%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
-| :---: | :---: |
-| 航拍桌布：俯瞰紐約時代廣場 | 航拍屏保：俯瞰紐約時代廣場 |
+| ![航拍桌布實拍](screenshot/%E8%88%AA%E6%8B%8D%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![航拍屏保實拍](screenshot/%E8%88%AA%E6%8B%8D%E5%B1%8F%E4%BF%9D_115XR90M2.png) | ![海報牆屏保實拍](screenshot/%E6%B5%B7%E6%8A%A5%E5%A2%99%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
+| :---: | :---: | :---: |
+| 航拍桌布 | 航拍屏保 | 海報牆屏保（macOS 風格） |
 
 ### 📺 持續同步多機型適配
 

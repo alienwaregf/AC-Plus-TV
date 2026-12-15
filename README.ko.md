@@ -55,9 +55,9 @@ TV를 켜면 보고 싶은 콘텐츠가 바로 눈앞에. 불필요한 시스템
 
 오늘의 트렌딩 영화·시리즈 고해상도 스틸컷을 전체 화면으로 슬라이드하고, 홈 화면을 벗어나지 않고 자막이 포함된 예고편을 자동 재생합니다. TMDB / IMDb / Rotten Tomatoes 평점과 스트리밍 플랫폼 정보도 함께 표시되며, OK 키로 YouTube 전체 예고편으로 바로 이동할 수 있습니다. macOS 스타일 포스터 타일 화면 보호기도 지원합니다.
 
-| ![시네필 배경화면](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![시네필 화면 보호기](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
-| :---: | :---: |
-| 홈 화면: Dock 및 상태 표시 | 화면 보호기: 전체 화면 슬라이드 |
+| ![시네필 배경화면](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![시네필 예고편 재생 중](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E6%A1%8C-%E6%92%AD%E6%94%BE%E4%B8%AD_115XR90M2.png) | ![시네필 화면 보호기](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
+| :---: | :---: | :---: |
+| 홈 화면: Dock 및 상태 표시 | 홈 화면: 예고편 자동 재생 중 | 화면 보호기: 전체 화면 슬라이드 |
 
 > 휴대폰 설정 페이지에서 TMDB API Key를 한 번만 입력하면 활성화됩니다. 콘텐츠 언어와 예고편 자막은 TV 시스템 언어를 자동으로 따릅니다.
 
@@ -72,8 +72,12 @@ Apple TV처럼 상단 행 앱에 포커스하면 Dock 위에 콘텐츠 카드가
 | ![YouTube Top Shelf](screenshot/TopShelf_YouTube_115XR90M2.png) | ![Bilibili Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube 구독 | Bilibili 인기 |
-| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) |
-| Huya 라이브 | AfuseKtV |
+| ![MyBV Top Shelf](screenshot/TopShelf-MyBV_115XR90M2.png) | ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) |
+| MyBV | Huya 라이브 |
+| ![AfuseKtV Top Shelf 1](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) | ![AfuseKtV Top Shelf 2](screenshot/TopShelf_AfuseKtV-2_115XR90M2.png) |
+| AfuseKtV 1 | AfuseKtV 2 |
+| ![BrowseHere Top Shelf](screenshot/TopShelf_BrowseHere_115XR90M2.png) | ![포스터 월](screenshot/%E6%B5%B7%E6%8A%A5%E5%A2%99%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
+| BrowseHere | 포스터 월 |
 
 ### 3. 🌦️ 날씨: 상태 표시 + 전체 화면 예보
 

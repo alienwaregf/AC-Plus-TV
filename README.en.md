@@ -55,9 +55,9 @@ None of these four features exist in stock Aerial or CleanYourTV — they were b
 
 Turn on your TV to today's trending movies and shows. Full-screen high-res stills rotate seamlessly, then automatically play subtitled trailers right on the home screen without leaving the launcher — complete with TMDB, IMDb, and Rotten Tomatoes ratings plus streaming providers. Press OK to jump straight to YouTube for the full trailer. Screensaver mode supports full-screen stills as well.
 
-| ![Cinephile Wallpaper](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![Cinephile Screensaver](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
-| :---: | :---: |
-| Home: with Dock & status pill | Screensaver: full-screen carousel |
+| ![Cinephile Wallpaper](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![Cinephile Trailer Playing](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E6%A1%8C-%E6%92%AD%E6%94%BE%E4%B8%AD_115XR90M2.png) | ![Cinephile Screensaver](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
+| :---: | :---: | :---: |
+| Home: with Dock & status pill | Home: auto-playing trailer | Screensaver: full-screen carousel |
 
 > Enter a TMDB API key once on the phone setup page to enable.
 
@@ -72,8 +72,12 @@ Just like Apple TV, focusing any top-row app displays rich content cards above t
 | ![YouTube Top Shelf](screenshot/TopShelf_YouTube_115XR90M2.png) | ![Bilibili Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube Subscriptions | Bilibili Trending |
-| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) |
-| Huya Live | AfuseKtV |
+| ![MyBV Top Shelf](screenshot/TopShelf-MyBV_115XR90M2.png) | ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) |
+| MyBV | Huya Live |
+| ![AfuseKtV Top Shelf 1](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) | ![AfuseKtV Top Shelf 2](screenshot/TopShelf_AfuseKtV-2_115XR90M2.png) |
+| AfuseKtV 1 | AfuseKtV 2 |
+| ![BrowseHere Top Shelf](screenshot/TopShelf_BrowseHere_115XR90M2.png) | ![Weather Top Shelf](screenshot/TopShelf_%E5%A4%A9%E6%B0%94_115XR90M2.png) |
+| BrowseHere | Weather Shelf |
 
 ### 3. 🌦️ QWeather: Status Pill + Full-Screen Forecast
 
@@ -117,9 +121,9 @@ Connect your phone to the same Wi-Fi and open `http://<TV-IP>:8799` to reorder a
 
 Daily-refreshed Apple TV-style aerial playlists (1080p / 4K / 4K Dolby Vision), plus My Videos, Cinephile, and a macOS-inspired **Poster Wall** screensaver (100 trending movie & TV posters cached offline). Automatically follows your TV's system language across Simplified Chinese, Traditional Chinese, English, Japanese, Korean, and Arabic.
 
-| ![Aerial Wallpaper](screenshot/%E8%88%AA%E6%8B%8D%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![Aerial Screensaver](screenshot/%E8%88%AA%E6%8B%8D%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
-| :---: | :---: |
-| Aerial Wallpaper: Times Square | Aerial Screensaver: Times Square |
+| ![Aerial Wallpaper](screenshot/%E8%88%AA%E6%8B%8D%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![Aerial Screensaver](screenshot/%E8%88%AA%E6%8B%8D%E5%B1%8F%E4%BF%9D_115XR90M2.png) | ![Poster Wall Screensaver](screenshot/%E6%B5%B7%E6%8A%A5%E5%A2%99%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
+| :---: | :---: | :---: |
+| Aerial Wallpaper | Aerial Screensaver | Poster Wall (macOS Style) |
 
 ### 📺 Continuous Multi-Device Adaptations
 
@@ -211,4 +215,4 @@ If AC+ TV Launcher made your living room cleaner, feel free to connect on WeChat
 
 </div>
 
-<p align="center"><em>All screenshots are real TV photos framed in a TCL 115XR90M2 bezel; UI may evolve with newer releases.</em></p>
+<p align="center"><em>All screenshots are real TV photos framed in a Sony K-115XR90M2 bezel; UI may evolve with newer releases.</em></p>

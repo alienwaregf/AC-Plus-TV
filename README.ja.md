@@ -55,9 +55,9 @@
 
 本日のトレンド映画・ドラマの高解像度スチールを全画面スライド表示し、ホーム画面を離れることなく字幕付き予告編を自動再生します。TMDB / IMDb / Rotten Tomatoes の評価や配信サービスも表示し、OK キーで YouTube のフル予告編へ移動可能。ポスタータイル型スクリーンセーバーにも対応しています。
 
-| ![シネフィル壁紙](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![シネフィルスクリーンセーバー](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
-| :---: | :---: |
-| ホーム画面：Dock とステータス表示付き | スクリーンセーバー：全画面スライド |
+| ![シネフィル壁紙](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E7%BA%B8_115XR90M2.png) | ![シネフィル予告編再生中](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%A3%81%E6%A1%8C-%E6%92%AD%E6%94%BE%E4%B8%AD_115XR90M2.png) | ![シネフィルスクリーンセーバー](screenshot/%E8%B5%84%E6%B7%B1%E5%BD%B1%E8%BF%B7%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
+| :---: | :---: | :---: |
+| ホーム画面：Dock とステータス表示付き | ホーム画面：予告編自動再生中 | スクリーンセーバー：全画面スライド |
 
 > スマホ設定ページで TMDB API Key を入力すると有効になります。表示言語や予告編字幕はテレビのシステム言語に自動追従します。
 
@@ -72,8 +72,12 @@ Apple TV のように、最上段のアプリにフォーカスすると Dock �
 | ![YouTube Top Shelf](screenshot/TopShelf_YouTube_115XR90M2.png) | ![Bilibili Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E5%B0%8F%E7%94%B5%E8%A7%86_115XR90M2.png) |
 | :---: | :---: |
 | YouTube 登録チャンネル | Bilibili トレンド |
-| ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) | ![AfuseKtV Top Shelf](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) |
-| Huya ライブ | AfuseKtV |
+| ![MyBV Top Shelf](screenshot/TopShelf-MyBV_115XR90M2.png) | ![Huya Top Shelf](screenshot/TopShelf_%E4%BA%91%E8%A7%86%E5%90%AC%E8%99%8E%E7%94%B5%E7%AB%9E_115XR90M2.png) |
+| MyBV | Huya ライブ |
+| ![AfuseKtV Top Shelf 1](screenshot/TopShelf_AfuseKtV-1_115XR90M2.png) | ![AfuseKtV Top Shelf 2](screenshot/TopShelf_AfuseKtV-2_115XR90M2.png) |
+| AfuseKtV 1 | AfuseKtV 2 |
+| ![BrowseHere Top Shelf](screenshot/TopShelf_BrowseHere_115XR90M2.png) | ![ポスターウォール](screenshot/%E6%B5%B7%E6%8A%A5%E5%A2%99%E5%B1%8F%E4%BF%9D_115XR90M2.png) |
+| BrowseHere | ポスターウォール |
 
 ### 3. 🌦️ 天気：ステータス表示＋全画面予報
 
