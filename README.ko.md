@@ -22,12 +22,16 @@ TV를 켜면 보고 싶은 콘텐츠가 바로 눈앞에. 불필요한 시스템
 <img alt="Package com.acplus.tv" src="https://img.shields.io/badge/Package-com.acplus.tv-555555?style=flat-square">
 <img alt="Android TV 5.0+" src="https://img.shields.io/badge/Android%20TV-5.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white">
 <a href="#감사의-말"><img alt="Credits Aerial & CleanYourTV" src="https://img.shields.io/badge/Credits-Aerial%20%C2%B7%20CleanYourTV-555555?style=flat-square"></a>
+<a href="#라이선스-및-비상업적-이용-안내"><img alt="비상업적 용도 전용" src="https://img.shields.io/badge/License-Non--Commercial-d93025?style=flat-square"></a>
 
 ![AC+ TV Launcher 홈 화면: YouTube Top Shelf 카드](screenshot/TopShelf_YouTube_115XR90M2.png)
 
 *TV를 켜면 바로 만나는 화면: 상단 YouTube 구독 카드, 하단 반투명 유리 Dock*
 
 </div>
+
+> [!IMPORTANT]
+> **무료 오픈소스 · 개인 및 가정용 비상업적 이용 전용**: 저작권자의 사전 서면 동의 없이 APK 재판매, 영리 재배포 또는 상업용 TV 박스 사전 탑재 판매를 엄격히 금지합니다. 자세한 내용은 [라이선스 및 비상업적 이용 안내](#라이선스-및-비상업적-이용-안내)를 참조하세요.
 
 ---
 

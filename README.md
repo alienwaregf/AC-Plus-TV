@@ -22,12 +22,16 @@
 <img alt="包名 com.acplus.tv" src="https://img.shields.io/badge/%E5%8C%85%E5%90%8D-com.acplus.tv-555555?style=flat-square">
 <img alt="Android TV 5.0+" src="https://img.shields.io/badge/Android%20TV-5.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white">
 <a href="#致谢"><img alt="鸣谢 Aerial·CleanYourTV" src="https://img.shields.io/badge/%E9%B8%A3%E8%B0%A2-Aerial%C2%B7CleanYourTV-555555?style=flat-square"></a>
+<a href="#开源协议与非商用声明"><img alt="仅限个人非商用" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-%E4%BB%85%E9%99%90%E4%B8%AA%E4%BA%BA%E9%9D%9E%E5%95%86%E7%94%A8-d93025?style=flat-square"></a>
 
 ![AC+ TV Launcher 主屏幕实拍：YouTube Top Shelf 大卡片](screenshot/TopShelf_YouTube_115XR90M2.png)
 
 *打开电视就是这样：YouTube 订阅卡片在上，玻璃底板在下*
 
 </div>
+
+> [!IMPORTANT]
+> **开源免费 · 仅限个人及家庭非商业使用**：未经作者书面授权，严禁任何个人或组织倒卖安装包、换壳二次分发或预装至商业盒子牟利，违者依法追究法律责任。详见 [开源协议与非商用声明](#开源协议与非商用声明)。
 
 ---
 

@@ -22,12 +22,16 @@ No ads, no recommendation feeds — featuring Cinephile auto-playing trailers, T
 <img alt="Package com.acplus.tv" src="https://img.shields.io/badge/Package-com.acplus.tv-555555?style=flat-square">
 <img alt="Android TV 5.0+" src="https://img.shields.io/badge/Android%20TV-5.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white">
 <a href="#acknowledgements"><img alt="Credits Aerial & CleanYourTV" src="https://img.shields.io/badge/Credits-Aerial%20%C2%B7%20CleanYourTV-555555?style=flat-square"></a>
+<a href="#license--non-commercial-notice"><img alt="Non-Commercial Only" src="https://img.shields.io/badge/License-Non--Commercial-d93025?style=flat-square"></a>
 
 ![AC+ TV Launcher Home Screen: YouTube Top Shelf Cards](screenshot/TopShelf_YouTube_115XR90M2.png)
 
 *What greets you when you turn on the TV: YouTube subscription cards above, frosted glass Dock below*
 
 </div>
+
+> [!IMPORTANT]
+> **Free & Open Source · Personal Non-Commercial Use Only**: Commercial use, reselling APKs/bundles, rebranding for profit, or pre-installing on commercial TV boxes is strictly prohibited without prior written authorization. See [License & Non-Commercial Notice](#license--non-commercial-notice).
 
 ---
 

@@ -18,6 +18,7 @@
 <a href="https://github.com/alienwaregf/AC-Plus-TV/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/alienwaregf/AC-Plus-TV?style=flat-square&label=Release&color=2997ff"></a>
 <img alt="Package com.acplus.tv" src="https://img.shields.io/badge/Package-com.acplus.tv-555555?style=flat-square">
 <img alt="Android TV 5.0+" src="https://img.shields.io/badge/Android%20TV-5.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white">
+<a href="#الترخيص-وإشعار-الاستخدام-غير-التجاري"><img alt="غير تجاري فقط" src="https://img.shields.io/badge/License-Non--Commercial-d93025?style=flat-square"></a>
 
 ![AC+ TV Launcher الشاشة الرئيسية](screenshot/TopShelf_YouTube_115XR90M2.png)
 
@@ -26,6 +27,9 @@
 ---
 
 <div dir="rtl">
+
+> [!IMPORTANT]
+> **مجاني ومفتوح المصدر · للاستخدام الشخصي والمنزلي غير التجاري فقط**: يُحظر تمامًا إعادة بيع ملفات APK أو إعادة التوزيع للربح أو التثبيت المسبق على الأجهزة التجارية دون إذن خطي مسبق من المؤلف، مع الاحتفاظ بالحق في الملاحقة القانونية. راجع [الترخيص وإشعار الاستخدام غير التجاري](#الترخيص-وإشعار-الاستخدام-غير-التجاري).
 
 ## لماذا «AC+»
 
