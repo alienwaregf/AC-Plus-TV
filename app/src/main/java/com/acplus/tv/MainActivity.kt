@@ -52,7 +52,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.acplus.tv.apps.AppBackgrounds
 import com.acplus.tv.apps.BilibiliSubs
-import com.acplus.tv.apps.HuyaSubs
 import com.acplus.tv.apps.YoutubeSubs
 import com.acplus.tv.apps.AppEntry
 import com.acplus.tv.apps.CustomIcons
@@ -257,7 +256,6 @@ class MainActivity : ComponentActivity() {
         AppBackgrounds.init(this)
         YoutubeSubs.init(this)
         BilibiliSubs.init(this)
-        HuyaSubs.init(this)
         IconLibrary.init(this)
         SourceLooks.init(this)
         AppNames.init(this)
@@ -892,6 +890,7 @@ class MainActivity : ComponentActivity() {
         restartIdleTimer()
         GuardSetup.setHomeInFront(this, true)
         HomeGuardService.onAerialResumed()
+        LocalAdbGrants.reapplyDefaultHomeOncePerBootIfNeeded(this)
         Updates.onHomeResumed()
         Weather.refreshOnResume()
         TmdbTrending.refreshIfStale()

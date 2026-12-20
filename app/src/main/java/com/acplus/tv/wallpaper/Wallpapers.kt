@@ -79,7 +79,7 @@ object Wallpapers {
     private val thumbs = HashMap<String, Bitmap>()
 
     var items by mutableStateOf<List<Wallpaper>>(emptyList()); private set
-    var selectedId by mutableStateOf(AUTO); private set
+    var selectedId by mutableStateOf(LIVE); private set
     private var chosenScreensaver by mutableStateOf(ScreensaverMode.Aerial)
 
     val screensaver: ScreensaverMode
@@ -133,10 +133,10 @@ object Wallpapers {
             screenH = (minOf(it.widthPixels, it.heightPixels) * scale).roundToInt()
         }
         selectedId = runCatching {
-            (prefs.getString("selected", AUTO) ?: AUTO).let {
-                if (it.startsWith("daily:") || it.startsWith("grad:") || it.startsWith("photo:") || it == "photos:rotate") AUTO else it
+            (prefs.getString("selected", LIVE) ?: LIVE).let {
+                if (it.startsWith("daily:") || it.startsWith("grad:") || it.startsWith("photo:") || it == "photos:rotate") LIVE else it
             }
-        }.getOrDefault(AUTO)
+        }.getOrDefault(LIVE)
         chosenScreensaver = runCatching { ScreensaverMode.of(prefs.getString("screensaver", null)) }.getOrDefault(ScreensaverMode.Aerial)
         rebuildList()
         scope.launch {
@@ -684,7 +684,7 @@ object Wallpapers {
             listOf(Wallpaper(VIDEOS, WallpaperKind.Video, if (zh) "我的视频 · 轮播" else "My Videos, In Turn")) +
                 films.map { Wallpaper(VIDEO_PREFIX + it.id, WallpaperKind.Video, it.name.substringBeforeLast('.').ifBlank { it.name }) }
         val inputs = sources.map { (id, name) -> Wallpaper(SOURCE_PREFIX + id, WallpaperKind.Source, name) }
-        items = listOf(live) + trending + videos + auto + inputs
+        items = listOf(live, trending, auto) + videos + inputs
     }
 
 }

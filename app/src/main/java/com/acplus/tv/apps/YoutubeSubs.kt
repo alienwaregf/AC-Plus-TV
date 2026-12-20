@@ -42,7 +42,15 @@ data class YtVideo(
 )
 
 object YoutubeSubs {
-    val YOUTUBE_LAUNCH_PKGS = listOf("com.google.android.youtube.tv", "com.amazon.firetv.youtube", "org.smarttube.stable", "org.smarttube.beta")
+    val YOUTUBE_LAUNCH_PKGS = listOf(
+        "com.google.android.youtube.tv",
+        "com.amazon.firetv.youtube",
+        "org.smarttube.stable",
+        "org.smarttube.beta",
+        "org.bolli.youtube",
+        "io.gh.reisxd.tizentube.cobalt",
+        "io.gh.reisxd.tizentube",
+    )
     val YOUTUBE_PKGS = YOUTUBE_LAUNCH_PKGS.toSet()
     fun firstInstalledLaunchPkg(context: Context): String? {
         val pm = context.packageManager
@@ -52,6 +60,7 @@ object YoutubeSubs {
         return null
     }
     private const val TAG = "YoutubeSubs"
+    private const val SHARED_KEY = "shared"
     private const val LAUNCHER_PREFS = "launcher_settings"
     private const val TTL_MS = 30 * 60_000L
     private const val RETRY_MS = 3 * 60 * 1000L
@@ -94,16 +103,69 @@ object YoutubeSubs {
         started = true
         app = context.applicationContext
         prefs = app.getSharedPreferences(LAUNCHER_PREFS, Context.MODE_PRIVATE)
-        for (pkg in YOUTUBE_PKGS) {
-            val videos = readVideos(pkg)
-            if (videos.isNotEmpty()) {
-                synchronized(lock) { videosByPkg[pkg] = videos }
+        migratePerPkgToShared()
+        val videos = readVideos(SHARED_KEY)
+        if (videos.isNotEmpty()) {
+            synchronized(lock) { videosByPkg[SHARED_KEY] = videos }
+        }
+        val kwVideos = readVideos(SHARED_KEY, "yt_kw_cards")
+        if (kwVideos.isNotEmpty()) {
+            synchronized(lock) { kwVideosByPkg[SHARED_KEY] = kwVideos }
+        }
+    }
+
+    /** One-time migration: merge any legacy per-client YouTube settings/cache into the shared slot. */
+    private fun migratePerPkgToShared() {
+        val editor = prefs.edit()
+        var dirty = false
+        if (!prefs.contains("yt_subs_$SHARED_KEY")) {
+            val mergedSubs = LinkedHashSet<String>()
+            for (pkg in YOUTUBE_LAUNCH_PKGS) {
+                prefs.getString("yt_subs_$pkg", "").orEmpty().split("\n")
+                    .map { it.trim() }.filter { it.isNotEmpty() }.forEach { mergedSubs += it }
             }
-            val kwVideos = readVideos(pkg, "yt_kw_cards")
-            if (kwVideos.isNotEmpty()) {
-                synchronized(lock) { kwVideosByPkg[pkg] = kwVideos }
+            if (mergedSubs.isNotEmpty()) {
+                editor.putString("yt_subs_$SHARED_KEY", mergedSubs.take(MAX_CHANNELS).joinToString("\n"))
+                dirty = true
             }
         }
+        if (!prefs.contains("yt_keywords_$SHARED_KEY")) {
+            val mergedKw = LinkedHashSet<String>()
+            for (pkg in YOUTUBE_LAUNCH_PKGS) {
+                prefs.getString("yt_keywords_$pkg", "").orEmpty().split("\n")
+                    .map { it.trim() }.filter { it.isNotEmpty() }.forEach { mergedKw += it }
+            }
+            if (mergedKw.isNotEmpty()) {
+                editor.putString("yt_keywords_$SHARED_KEY", mergedKw.take(MAX_KEYWORDS).joinToString("\n"))
+                dirty = true
+            }
+        }
+        if (!prefs.contains("yt_mode_$SHARED_KEY")) {
+            val existingMode = YOUTUBE_LAUNCH_PKGS.firstNotNullOfOrNull { pkg ->
+                prefs.getString("yt_mode_$pkg", null)?.takeIf { it == "keywords" || it == "subs" }
+            }
+            if (existingMode != null) {
+                editor.putString("yt_mode_$SHARED_KEY", existingMode)
+                dirty = true
+            }
+        }
+        if (!prefs.contains("yt_cards_$SHARED_KEY")) {
+            val legacyPkg = YOUTUBE_LAUNCH_PKGS.firstOrNull { !prefs.getString("yt_cards_$it", "").isNullOrEmpty() }
+            if (legacyPkg != null) {
+                editor.putString("yt_cards_$SHARED_KEY", prefs.getString("yt_cards_$legacyPkg", ""))
+                editor.putLong("yt_cards_at_$SHARED_KEY", prefs.getLong("yt_cards_at_$legacyPkg", 0L))
+                dirty = true
+            }
+        }
+        if (!prefs.contains("yt_kw_cards_$SHARED_KEY")) {
+            val legacyPkg = YOUTUBE_LAUNCH_PKGS.firstOrNull { !prefs.getString("yt_kw_cards_$it", "").isNullOrEmpty() }
+            if (legacyPkg != null) {
+                editor.putString("yt_kw_cards_$SHARED_KEY", prefs.getString("yt_kw_cards_$legacyPkg", ""))
+                editor.putLong("yt_kw_cards_at_$SHARED_KEY", prefs.getLong("yt_kw_cards_at_$legacyPkg", 0L))
+                dirty = true
+            }
+        }
+        if (dirty) editor.apply()
     }
 
     fun isYoutube(pkg: String): Boolean = pkg in YOUTUBE_PKGS
@@ -112,31 +174,33 @@ object YoutubeSubs {
         version++
     }
 
-    fun subs(pkg: String): List<String> {
-        if (!::prefs.isInitialized) return emptyList()
-        return prefs.getString("yt_subs_$pkg", "").orEmpty().split("\n").map { it.trim() }.filter { it.isNotEmpty() }
-    }
+    private fun sharedSubs(): List<String> =
+        if (!::prefs.isInitialized) emptyList()
+        else prefs.getString("yt_subs_$SHARED_KEY", "").orEmpty().split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun subs(pkg: String): List<String> =
+        if (isYoutube(pkg)) sharedSubs() else emptyList()
 
     fun mode(pkg: String): String {
-        if (!::prefs.isInitialized) return "subs"
-        return prefs.getString("yt_mode_$pkg", "subs").orEmpty().takeIf { it == "keywords" } ?: "subs"
+        if (!::prefs.isInitialized || !isYoutube(pkg)) return "subs"
+        return prefs.getString("yt_mode_$SHARED_KEY", "subs").orEmpty().takeIf { it == "keywords" } ?: "subs"
     }
 
     fun keywords(pkg: String): List<String> {
-        if (!::prefs.isInitialized) return emptyList()
-        return prefs.getString("yt_keywords_$pkg", "").orEmpty().split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+        if (!::prefs.isInitialized || !isYoutube(pkg)) return emptyList()
+        return prefs.getString("yt_keywords_$SHARED_KEY", "").orEmpty().split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     fun setMode(pkg: String, mode: String): Boolean {
-        if (!::prefs.isInitialized) return false
+        if (!::prefs.isInitialized || !isYoutube(pkg)) return false
         val value = if (mode == "keywords") "keywords" else "subs"
-        prefs.edit().putString("yt_mode_$pkg", value).apply()
+        prefs.edit().putString("yt_mode_$SHARED_KEY", value).apply()
         ioScope.launch { refreshIfStale(pkg) }
         return true
     }
 
     fun setKeywords(pkg: String, raw: String): Boolean {
-        if (!::prefs.isInitialized) return false
+        if (!::prefs.isInitialized || !isYoutube(pkg)) return false
         val seen = LinkedHashSet<String>()
         for (line in raw.split("\n")) {
             val kw = line.trim()
@@ -146,14 +210,14 @@ object YoutubeSubs {
         }
         val value = seen.joinToString("\n")
         prefs.edit().apply {
-            if (value.isEmpty()) remove("yt_keywords_$pkg") else putString("yt_keywords_$pkg", value)
+            if (value.isEmpty()) remove("yt_keywords_$SHARED_KEY") else putString("yt_keywords_$SHARED_KEY", value)
         }.apply()
         if (mode(pkg) == "keywords") ioScope.launch { refreshKeywords(pkg) }
         return true
     }
 
     fun titles(pkg: String): Map<String, String> {
-        if (!::prefs.isInitialized) return emptyMap()
+        if (!::prefs.isInitialized || !isYoutube(pkg)) return emptyMap()
         val all = readHandleTitles()
         val out = LinkedHashMap<String, String>()
         for (handle in subs(pkg)) {
@@ -164,7 +228,7 @@ object YoutubeSubs {
     }
 
     fun setSubs(pkg: String, raw: String): Boolean {
-        if (!::prefs.isInitialized) return false
+        if (!::prefs.isInitialized || !isYoutube(pkg)) return false
         val seen = LinkedHashSet<String>()
         for (line in raw.split("\n")) {
             val canonical = normalizeHandle(line) ?: continue
@@ -173,9 +237,9 @@ object YoutubeSubs {
         }
         val value = seen.joinToString("\n")
         prefs.edit().apply {
-            if (value.isEmpty()) remove("yt_subs_$pkg") else putString("yt_subs_$pkg", value)
+            if (value.isEmpty()) remove("yt_subs_$SHARED_KEY") else putString("yt_subs_$SHARED_KEY", value)
         }.apply()
-        ioScope.launch { applySubsDiff(pkg, seen.toList()) }
+        ioScope.launch { applySubsDiff(SHARED_KEY, seen.toList()) }
         return true
     }
 
@@ -206,8 +270,8 @@ object YoutubeSubs {
     }
 
     fun cards(pkg: String): List<ShelfCard> {
-        if (!started) return emptyList()
-        val videos = synchronized(lock) { if (mode(pkg) == "keywords") kwVideosByPkg[pkg] ?: emptyList() else videosByPkg[pkg] ?: emptyList() }
+        if (!started || !isYoutube(pkg)) return emptyList()
+        val videos = synchronized(lock) { if (mode(pkg) == "keywords") kwVideosByPkg[SHARED_KEY] ?: emptyList() else videosByPkg[SHARED_KEY] ?: emptyList() }
         return videos.map { v ->
             ShelfCard(
                 pkg = pkg,
@@ -238,42 +302,43 @@ object YoutubeSubs {
         }
         val handles = subs(pkg)
         if (handles.isEmpty()) return
+        val key = SHARED_KEY
         val now = System.currentTimeMillis()
-        val cached = synchronized(lock) { videosByPkg[pkg] ?: emptyList() }
-        if (now - fetchedAt(pkg) < TTL_MS && cached.isNotEmpty()) return
+        val cached = synchronized(lock) { videosByPkg[key] ?: emptyList() }
+        if (now - fetchedAt(key) < TTL_MS && cached.isNotEmpty()) return
         if (blocked()) return
-        if (failedRecently(pkg, "subs")) return
-        fetchMutex(pkg).withLock {
+        if (failedRecently(key, "subs")) return
+        fetchMutex(key).withLock {
             // Re-check inside the lock: another trigger may have just
             // refreshed while this one was waiting for the mutex.
             val at = System.currentTimeMillis()
-            val fresh = synchronized(lock) { videosByPkg[pkg] ?: emptyList() }
-            if (at - fetchedAt(pkg) < TTL_MS && fresh.isNotEmpty()) return
+            val fresh = synchronized(lock) { videosByPkg[key] ?: emptyList() }
+            if (at - fetchedAt(key) < TTL_MS && fresh.isNotEmpty()) return
             if (blocked()) return
-            if (failedRecently(pkg, "subs")) return
+            if (failedRecently(key, "subs")) return
             val perChannel = runCatching {
                 fetchByRss(handles)
             }.getOrElse {
                 if (it is kotlinx.coroutines.CancellationException) throw it
-                markFailed(pkg, "subs")
+                markFailed(key, "subs")
                 Log.w(TAG, "youtube subs fetch failed", it)
                 return
             }
             val pooled = poolVideos(perChannel)
             if (pooled.isEmpty()) {
-                markFailed(pkg, "subs")
+                markFailed(key, "subs")
                 return
             }
             val checked = checkMaxres(pooled, perChannel)
             if (checked.isEmpty()) {
-                markFailed(pkg, "subs")
+                markFailed(key, "subs")
                 return
             }
-            clearFailed(pkg, "subs")
+            clearFailed(key, "subs")
             val videos = dropDuplicateShorts(applyChineseTitles(checked))
             diffMutex.withLock {
                 if (subs(pkg) != handles) return
-                saveVideos(pkg, videos)
+                saveVideos(key, videos)
             }
             changed()
         }
@@ -281,58 +346,60 @@ object YoutubeSubs {
 
     suspend fun refreshAllIfStale() {
         if (!started) return
-        for (pkg in YOUTUBE_PKGS) refreshIfStale(pkg)
+        refreshIfStale(YOUTUBE_LAUNCH_PKGS.first())
     }
 
     suspend fun refreshKeywords(pkg: String) {
         if (!started) return
+        if (!isYoutube(pkg)) return
         val words = keywords(pkg)
         if (words.isEmpty()) return
+        val key = SHARED_KEY
         val now = System.currentTimeMillis()
-        val cached = synchronized(lock) { kwVideosByPkg[pkg] ?: emptyList() }
-        if (now - fetchedAt(pkg, "yt_kw_cards") < TTL_MS && cached.isNotEmpty()) return
+        val cached = synchronized(lock) { kwVideosByPkg[key] ?: emptyList() }
+        if (now - fetchedAt(key, "yt_kw_cards") < TTL_MS && cached.isNotEmpty()) return
         if (blocked()) return
-        if (failedRecently(pkg, "keywords")) return
-        fetchMutex(pkg).withLock {
+        if (failedRecently(key, "keywords")) return
+        fetchMutex(key).withLock {
             // Re-check inside the lock: another trigger may have just
             // refreshed while this one was waiting for the mutex.
             val at = System.currentTimeMillis()
-            val fresh = synchronized(lock) { kwVideosByPkg[pkg] ?: emptyList() }
-            if (at - fetchedAt(pkg, "yt_kw_cards") < TTL_MS && fresh.isNotEmpty()) return
+            val fresh = synchronized(lock) { kwVideosByPkg[key] ?: emptyList() }
+            if (at - fetchedAt(key, "yt_kw_cards") < TTL_MS && fresh.isNotEmpty()) return
             if (blocked()) return
-            if (failedRecently(pkg, "keywords")) return
+            if (failedRecently(key, "keywords")) return
             val perKeyword = runCatching {
                 fetchBySearch(words)
             }.getOrElse {
                 if (it is kotlinx.coroutines.CancellationException) throw it
-                markFailed(pkg, "keywords")
+                markFailed(key, "keywords")
                 Log.w(TAG, "youtube keyword fetch failed", it)
                 return
             }
             val pooled = poolVideos(perKeyword)
             if (pooled.isEmpty()) {
-                markFailed(pkg, "keywords")
+                markFailed(key, "keywords")
                 return
             }
             val checked = checkMaxres(pooled, perKeyword)
             if (checked.isEmpty()) {
-                markFailed(pkg, "keywords")
+                markFailed(key, "keywords")
                 return
             }
-            clearFailed(pkg, "keywords")
+            clearFailed(key, "keywords")
             // Dedupe before topping up, so the per-keyword count only counts
             // survivors; the top-up itself skips Shorts the final dedupe
             // would drop, so a keyword topped up to 3 stays at 3.
             val deduped = dropDuplicateShorts(checked)
             val toppedUp = ensureMinPerKeyword(deduped, perKeyword)
             if (toppedUp == null) {
-                markFailed(pkg, "keywords")
+                markFailed(key, "keywords")
                 return
             }
             val final = dropDuplicateShorts(toppedUp)
             diffMutex.withLock {
                 if (keywords(pkg) != words) return
-                saveVideos(pkg, final, "yt_kw_cards")
+                saveVideos(key, final, "yt_kw_cards")
             }
             changed()
         }
@@ -347,7 +414,7 @@ object YoutubeSubs {
         val cached = synchronized(lock) { videosByPkg[pkg] ?: readVideos(pkg) }
         if (newHandles.isEmpty()) {
             diffMutex.withLock {
-                if (subs(pkg) != newHandles) return
+                if (sharedSubs() != newHandles) return
                 val fresh = synchronized(lock) { videosByPkg[pkg] ?: readVideos(pkg) }
                 if (fresh.isEmpty()) return
                 saveVideos(pkg, emptyList())
@@ -386,7 +453,7 @@ object YoutubeSubs {
         diffMutex.withLock {
             // The subscriptions may have changed again while the fetch
             // ran: drop this result instead of overwriting the newer one.
-            if (subs(pkg) != newHandles) return
+            if (sharedSubs() != newHandles) return
             val fresh = synchronized(lock) { videosByPkg[pkg] ?: readVideos(pkg) }
             val freshHandles = fresh.mapNotNull { it.handle.ifBlank { null } }.toSet()
             val kept = fresh.filter { it.handle.isBlank() || it.handle !in (freshHandles - newSet) }

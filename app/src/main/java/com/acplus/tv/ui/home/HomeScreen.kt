@@ -95,7 +95,6 @@ import androidx.compose.ui.focus.focusRequester
 import com.acplus.tv.apps.AppBackgrounds
 import com.acplus.tv.apps.AppEntry
 import com.acplus.tv.apps.BilibiliSubs
-import com.acplus.tv.apps.HuyaSubs
 import com.acplus.tv.apps.TopShelfContent
 import com.acplus.tv.apps.YoutubeSubs
 import com.acplus.tv.apps.ShelfHostView
@@ -309,7 +308,7 @@ fun HomeScreen(
             shelfDataVersion++
         }
     }
-    LaunchedEffect(vm.resumed, YoutubeSubs.version, BilibiliSubs.version, HuyaSubs.version) {
+    LaunchedEffect(vm.resumed, YoutubeSubs.version, BilibiliSubs.version) {
         if (!vm.resumed) return@LaunchedEffect
         shelfHost.shelf.refresh()
         withContext(Dispatchers.IO) {
@@ -331,9 +330,6 @@ fun HomeScreen(
         }
         if (BilibiliSubs.isBilibili(key)) {
             BilibiliSubs.refreshAsync(key)
-        }
-        if (HuyaSubs.isHuya(key)) {
-            HuyaSubs.refreshAsync(key)
         }
         if (Wallpapers.moves() || Wallpapers.isTrending()) {
             shelfHost.shelf.focus(null, focusedIndex)
@@ -363,13 +359,6 @@ fun HomeScreen(
     LaunchedEffect(BilibiliSubs.version) {
         val key = focusedKey
         if (!isDockApp || key == null || !BilibiliSubs.isBilibili(key)) return@LaunchedEffect
-        if (Wallpapers.moves() || Wallpapers.isTrending()) return@LaunchedEffect
-        if (TopShelfContent.cardsFor(key).isEmpty()) return@LaunchedEffect
-        shelfHost.shelf.focus(shelfHost.shelfAppFor(appContext, key), focusedIndex)
-    }
-    LaunchedEffect(HuyaSubs.version) {
-        val key = focusedKey
-        if (!isDockApp || key == null || !HuyaSubs.isHuya(key)) return@LaunchedEffect
         if (Wallpapers.moves() || Wallpapers.isTrending()) return@LaunchedEffect
         if (TopShelfContent.cardsFor(key).isEmpty()) return@LaunchedEffect
         shelfHost.shelf.focus(shelfHost.shelfAppFor(appContext, key), focusedIndex)

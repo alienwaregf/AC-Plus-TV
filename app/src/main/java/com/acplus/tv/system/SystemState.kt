@@ -396,11 +396,21 @@ object SystemProbe {
     private const val XGIMI_DLP_LUMENS_MAX = 10
 
     fun xgimiBrightnessLevel(): Float? = runCatching {
+        if (xgimiHidesLumens) return@runCatching null
         val dm = xgimiDisplayManager() ?: return@runCatching null
         val get = xgimiDisplayManagerClass()?.getMethod("getDlpLumensLevel") ?: return@runCatching null
         val raw = (get.invoke(dm) as? Number)?.toInt() ?: return@runCatching null
         ((raw and 0xFF) / XGIMI_DLP_LUMENS_MAX.toFloat()).coerceIn(0f, 1f)
     }.getOrNull()
+
+    private val xgimiHidesLumens: Boolean by lazy {
+        runCatching {
+            java.io.File("/vendor/etc/xgimiconfig/feature_${Build.PRODUCT}.ini").takeIf { it.length() in 1..256_000 }?.readText()
+                ?.let { XGIMI_HIDE_LUMENS.containsMatchIn(it) } == true
+        }.getOrDefault(false)
+    }
+
+    private val XGIMI_HIDE_LUMENS = Regex("\"hide_lumens_performance\"\\s*[:=]\\s*\"?true\"?", RegexOption.IGNORE_CASE)
 
     private val xgimiDisplayManagerClassOnce by lazy {
         runCatching { Class.forName("com.xgimi.gmpf.api.DisplayManager") }.getOrNull()
@@ -772,15 +782,18 @@ object SystemProbe {
 
     fun tclInputPanel(context: Context): Intent? {
         val pm = context.packageManager
-        val intent = if (pm.hasSystemFeature("com.tcl.software.systemui_custom_tv_source")) {
-            Intent("com.tcl.tvstatusbar.action.SHOW_WINDOW").setPackage("com.android.systemui")
+        if (pm.hasSystemFeature("com.tcl.software.systemui_custom_tv_source")) {
+            return Intent("com.tcl.tvstatusbar.action.SHOW_WINDOW").setPackage("com.android.systemui")
                 .putExtra("TvStatusBar_Type", "Source")
                 .putExtra("TvStatusBar_StartFrom", "input")
-        } else {
-            Intent("com.tcl.insrc.SHOW_WINDOW").setPackage("com.tcl.settings")
+                .takeIf { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
         }
-        return intent.takeIf { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
+        return TCL_INPUT_PANEL_PACKAGES.asSequence()
+            .map { Intent("com.tcl.insrc.SHOW_WINDOW").setPackage(it) }
+            .firstOrNull { runCatching { pm.resolveService(it, 0) }.getOrNull() != null }
     }
+
+    private val TCL_INPUT_PANEL_PACKAGES = listOf("com.tcl.settings", "com.tcl.tv")
 
     /**
      * TCL's source manager on older Amlogic boards (TCL 55L2, "AOSP on p34a5", Android 5.1.1): the

@@ -30,7 +30,7 @@ data class BiliVideo(
 )
 
 object BilibiliSubs {
-    val BILI_PKGS = setOf("com.xiaodianshi.tv.yst", "com.tutu.myblbl")
+    val BILI_PKGS = setOf("com.tutu.myblbl")
     private const val TAG = "BilibiliSubs"
     private const val RETRY_MS = 3 * 60 * 1000L
     private const val TTL_MS = 10 * 60_000L

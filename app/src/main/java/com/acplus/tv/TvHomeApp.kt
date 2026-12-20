@@ -2,7 +2,6 @@ package com.acplus.tv
 
 import android.app.Application
 import com.acplus.tv.apps.BilibiliSubs
-import com.acplus.tv.apps.HuyaSubs
 import com.acplus.tv.apps.YoutubeSubs
 import com.acplus.tv.ratings.Ratings
 import com.acplus.tv.tmdb.TmdbTrending
@@ -27,9 +26,8 @@ class TvHomeApp : Application() {
         Ratings.init(this)
         YoutubeSubs.init(this)
         BilibiliSubs.init(this)
-        HuyaSubs.init(this)
         startClockTick()
-        startBiliHuyaTick()
+        startBiliTick()
     }
 
     private fun startClockTick() {
@@ -48,15 +46,14 @@ class TvHomeApp : Application() {
         }
     }
 
-    private fun startBiliHuyaTick() {
+    private fun startBiliTick() {
         appScope.launch {
             while (true) {
                 val now = System.currentTimeMillis()
-                val next = ((now / BILI_HUYA_TICK_MS) + 1) * BILI_HUYA_TICK_MS
+                val next = ((now / BILI_TICK_MS) + 1) * BILI_TICK_MS
                 delay(next - now)
                 if (Wallpapers.selectedId == Wallpapers.AUTO) {
                     appScope.launch(Dispatchers.IO) { BilibiliSubs.refreshAll() }
-                    appScope.launch(Dispatchers.IO) { HuyaSubs.refreshAll() }
                 }
             }
         }
@@ -64,6 +61,6 @@ class TvHomeApp : Application() {
 
     companion object {
         private const val CLOCK_TICK_MS = 30 * 60 * 1000L
-        private const val BILI_HUYA_TICK_MS = 10 * 60 * 1000L
+        private const val BILI_TICK_MS = 10 * 60 * 1000L
     }
 }

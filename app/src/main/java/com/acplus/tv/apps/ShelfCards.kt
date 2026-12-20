@@ -406,7 +406,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         for (i in shows.indices) {
             val a = shows[i]
             val b = list[i]
-            if (a.intentUri != b.intentUri || a.title != b.title || a.imageUri != b.imageUri || a.backdropUri != b.backdropUri || a.logoUri != b.logoUri || a.tmdbId != b.tmdbId || a.mediaType != b.mediaType || a.releaseYear != b.releaseYear || a.isShort != b.isShort) return true
+            if (a.pkg != b.pkg || a.intentUri != b.intentUri || a.title != b.title || a.imageUri != b.imageUri || a.backdropUri != b.backdropUri || a.logoUri != b.logoUri || a.tmdbId != b.tmdbId || a.mediaType != b.mediaType || a.releaseYear != b.releaseYear || a.isShort != b.isShort) return true
         }
         return false
     }

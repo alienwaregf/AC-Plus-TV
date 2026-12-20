@@ -480,7 +480,7 @@ fun LiveWallpaper(
             }
         }
     }
-    DisposableEffect(Unit) { onDispose { release() } }
+    DisposableEffect(Unit) { onDispose { release(); reader.shutdown() } }
 
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -791,6 +791,12 @@ private class FrameReader(private val context: android.content.Context) {
 
     fun close() {
         val w = worker
+        runCatching { w.executor.execute { w.close() } }
+    }
+
+    fun shutdown() {
+        val w = worker
+        w.abandoned = true
         runCatching { w.executor.execute { w.close() } }
         runCatching { w.executor.shutdown() }
     }

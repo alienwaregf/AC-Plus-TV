@@ -15,7 +15,7 @@ import android.view.View
 import com.acplus.tv.wallpaper.Images
 import java.io.File
 
-enum class ShelfSource { WATCH_NEXT, PREVIEW, YOUTUBE_SUBS, BILIBILI_POPULAR, HUYA_POPULAR }
+enum class ShelfSource { WATCH_NEXT, PREVIEW, YOUTUBE_SUBS, BILIBILI_POPULAR }
 
 data class ShelfCard(
     val pkg: String,
@@ -263,15 +263,14 @@ object TopShelfContent {
     }
 
     fun cardsFor(pkg: String): List<ShelfCard> {
-        val subs = BilibiliSubs.cards(pkg) + YoutubeSubs.cards(pkg) + HuyaSubs.cards(pkg)
+        val subs = BilibiliSubs.cards(pkg) + YoutubeSubs.cards(pkg)
         val list = synchronized(lock) { showsByPkg[pkg] } ?: return subs
         return subs + list
     }
 
     fun allShows(): Map<String, List<ShelfCard>> {
         val subs = (YoutubeSubs.YOUTUBE_PKGS.associateWith { YoutubeSubs.cards(it) } +
-            BilibiliSubs.BILI_PKGS.associateWith { BilibiliSubs.cards(it) } +
-            HuyaSubs.HUYA_PKGS.associateWith { HuyaSubs.cards(it) }).filterValues { it.isNotEmpty() }
+            BilibiliSubs.BILI_PKGS.associateWith { BilibiliSubs.cards(it) }).filterValues { it.isNotEmpty() }
         return synchronized(lock) {
             val out = HashMap<String, List<ShelfCard>>(showsByPkg)
             for ((pkg, cards) in subs) out[pkg] = cards + (out[pkg] ?: emptyList())
@@ -1125,6 +1124,9 @@ internal object TopShelfLogos {
     private val slugs = mapOf(
         "com.android.vending" to "googleplay",
         "com.google.android.youtube.tv" to "youtube",
+        "org.bolli.youtube" to "youtube",
+        "io.gh.reisxd.tizentube.cobalt" to "youtube",
+        "io.gh.reisxd.tizentube" to "youtube",
         "com.google.android.youtube.tvmusic" to "youtubemusic",
         "com.netflix.ninja" to "netflix",
         "com.plexapp.android" to "plex",

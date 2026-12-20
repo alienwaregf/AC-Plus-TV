@@ -24,12 +24,16 @@ object Cities {
         val q = typed.filterNot { it.isWhitespace() }.removePrefix("中国")
         if (q.isEmpty() || q.any { it.code < 0x4e00 || it.code > 0x9fff }) return null
         val cities = load(context)
-        fun inProvince(city: City) = city.province.isNotEmpty() && q.startsWith(city.province)
-        fun rest(city: City) = short(q.removePrefix(city.province).trimStart('省', '市').removePrefix("自治区").removePrefix("壮族自治区"))
+        fun inProvince(city: City, matches: (String) -> Boolean): Boolean {
+            if (city.province.isEmpty() || !q.startsWith(city.province)) return false
+            val rest = q.removePrefix(city.province)
+            return matches(short(rest.removePrefix("省").removePrefix("自治区").removePrefix("壮族自治区"))) ||
+                (rest.startsWith("市") && matches(short(rest.removePrefix("市"))))
+        }
         return cities.firstOrNull { it.name == short(q) }
-            ?: cities.firstOrNull { inProvince(it) && it.name == rest(it) }
+            ?: cities.firstOrNull { city -> inProvince(city) { it == city.name } }
             ?: cities.firstOrNull { short(q) in it.aliases }
-            ?: cities.firstOrNull { inProvince(it) && rest(it) in it.aliases }
+            ?: cities.firstOrNull { city -> inProvince(city) { it in city.aliases } }
     }
 
     fun near(context: Context, name: String, lat: Double, lon: Double, km: Double, ascii: Boolean = false): City? =

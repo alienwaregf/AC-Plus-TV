@@ -443,10 +443,10 @@ private fun WallpaperRows(takeFocus: Boolean) {
         buildList {
             addAll(items.filter { it.kind == WallpaperKind.Live })
             addAll(items.filter { it.kind == WallpaperKind.Trending })
+            addAll(items.filter { it.kind == WallpaperKind.Auto })
             val videos = items.filter { it.kind == WallpaperKind.Video && it.id != Wallpapers.VIDEOS }
             if (videos.size > 1 || selected == Wallpapers.VIDEOS) add(Wallpaper(Wallpapers.VIDEOS, WallpaperKind.Video, videosTitle))
             addAll(videos)
-            addAll(items.filter { it.kind == WallpaperKind.Auto })
             addAll(items.filter { it.kind == WallpaperKind.Source })
         }
     }

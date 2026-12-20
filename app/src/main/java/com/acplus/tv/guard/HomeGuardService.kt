@@ -3155,6 +3155,11 @@ class HomeGuardService : AccessibilityService() {
             // Dangbei launcher preinstalled by Skyworth: Tianci's Home starts cos.launcher.Mac, the
             // screen shown is this one (7S72_G25, m7221, Android 8, issue #1297, the reporter's log).
             "com.cos.launcher" to listOf("com.dangbei.tvlauncher.IndexActivity"),
+            // JD's launcher on Coocaa's JD edition (#2032)
+            "com.jd.tvos.launcher" to listOf(
+                "com.jd.tvos.launcher.MainActivity",
+                "com.jd.tvos.launcher.ui.activity.elder.ElderMainActivity",
+            ),
         )
 
         /**
@@ -3346,10 +3351,14 @@ class HomeGuardService : AccessibilityService() {
          * Lets the stock launcher stay in front until Aerial is back: the viewer opened it on purpose.
          * Kept on disk too, for a guard revived in a new process (GuardSetup.noteStockVisit).
          */
+        @Volatile
+        private var allowedAway = false
+
         fun allowStockLauncher(context: Context? = null) {
             val now = SystemClock.uptimeMillis()
             allowStockUntil = now + STOCK_VISIT_MS
             allowStockFrom = now
+            allowedAway = !aerialResumed
             (context?.applicationContext ?: instance?.applicationContext)?.let {
                 visitContext = it
                 GuardSetup.noteStockVisit(it, SystemClock.elapsedRealtime() + STOCK_VISIT_MS)
@@ -3390,7 +3399,12 @@ class HomeGuardService : AccessibilityService() {
             val s = instance ?: return
             // Back in Aerial: an installer opened from Control Center was left without updating.
             GuardSetup.installerJustClosed(s)
-            endStockVisit("Aerial back")
+            if (allowedAway && visitStillOpening()) {
+                DiagLog.i("guard: Aerial came up just after it opened the stock launcher; the visit holds")
+            } else {
+                endStockVisit("Aerial back")
+            }
+            allowedAway = false
             s.updateKeyFilter()
             if (SystemClock.uptimeMillis() - s.recentsWhenBackAt < 2_000) {
                 s.recentsWhenBackAt = Long.MIN_VALUE / 2

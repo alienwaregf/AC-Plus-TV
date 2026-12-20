@@ -2432,7 +2432,7 @@ function tileSheet(e, inFolder, hidden) {
         } catch (err) { toast(t('toast_bg_bad')); }
       };
       body.appendChild(el('p', 'foot', t('bg_url_hint'))).style.marginBottom = '12px';
-      if (['com.google.android.youtube.tv', 'com.google.android.youtube.tvmusic', 'com.amazon.firetv.youtube', 'org.smarttube.stable', 'org.smarttube.beta'].includes(a.key)) {
+      if (['com.google.android.youtube.tv', 'com.google.android.youtube.tvmusic', 'com.amazon.firetv.youtube', 'org.smarttube.stable', 'org.smarttube.beta', 'org.bolli.youtube', 'io.gh.reisxd.tizentube.cobalt', 'io.gh.reisxd.tizentube'].includes(a.key)) {
         let ytMode = a.ytMode === 'keywords' ? 'keywords' : 'subs';
         const ml = el('div', 'list'); ml.setAttribute('role', 'radiogroup'); ml.setAttribute('aria-label', 'YouTube'); body.appendChild(ml);
         const modeBtns = {};
