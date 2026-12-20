@@ -84,8 +84,8 @@ object TmdbAfuseArt {
     // picked up and the pick is re-rolled. The downloaded image files
     // have their own 0/6/12/18 freshness rule; this is the address
     // mapping, not the image.
-    private const val POSTER_BASE = "https://image.tmdb.org/t/p/w500"
-    private const val BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"
+    private val POSTER_BASE: String get() = TmdbUtil.imageBase("w500")
+    private val BACKDROP_BASE: String get() = TmdbUtil.imageBase("w780")
 
     data class AfuseArt(val posterUrl: String?, val backdropUrl: String?, val at: Long = 0L)
 
@@ -465,7 +465,7 @@ object TmdbAfuseArt {
             // default, so titles like 艶母 (TV 74717 "Taboo Charming
             // Mother") would never be found without it. This is the
             // general fix; no per-title mapping table is needed.
-            val url = "https://api.themoviedb.org/3/$endpoint?query=${URLEncoder.encode(title, "UTF-8")}&language=${com.acplus.tv.settings.AerialSettings.tmdbLanguage.tmdbTag}&page=1&include_adult=true" +
+            val url = "${TmdbUtil.apiBase()}/$endpoint?query=${URLEncoder.encode(title, "UTF-8")}&language=${com.acplus.tv.settings.AerialSettings.tmdbLanguage.tmdbTag}&page=1&include_adult=true" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8_000
@@ -546,9 +546,9 @@ object TmdbAfuseArt {
         return runCatching {
             val isV4 = TmdbUtil.isV4Key(apiKey)
             val base = if (mediaType == "tv") {
-                "https://api.themoviedb.org/3/tv/$id"
+                "${TmdbUtil.apiBase()}/tv/$id"
             } else {
-                "https://api.themoviedb.org/3/movie/$id"
+                "${TmdbUtil.apiBase()}/movie/$id"
             }
             val url = "$base?append_to_response=images&include_image_language=${TmdbUtil.includeImageLanguages()}" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
@@ -591,7 +591,7 @@ object TmdbAfuseArt {
     private fun fetchSeasonDetails(apiKey: String, seriesId: Int, season: Int, episode: Int): Pair<String?, String?> {
         return runCatching {
             val isV4 = TmdbUtil.isV4Key(apiKey)
-            val url = "https://api.themoviedb.org/3/tv/$seriesId/season/$season?append_to_response=images&include_image_language=${TmdbUtil.includePosterLanguages()}" +
+            val url = "${TmdbUtil.apiBase()}/tv/$seriesId/season/$season?append_to_response=images&include_image_language=${TmdbUtil.includePosterLanguages()}" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8_000

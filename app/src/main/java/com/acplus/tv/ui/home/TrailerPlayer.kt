@@ -374,9 +374,10 @@ internal fun TrailerPlayer(
     val major = remember(trailerKey) { webViewMajorVersion(context) }
     val canTripBroken = major == 0 || major in MIN_WEBVIEW_MAJOR until MODERN_WEBVIEW_MAJOR
     var useNative by remember(trailerKey) {
-        val skipWebView = (major in 1 until MIN_WEBVIEW_MAJOR) || (canTripBroken && webViewBroken)
+        val isDirectChina = trailerKey.startsWith("cn:") || trailerKey.startsWith("url:") || trailerKey.startsWith("bili:") || trailerKey.startsWith("douban:")
+        val skipWebView = isDirectChina || (major in 1 until MIN_WEBVIEW_MAJOR) || (canTripBroken && webViewBroken)
         if (skipWebView) {
-            Log.i(TAG, "direct native ExoPlayer (major=$major, broken=$webViewBroken) key=$trailerKey")
+            Log.i(TAG, "direct native ExoPlayer (direct=$isDirectChina, major=$major, broken=$webViewBroken) key=$trailerKey")
         }
         mutableStateOf(skipWebView)
     }

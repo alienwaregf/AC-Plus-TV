@@ -29,11 +29,19 @@ object TmdbPosterWall {
     private const val LAUNCHER_PREFS = "launcher_settings"
     private const val DIR_NAME = "poster_wall"
     private const val INDEX_FILE = "posters.json"
+    private const val DOUBAN_INDEX_FILE = "posters_douban.json"
     private const val MAX_POSTERS = 100
-    private const val POSTER_BASE = "https://image.tmdb.org/t/p/w500"
+    private val POSTER_BASE: String get() = TmdbUtil.imageBase("w500")
+
+    private fun currentIndexFile(): String =
+        if (AerialSettings.isChinaMode) DOUBAN_INDEX_FILE else INDEX_FILE
+
+    fun onRegionModeChanged() {
+        // Cache indices are separated per region mode; next PosterWall load reads the active index.
+    }
 
     private fun endpoints(lang: String) = (1..5).map { page ->
-        "https://api.themoviedb.org/3/trending/all/week?language=$lang&page=$page"
+        "${TmdbUtil.apiBase()}/trending/all/week?language=$lang&page=$page"
     }
 
     private fun posterDir(context: Context): File {
@@ -55,7 +63,7 @@ object TmdbPosterWall {
     private fun fileNameFor(url: String): String =
         url.substringAfterLast('/').ifBlank { url.hashCode().toString() }
 
-    fun hasKey(context: Context): Boolean = apiKey(context).isNotBlank()
+    fun hasKey(context: Context): Boolean = AerialSettings.isChinaMode || apiKey(context).isNotBlank()
 
     private fun apiKey(context: Context): String =
         context.applicationContext
@@ -67,7 +75,7 @@ object TmdbPosterWall {
     /** Returns cached posters, prioritizing ones already downloaded to disk for seamless offline playback. */
     suspend fun loadCachedUrls(context: Context): List<String> = withContext(Dispatchers.IO) {
         val dir = posterDir(context)
-        val cached = readIndex(File(dir, INDEX_FILE))?.urls.orEmpty().take(MAX_POSTERS)
+        val cached = readIndex(File(dir, currentIndexFile()))?.urls.orEmpty().take(MAX_POSTERS)
         if (cached.isEmpty()) return@withContext emptyList()
         val (onDisk, missing) = cached.partition { url ->
             val f = File(dir, fileNameFor(url))
@@ -83,16 +91,19 @@ object TmdbPosterWall {
     suspend fun syncPosterUrls(context: Context): List<String> = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val dir = posterDir(app)
-        val indexFile = File(dir, INDEX_FILE)
+        val indexFile = File(dir, currentIndexFile())
         val lang = AerialSettings.tmdbLanguage.tmdbTag
         val cached = readIndex(indexFile)
 
-        val key = apiKey(app)
-        if (key.isBlank()) {
-            return@withContext cached?.urls.orEmpty().take(MAX_POSTERS)
+        val fresh = if (AerialSettings.isChinaMode) {
+            DoubanChinaSource.fetchPosterUrls()
+        } else {
+            val key = apiKey(app)
+            if (key.isBlank()) {
+                return@withContext cached?.urls.orEmpty().take(MAX_POSTERS)
+            }
+            fetchFromTmdb(key, lang)
         }
-
-        val fresh = fetchFromTmdb(key, lang)
         if (fresh.isEmpty()) {
             return@withContext cached?.urls.orEmpty().take(MAX_POSTERS)
         }
@@ -210,6 +221,10 @@ object TmdbPosterWall {
             connectTimeout = 8_000
             readTimeout = 12_000
             requestMethod = "GET"
+            if (url.contains("doubanio.com")) {
+                setRequestProperty("Referer", DoubanChinaSource.DOUBAN_REFERER)
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            }
         }
         try {
             if (conn.responseCode !in 200..299) return null

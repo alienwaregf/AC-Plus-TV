@@ -82,6 +82,7 @@ data class TmdbItem(
     // a still-backfilled item from one that still needs backfilling.
     val customBackdrop: Boolean = false,
     val originalLanguage: String = "",
+    val genres: String = "",
 )
 
 object TmdbTrending {
@@ -91,10 +92,10 @@ object TmdbTrending {
     private const val TTL_MS = 30 * 60_000L
     private const val RETRY_MS = 3 * 60 * 1000L
     private const val MAX_ITEMS = 20
-    private const val IMAGE_BASE = "https://image.tmdb.org/t/p/original"
-    private const val PROVIDER_BASE = "https://media.themoviedb.org/t/p/h60"
+    private val IMAGE_BASE: String get() = TmdbUtil.imageBase("original")
+    private val PROVIDER_BASE: String get() = TmdbUtil.providerBase()
     private fun trendingUrl(): String =
-        "https://api.themoviedb.org/3/trending/all/day?language=${AerialSettings.tmdbLanguage.tmdbTag}&page=1"
+        "${TmdbUtil.apiBase()}/trending/all/day?language=${AerialSettings.tmdbLanguage.tmdbTag}&page=1"
 
     var items by mutableStateOf<List<TmdbItem>>(emptyList())
         private set
@@ -116,14 +117,19 @@ object TmdbTrending {
     // re-fetching still works after one. The trending images were already
     // in the cache directory (TrendingImages SimpleCache).
     private const val CACHE_FILE = "tmdb_trending.json"
+    private const val DOUBAN_CACHE_FILE = "douban_trending.json"
     // Trailer pick rule version: 1 = first video in the best language x
-    // type bucket; 2 = random video in that bucket (user, 2026-12-06).
+    // type bucket; 2 = random video in that bucket (user, 2026-12-06);
+    // 3 = include_video_language + zh-CN -> zh-HK -> zh-TW -> en-US priority.
     // Bumped when the pick rule changes: cached trailer keys picked
     // under an older rule are cleared on load and re-picked once.
-    private const val TRAILER_PICK_VERSION = 2
+    private const val TRAILER_PICK_VERSION = 3
+
+    private fun currentCacheFileName(): String =
+        if (AerialSettings.isChinaMode) DOUBAN_CACHE_FILE else CACHE_FILE
 
     private fun trendingCacheFile(): java.io.File =
-        java.io.File(app.cacheDir, CACHE_FILE)
+        java.io.File(app.cacheDir, currentCacheFileName())
 
     // Guards the read-modify-write in writeTrendingCache: refresh(), the
     // ratings flush and the init backfill all write from their own
@@ -148,7 +154,7 @@ object TmdbTrending {
                     root.put("tmdb_lang", AerialSettings.tmdbLanguage.tmdbTag)
                     val file = trendingCacheFile()
                     file.parentFile?.mkdirs()
-                    val tmp = java.io.File(file.parentFile, CACHE_FILE + "." + System.nanoTime() + ".tmp")
+                    val tmp = java.io.File(file.parentFile, file.name + "." + System.nanoTime() + ".tmp")
                     tmp.writeText(root.toString(), Charsets.UTF_8)
                     if (!tmp.renameTo(file)) tmp.delete()
                 }.onFailure { Log.w(TAG, "trending cache unwritable", it) }
@@ -194,15 +200,22 @@ object TmdbTrending {
             // re-picked once. Only when a TMDB key is set, or the cleared
             // keys could not be re-fetched. The cleared state is written
             // back with the new version, so this runs once.
-            if (keySet() && (cachedRoot?.optInt("trailer_pick_version", 0) ?: 0) < TRAILER_PICK_VERSION) {
+            if (!AerialSettings.isChinaMode && keySet() && (cachedRoot?.optInt("trailer_pick_version", 0) ?: 0) < TRAILER_PICK_VERSION) {
                 items = items.map { it.copy(trailerKey = "", trailerChecked = false) }
                 writeTrendingCache(null, itemsToJson(items))
             }
         }
         val cachedLang = cachedRoot?.optString("tmdb_lang", "") ?: ""
-        if (keySet() && (cachedLang != wantLang || System.currentTimeMillis() - (cachedRoot?.optLong("fetched_at", 0) ?: 0) >= TTL_MS)) {
-            refresh(langChanged = cachedLang.isNotEmpty() && cachedLang != wantLang)
-        } else if (keySet() && items.any { it.logoUrl.isBlank() || !it.providersFetched || !it.trailerChecked }) {
+        val fetchedAt = cachedRoot?.optLong("fetched_at", 0) ?: 0L
+        val chinaMode = AerialSettings.isChinaMode
+        val needsRefresh = if (chinaMode) {
+            items.isEmpty() || !isCacheFresh(fetchedAt)
+        } else {
+            cachedLang != wantLang || !isCacheFresh(fetchedAt)
+        }
+        if (keySet() && needsRefresh) {
+            refresh(langChanged = !chinaMode && cachedLang.isNotEmpty() && cachedLang != wantLang)
+        } else if (!chinaMode && keySet() && items.any { it.logoUrl.isBlank() || !it.providersFetched || !it.trailerChecked }) {
             scope.launch {
                 val original = items
                 val updated = withContext(Dispatchers.IO) { backfillDetails(original) }
@@ -244,17 +257,34 @@ object TmdbTrending {
         }
     }
 
+    private fun latestDoubanSlotMs(nowMs: Long = System.currentTimeMillis()): Long {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = nowMs
+        cal.set(java.util.Calendar.HOUR_OF_DAY, (cal.get(java.util.Calendar.HOUR_OF_DAY) / 6) * 6)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    private fun isCacheFresh(fetchedAt: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
+        if (AerialSettings.isChinaMode) {
+            fetchedAt >= latestDoubanSlotMs(nowMs)
+        } else {
+            nowMs - fetchedAt < TTL_MS
+        }
+
     fun refreshIfStale() {
         if (!started) return
         val wantLang = AerialSettings.tmdbLanguage.tmdbTag
-        if (loadedLang.isNotEmpty() && loadedLang != wantLang) {
+        if (!AerialSettings.isChinaMode && loadedLang.isNotEmpty() && loadedLang != wantLang) {
             loadedLang = wantLang
             lastAttempt = 0L
             refresh(langChanged = true)
             return
         }
         val now = System.currentTimeMillis()
-        if (now - cachedFetchedAt() < TTL_MS) {
+        if (items.isNotEmpty() && isCacheFresh(cachedFetchedAt(), now)) {
             refreshRatingsStale(allowOmdb = false)
             return
         }
@@ -266,6 +296,7 @@ object TmdbTrending {
     }
 
     private fun refreshRatingsStale(allowOmdb: Boolean) {
+        if (AerialSettings.isChinaMode) return
         if (!trendingGateOpen()) return
         val list = items
         if (list.isEmpty()) return
@@ -274,6 +305,7 @@ object TmdbTrending {
 
     fun refreshClockTick() {
         if (!started) return
+        if (AerialSettings.isChinaMode && items.isNotEmpty() && isCacheFresh(cachedFetchedAt())) return
         refresh(fromTick = true)
     }
 
@@ -348,7 +380,38 @@ object TmdbTrending {
     }
 
     fun keySet(): Boolean =
-        ::launcherPrefs.isInitialized && launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().isNotBlank()
+        AerialSettings.isChinaMode ||
+            (::launcherPrefs.isInitialized && launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().isNotBlank())
+
+    fun onRegionModeChanged(forceRefresh: Boolean = false) {
+        if (!started) return
+        job?.cancel()
+        job = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        ratingsFlushJob?.cancel()
+        ratingsFlushJob = null
+        TrendingImages.cancelPrefetch()
+        com.acplus.tv.ui.home.HeroPosters.trimMemory()
+        com.acplus.tv.ui.home.TitleLogos.trimMemory()
+        com.acplus.tv.ui.home.ProviderLogos.trimMemory()
+        lastAttempt = 0L
+        failed = false
+        currentIndex = 0
+        items = emptyList()
+        if (forceRefresh) {
+            runCatching { trendingCacheFile().delete() }
+            if (keySet()) refresh()
+            return
+        }
+        val cachedRoot = readTrendingCache()
+        val cached = cachedRoot?.optString("items_json", "")?.takeIf { it.isNotEmpty() }
+        items = if (!cached.isNullOrEmpty()) parseItemsJson(cached) else emptyList()
+        val fetchedAt = cachedRoot?.optLong("fetched_at", 0) ?: 0L
+        if (keySet() && (items.isEmpty() || !isCacheFresh(fetchedAt))) {
+            refresh()
+        }
+    }
 
     fun tmdbApiKey(): String =
         if (::launcherPrefs.isInitialized) launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().trim() else ""
@@ -417,38 +480,43 @@ object TmdbTrending {
     private fun refresh(fromTick: Boolean = false, langChanged: Boolean = false) {
         if (!::launcherPrefs.isInitialized) return
         if (!trendingGateOpen()) return
-        val key = launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().trim()
-        if (key.isEmpty()) return
-        if (tmdbBlocked()) return
+        val chinaMode = AerialSettings.isChinaMode
+        val key = if (chinaMode) "" else launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().trim()
+        if (!chinaMode && key.isEmpty()) return
+        if (!chinaMode && tmdbBlocked()) return
         lastAttempt = System.currentTimeMillis()
         job?.cancel()
         job = scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    fetchTrending(key) { previewList ->
-                        if (langChanged) {
-                            scope.launch {
-                                val old = items.associateBy { it.mediaType + ":" + it.id }
-                                items = previewList.map { n ->
-                                    val o = old[n.mediaType + ":" + n.id]
-                                    if (o == null) n else n.copy(
-                                        backdropUrl = o.backdropUrl,
-                                        customBackdrop = o.customBackdrop,
-                                        providerUrls = o.providerUrls,
-                                        providersFetched = o.providersFetched,
-                                        imdbId = o.imdbId,
-                                        imdbRating = o.imdbRating,
-                                        rtPercent = o.rtPercent,
-                                        rtState = o.rtState,
-                                        rtAudiencePercent = o.rtAudiencePercent,
-                                        rtAudienceState = o.rtAudienceState,
-                                        omdbFetchedAt = o.omdbFetchedAt,
-                                        traktRating = o.traktRating,
-                                        traktVotes = o.traktVotes,
-                                        traktFetchedAt = o.traktFetchedAt,
-                                        trailerKey = o.trailerKey,
-                                        trailerChecked = o.trailerChecked,
-                                    )
+                    if (chinaMode) {
+                        DoubanChinaSource.fetchHot20()
+                    } else {
+                        fetchTrending(key) { previewList ->
+                            if (langChanged) {
+                                scope.launch {
+                                    val old = items.associateBy { it.mediaType + ":" + it.id }
+                                    items = previewList.map { n ->
+                                        val o = old[n.mediaType + ":" + n.id]
+                                        if (o == null) n else n.copy(
+                                            backdropUrl = o.backdropUrl,
+                                            customBackdrop = o.customBackdrop,
+                                            providerUrls = o.providerUrls,
+                                            providersFetched = o.providersFetched,
+                                            imdbId = o.imdbId,
+                                            imdbRating = o.imdbRating,
+                                            rtPercent = o.rtPercent,
+                                            rtState = o.rtState,
+                                            rtAudiencePercent = o.rtAudiencePercent,
+                                            rtAudienceState = o.rtAudienceState,
+                                            omdbFetchedAt = o.omdbFetchedAt,
+                                            traktRating = o.traktRating,
+                                            traktVotes = o.traktVotes,
+                                            traktFetchedAt = o.traktFetchedAt,
+                                            trailerKey = o.trailerKey,
+                                            trailerChecked = o.trailerChecked,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -461,30 +529,38 @@ object TmdbTrending {
             }
             result.onSuccess { fetched ->
                 failed = false
-                val old = items.associateBy { it.mediaType + ":" + it.id }
-                val merged = fetched.map { n ->
-                    val o = old[n.mediaType + ":" + n.id]
-                    if (o == null) n else n.copy(
-                        imdbId = o.imdbId,
-                        imdbRating = o.imdbRating,
-                        rtPercent = o.rtPercent,
-                        rtState = o.rtState,
-                        rtAudiencePercent = o.rtAudiencePercent,
-                        rtAudienceState = o.rtAudienceState,
-                        omdbFetchedAt = o.omdbFetchedAt,
-                        traktRating = o.traktRating,
-                        traktVotes = o.traktVotes,
-                        traktFetchedAt = o.traktFetchedAt,
-                        trailerKey = if (n.trailerChecked) n.trailerKey else o.trailerKey,
-                        trailerChecked = n.trailerChecked || o.trailerChecked,
-                    )
+                val merged = if (chinaMode) {
+                    val freshKeys = fetched.mapTo(HashSet()) { it.mediaType + ":" + it.id }
+                    val retainedOld = items.filter { (it.mediaType + ":" + it.id) !in freshKeys }
+                    (fetched + retainedOld).take(MAX_ITEMS)
+                } else {
+                    val old = items.associateBy { it.mediaType + ":" + it.id }
+                    fetched.map { n ->
+                        val o = old[n.mediaType + ":" + n.id]
+                        if (o == null) n else n.copy(
+                            imdbId = o.imdbId,
+                            imdbRating = o.imdbRating,
+                            rtPercent = o.rtPercent,
+                            rtState = o.rtState,
+                            rtAudiencePercent = o.rtAudiencePercent,
+                            rtAudienceState = o.rtAudienceState,
+                            omdbFetchedAt = o.omdbFetchedAt,
+                            traktRating = o.traktRating,
+                            traktVotes = o.traktVotes,
+                            traktFetchedAt = o.traktFetchedAt,
+                            trailerKey = if (n.trailerChecked) n.trailerKey else o.trailerKey,
+                            trailerChecked = n.trailerChecked || o.trailerChecked,
+                        )
+                    }
                 }
                 items = merged
                 val withImdb = merged.count { it.imdbRating.isNotBlank() }
                 val withRt = merged.count { it.rtPercent >= 0 }
                 Log.i(TAG, "trending refresh done: ${merged.size} items, with IMDb $withImdb, with RT $withRt")
-                writeTrendingCache(System.currentTimeMillis(), itemsToJson(merged))
-                prefetch(merged)
+                if (merged.isNotEmpty()) {
+                    writeTrendingCache(System.currentTimeMillis(), itemsToJson(merged))
+                    prefetch(merged)
+                }
                 refreshRatingsStale(allowOmdb = fromTick)
             }
         }
@@ -532,6 +608,7 @@ object TmdbTrending {
                     providersFetched = details.providers != null || item.providersFetched,
                     trailerKey = details.trailerKey,
                     trailerChecked = details.fetched,
+                    genres = details.genres.ifBlank { item.genres },
                 )
                 if (tmdbBlocked()) {
                     // 429 backoff: stop the per-item details loop instead
@@ -567,19 +644,42 @@ object TmdbTrending {
         val backdrop: String = "",
         val providers: List<String>? = null,
         val trailerKey: String = "",
+        val genres: String = "",
         val fetched: Boolean = false,
     )
+
+    private fun includeVideoLanguages(originalLang: String): String {
+        val tmdbLang = AerialSettings.tmdbLanguage
+        val tag = tmdbLang.tmdbTag
+        val baseLang = tag.substringBefore('-').lowercase()
+        val list = LinkedHashSet<String>()
+        list += tag
+        if (baseLang == "zh") {
+            list += "zh-CN"
+            list += "zh-HK"
+            list += "zh-TW"
+            list += "zh"
+        } else {
+            list += baseLang
+        }
+        val orig = originalLang.trim().lowercase()
+        if (orig.isNotBlank()) list += orig
+        list += "en-US"
+        list += "en"
+        list += "null"
+        return list.joinToString(",")
+    }
 
     private fun fetchDetails(key: String, item: TmdbItem): ItemDetails {
         if (tmdbBlocked()) return ItemDetails()
         return runCatching {
             val isV4 = TmdbUtil.isV4Key(key)
             val base = if (item.mediaType == "tv") {
-                "https://api.themoviedb.org/3/tv/${item.id}"
+                "${TmdbUtil.apiBase()}/tv/${item.id}"
             } else {
-                "https://api.themoviedb.org/3/movie/${item.id}"
+                "${TmdbUtil.apiBase()}/movie/${item.id}"
             }
-            val url = "$base?append_to_response=images,watch/providers,videos&include_image_language=${TmdbUtil.includeImageLanguages()}" +
+            val url = "$base?language=${AerialSettings.tmdbLanguage.tmdbTag}&append_to_response=images,watch/providers,videos&include_image_language=${TmdbUtil.includeImageLanguages()}&include_video_language=${includeVideoLanguages(item.originalLanguage)}" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(key, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 5_000
@@ -599,6 +699,12 @@ object TmdbTrending {
                 val body = c.inputStream.use { it.readBytes().decodeToString() }
                 val root = JSONObject(body)
                 val images = root.optJSONObject("images")
+                val genres = root.optJSONArray("genres")?.let { arr ->
+                    (0 until arr.length())
+                        .mapNotNull { i -> arr.optJSONObject(i)?.optString("name", "")?.trim()?.takeIf { it.isNotEmpty() } }
+                        .take(3)
+                        .joinToString("/")
+                }.orEmpty()
                 ItemDetails(
                     logo = pickLogo(images?.optJSONArray("logos")) ?: "",
                     backdrop = pickBackdrop(images?.optJSONArray("backdrops")) ?: "",
@@ -607,6 +713,7 @@ object TmdbTrending {
                         root.optJSONObject("videos")?.optJSONArray("results"),
                         root.optString("original_language", ""),
                     ) ?: "",
+                    genres = genres,
                     fetched = true,
                 )
             } finally {
@@ -628,10 +735,19 @@ object TmdbTrending {
     // older than TRAILER_PICK_VERSION.
     private fun pickTrailer(videos: JSONArray?, originalLang: String): String? {
         if (videos == null) return null
-        val tiers = Array(3) { ArrayList<String>() }
-        val zhTiers = Array(3) { ArrayList<String>() }
+        val tmdbLang = AerialSettings.tmdbLanguage
+        val sysLang = tmdbLang.tmdbTag.substringBefore('-').lowercase()
+        val sysRegion = tmdbLang.tmdbTag.substringAfter('-', "").uppercase()
+
+        val sysExactTiers = Array(3) { ArrayList<String>() }
+        val sysOtherTiers = Array(3) { ArrayList<String>() }
+        val zhCnTiers = Array(3) { ArrayList<String>() }
+        val zhNonCnTiers = Array(3) { ArrayList<String>() }
         val origTiers = Array(3) { ArrayList<String>() }
-        val enTiers = Array(3) { ArrayList<String>() }
+        val enUsTiers = Array(3) { ArrayList<String>() }
+        val enOtherTiers = Array(3) { ArrayList<String>() }
+        val allTiers = Array(3) { ArrayList<String>() }
+
         for (i in 0 until videos.length()) {
             val obj = videos.optJSONObject(i) ?: continue
             if (obj.optString("site", "") != "YouTube") continue
@@ -642,20 +758,37 @@ object TmdbTrending {
                 "Teaser" -> 2
                 else -> continue
             }
-            tiers[tier].add(key)
-            val lang = obj.optString("iso_639_1", "")
+            allTiers[tier].add(key)
+            val lang = obj.optString("iso_639_1", "").lowercase()
+            val region = obj.optString("iso_3166_1", "").uppercase()
             if (lang == "zh") {
-                zhTiers[tier].add(key)
-            } else if (originalLang.isNotBlank() && lang == originalLang) {
+                if (region == "CN") zhCnTiers[tier].add(key) else zhNonCnTiers[tier].add(key)
+            }
+            if (lang == sysLang) {
+                if (sysRegion.isNotEmpty() && region == sysRegion) {
+                    sysExactTiers[tier].add(key)
+                } else {
+                    sysOtherTiers[tier].add(key)
+                }
+            }
+            if (originalLang.isNotBlank() && lang.equals(originalLang, ignoreCase = true)) {
                 origTiers[tier].add(key)
-            } else if (lang == "en") {
-                enTiers[tier].add(key)
+            }
+            if (lang == "en") {
+                if (region == "US") enUsTiers[tier].add(key) else enOtherTiers[tier].add(key)
             }
         }
-        for (t in 0..2) origTiers[t].randomOrNull()?.let { return it }
-        for (t in 0..2) zhTiers[t].randomOrNull()?.let { return it }
-        for (t in 0..2) enTiers[t].randomOrNull()?.let { return it }
-        for (t in 0..2) tiers[t].randomOrNull()?.let { return it }
+        val order = when (tmdbLang) {
+            com.acplus.tv.settings.TmdbLanguage.ZhHans ->
+                listOf(zhCnTiers, zhNonCnTiers, origTiers, enUsTiers, enOtherTiers, allTiers)
+            com.acplus.tv.settings.TmdbLanguage.ZhHant ->
+                listOf(zhNonCnTiers, zhCnTiers, origTiers, enUsTiers, enOtherTiers, allTiers)
+            else ->
+                listOf(sysExactTiers, sysOtherTiers, origTiers, enUsTiers, enOtherTiers, allTiers)
+        }
+        for (bucket in order) {
+            for (t in 0..2) bucket[t].randomOrNull()?.let { return it }
+        }
         return null
     }
 
@@ -753,6 +886,7 @@ object TmdbTrending {
     }
 
     private suspend fun backfillDetails(list: List<TmdbItem>): List<TmdbItem> {
+        if (AerialSettings.isChinaMode) return list
         if (!trendingGateOpen()) return list
         val key = launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().trim()
         if (key.isEmpty()) return list
@@ -771,6 +905,7 @@ object TmdbTrending {
                         next = next.copy(providerUrls = details.providers, providersFetched = true)
                     }
                     if (!next.trailerChecked) next = next.copy(trailerKey = details.trailerKey, trailerChecked = true)
+                    if (next.genres.isBlank() && details.genres.isNotBlank()) next = next.copy(genres = details.genres)
                     if (next != cur) {
                         changed = true
                         cur = next
@@ -846,6 +981,7 @@ object TmdbTrending {
                     put("trakt_fetched_at", item.traktFetchedAt)
                     put("year", item.year)
                     put("original_language", item.originalLanguage)
+                    put("genres", item.genres)
                 },
             )
         }
@@ -888,6 +1024,7 @@ object TmdbTrending {
                     traktFetchedAt = obj.optLong("trakt_fetched_at", 0),
                     year = obj.optString("year", ""),
                     originalLanguage = obj.optString("original_language", ""),
+                    genres = obj.optString("genres", ""),
                 )
             }
             out
@@ -935,9 +1072,14 @@ internal object TrendingImages {
         }
     }
 
-    private fun http() = DefaultHttpDataSource.Factory()
+    private fun http(url: String = "") = DefaultHttpDataSource.Factory()
         .setConnectTimeoutMs(5_000)
         .setReadTimeoutMs(8_000)
+        .apply {
+            if (url.contains("doubanio.com")) {
+                setDefaultRequestProperties(mapOf("Referer" to DoubanChinaSource.DOUBAN_REFERER))
+            }
+        }
 
     fun isCached(url: String): Boolean {
         val cache = cache() ?: return false
@@ -950,7 +1092,7 @@ internal object TrendingImages {
         return runCatching {
             val source = CacheDataSource.Factory()
                 .setCache(cache)
-                .setUpstreamDataSourceFactory(http())
+                .setUpstreamDataSourceFactory(http(url))
                 .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache))
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
                 .createDataSource()
@@ -989,7 +1131,7 @@ internal object TrendingImages {
         runCatching {
             val writer = CacheDataSource.Factory()
                 .setCache(cache)
-                .setUpstreamDataSourceFactory(http())
+                .setUpstreamDataSourceFactory(http(url))
                 .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache))
             val spec = DataSpec.Builder().setUri(Uri.parse(url)).setKey(url).build()
             val cacheWriter = CacheWriter(writer.createDataSource(), spec, null, null)

@@ -21,6 +21,8 @@ class TvHomeApp : Application() {
         // Move re-fetchable files out of filesDir into cacheDir, before the
         // owners of the moved files init (see CacheMigration).
         runCatching { CacheMigration.run(this) }
+        com.acplus.tv.settings.AerialSettings.init(this)
+        com.acplus.tv.settings.BilibiliLogin.init(this)
         Wallpapers.init(this)
         TmdbTrending.init(this)
         Ratings.init(this)

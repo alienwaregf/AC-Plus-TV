@@ -48,9 +48,9 @@ object OmdbRatings {
         return runCatching {
             val isV4 = TmdbUtil.isV4Key(tmdbKey)
             val base = if (item.mediaType == "tv") {
-                "https://api.themoviedb.org/3/tv/${item.id}/external_ids"
+                "${TmdbUtil.apiBase()}/tv/${item.id}/external_ids"
             } else {
-                "https://api.themoviedb.org/3/movie/${item.id}/external_ids"
+                "${TmdbUtil.apiBase()}/movie/${item.id}/external_ids"
             }
             val url = base + if (isV4) "" else "?api_key=${URLEncoder.encode(tmdbKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection

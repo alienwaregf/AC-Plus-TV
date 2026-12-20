@@ -63,7 +63,7 @@ object QuickStore {
     private const val TAG = "QuickStore"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val apps: List<StoreAppSpec> = listOf(
+    private val globalApps: List<StoreAppSpec> = listOf(
         StoreAppSpec(
             id = "emotn_store",
             name = "Emotn Store",
@@ -84,7 +84,36 @@ object QuickStore {
         ),
     )
 
-    val storePackages: Set<String> = apps.mapTo(HashSet()) { it.packageName }
+    private fun isHisenseTv(): Boolean {
+        val m = "${Build.MANUFACTURER} ${Build.BRAND} ${Build.DEVICE}".lowercase()
+        return m.contains("hisense") || m.contains("vidda")
+    }
+
+    private val chinaApps: List<StoreAppSpec> = listOf(
+        StoreAppSpec(
+            id = "dangbei_market",
+            name = "当贝市场",
+            packageName = "com.dangbeimarket",
+            officialIconUrl = "https://jt.dangbei.net/newdangbei/softwares/dbsc.png",
+        ),
+        StoreAppSpec(
+            id = "shafa_market",
+            name = "沙发管家",
+            packageName = "com.shafa.helper",
+            officialIconUrl = "https://img.sfcdn.org/c3dec29df20d3b854ee0cba18743d20f2dadc987.png",
+        ),
+        StoreAppSpec(
+            id = "xiaocao_helper",
+            name = "小草助手",
+            packageName = if (isHisenseTv()) "xc.helper" else "app.yecao",
+            officialIconUrl = "https://yecao.app/assets/icon.png",
+        ),
+    )
+
+    val apps: List<StoreAppSpec>
+        get() = if (com.acplus.tv.settings.AerialSettings.isChinaMode) chinaApps else globalApps
+
+    val storePackages: Set<String> = (globalApps + chinaApps).mapTo(HashSet()) { it.packageName } + setOf("app.yecao", "xc.helper")
 
     val icons = mutableStateMapOf<String, Bitmap>()
     val officialVersions = mutableStateMapOf<String, String>()
@@ -125,6 +154,19 @@ object QuickStore {
     }
 
     private suspend fun loadIconAndMeta(app: Context, spec: StoreAppSpec) {
+        val bundledBmp = if (icons[spec.id] == null) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    app.assets.open("store_icons/${spec.id}.png").use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
+        if (bundledBmp != null) {
+            icons[spec.id] = bundledBmp
+        }
+
         val iconFile = File(File(app.cacheDir, "store_icons"), "${spec.id}_v2.png")
         if (icons[spec.id] == null && iconFile.isFile) {
             withContext(Dispatchers.IO) {
@@ -143,7 +185,7 @@ object QuickStore {
         }
 
         val iconUrl = meta?.iconUrl?.takeIf { it.isNotBlank() } ?: spec.officialIconUrl
-        if (icons[spec.id] == null || !iconFile.isFile) {
+        if (icons[spec.id] == null) {
             val bmp = withContext(Dispatchers.IO) {
                 runCatching { downloadIcon(iconUrl, iconFile) }
                     .onFailure { Log.w(TAG, "icon ${spec.id} failed: ${it.message}") }
@@ -272,6 +314,32 @@ object QuickStore {
             val ver = fileObj.optString("vername").trim()
             val iconUrl = data.optString("icon").trim().ifBlank { spec.officialIconUrl }
             ResolvedApp(version = ver, apkUrl = apkUrl, iconUrl = iconUrl)
+        }
+        "dangbei_market" -> {
+            val apkUrl = runCatching {
+                val html = httpGetString("https://www.dangbei.com/")
+                Regex("https?://[^\"'<>\\s]+dangbeimarket[^\"'<>\\s]*\\.apk", RegexOption.IGNORE_CASE)
+                    .find(html)?.value
+            }.getOrNull().orEmpty().ifBlank { "https://app.qingyingyong.net/update/dangbeimarket.apk" }
+            ResolvedApp(version = "", apkUrl = apkUrl, iconUrl = spec.officialIconUrl)
+        }
+        "shafa_market" -> {
+            val apkUrl = runCatching {
+                val html = httpGetString("https://www.shafa.com/")
+                Regex("https?://[^\"'<>\\s]+shafa[^\"'<>\\s]*\\.apk", RegexOption.IGNORE_CASE)
+                    .find(html)?.value
+            }.getOrNull().orEmpty().ifBlank { "https://yy.sfcdn.org/download/com.shafa.helper.apk" }
+            ResolvedApp(version = "", apkUrl = apkUrl, iconUrl = spec.officialIconUrl)
+        }
+        "xiaocao_helper" -> {
+            val hisense = isHisenseTv()
+            val fileName = if (hisense) "xiaocao_hisense.apk" else "xiaocao.apk"
+            val apkUrl = runCatching {
+                val html = httpGetString("https://yecao.app/download.html")
+                Regex("https?://[^\"'<>\\s]+$fileName", RegexOption.IGNORE_CASE)
+                    .find(html)?.value
+            }.getOrNull().orEmpty().ifBlank { "https://yecao.app/$fileName" }
+            ResolvedApp(version = "", apkUrl = apkUrl, iconUrl = spec.officialIconUrl)
         }
         else -> error("unknown store app: ${spec.id}")
     }

@@ -95,6 +95,53 @@ class PhoneServer private constructor(private val context: Context, private val 
                     onMain { AerialSettings.chooseFocusStyle(style) }
                     json(state())
                 }
+                session.method == Method.POST && path == "/api/region" -> {
+                    val mode = com.acplus.tv.settings.RegionMode.of(form(session)["mode"])
+                    Log.i(TAG, "POST /api/region -> ${mode.key}")
+                    onMain {
+                        AerialSettings.chooseRegionMode(mode)
+                        com.acplus.tv.store.QuickStore.refresh(context)
+                        TmdbTrending.onRegionModeChanged(forceRefresh = false)
+                        com.acplus.tv.tmdb.TmdbPosterWall.onRegionModeChanged()
+                    }
+                    json(state())
+                }
+                session.method == Method.POST && path == "/api/tmdb-proxy" -> {
+                    val f = form(session)
+                    onMain {
+                        f["apiProxy"]?.let { AerialSettings.chooseTmdbApiProxy(it) }
+                        f["imageProxy"]?.let { AerialSettings.chooseTmdbImageProxy(it) }
+                        if (!AerialSettings.isChinaMode) {
+                            TmdbTrending.onRegionModeChanged(forceRefresh = true)
+                        }
+                    }
+                    json(state())
+                }
+                session.method == Method.POST && path == "/api/bili/qr" -> {
+                    val qr = com.acplus.tv.settings.BilibiliLogin.createQrSync()
+                    if (qr != null) {
+                        json(JSONObject().put("ok", true).put("url", qr.url).put("key", qr.key))
+                    } else {
+                        json(JSONObject().put("ok", false))
+                    }
+                }
+                session.method == Method.POST && path == "/api/bili/poll" -> {
+                    val key = form(session)["key"].orEmpty().trim()
+                    val status = if (key.isBlank()) {
+                        com.acplus.tv.settings.BilibiliLogin.PollState.Error
+                    } else {
+                        com.acplus.tv.settings.BilibiliLogin.pollSync(key)
+                    }
+                    json(
+                        JSONObject()
+                            .put("state", status.name.lowercase())
+                            .put("loggedIn", com.acplus.tv.settings.BilibiliLogin.loggedIn),
+                    )
+                }
+                session.method == Method.POST && path == "/api/bili/logout" -> {
+                    com.acplus.tv.settings.BilibiliLogin.logout()
+                    json(state())
+                }
                 session.method == Method.POST && path == "/api/videos/send" -> video(session)
                 session.method == Method.POST && path == "/api/videos/delete" -> {
                     val removed = ScreensaverVideos.delete(context, form(session)["id"].orEmpty())
@@ -326,6 +373,8 @@ class PhoneServer private constructor(private val context: Context, private val 
                 val tmdbKey = Config.prefs(context).getString(TmdbTrending.KEY_TMDB_KEY, "").orEmpty()
                 put("keyMasked", if (tmdbKey.isEmpty()) "" else if (tmdbKey.length <= 4) "••••" else "••••" + tmdbKey.takeLast(4))
                 put("keySet", tmdbKey.isNotBlank())
+                put("apiProxy", AerialSettings.tmdbApiProxy)
+                put("imageProxy", AerialSettings.tmdbImageProxy)
             })
             .put("ratings", JSONObject().apply {
                 val prefs = Config.prefs(context)
@@ -336,6 +385,8 @@ class PhoneServer private constructor(private val context: Context, private val 
                 put("traktClientIdMasked", if (traktId.isEmpty()) "" else if (traktId.length <= 4) "••••" else "••••" + traktId.takeLast(4))
                 put("traktClientIdSet", traktId.isNotBlank())
             })
+            .put("regionMode", AerialSettings.regionMode.key)
+            .put("biliLoggedIn", com.acplus.tv.settings.BilibiliLogin.loggedIn)
             .put("slimming", JSONObject().apply {
                 val slim = Config.prefs(context)
                 put("label", slim.getString(SystemSlimmingActivity.KEY_LABEL, "") ?: "")

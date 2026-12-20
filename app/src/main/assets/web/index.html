@@ -344,12 +344,42 @@
 
 
 <section data-tab="more" hidden>
+  <h2>地区模式</h2>
+  <div class="list" id="regionMode" role="radiogroup" aria-label="地区模式">
+    <button class="item" role="radio" data-region="global"><span class="txt"><span>🌍 国际版</span><span class="sub">TMDB 资深影迷 + YouTube 预告片 + 海外应用市场</span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+    <button class="item" role="radio" data-region="china"><span class="txt"><span>🇨🇳 中国大陆版</span><span class="sub">豆瓣热门 20 部直连（高清剧照 + 预告片）+ 当贝 / 沙发 / 小草</span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+  </div>
+  <div id="chinaModeBox" hidden>
+    <p class="foot">中国大陆版全程国内直连，无需填写 TMDB / OMDb / Trakt Key，应用市场自动切换为当贝市场、沙发管家、小草助手（海信电视自动下载海信版）。</p>
+    <h2>预告片画质增强（可选）</h2>
+    <div class="list">
+      <div class="item">
+        <span class="txt">
+          <span>B 站账号登录</span>
+          <span class="sub" id="biliStatusSub">未登录 · 默认豆瓣 720p 官方预告</span>
+        </span>
+        <button type="button" class="link" id="biliLoginBtn">扫码解锁 1080p</button>
+        <button type="button" class="link" id="biliLogoutBtn" hidden>退出登录</button>
+      </div>
+      <div class="item" id="biliQrWrap" hidden style="flex-direction:column;align-items:center;gap:10px;padding:16px">
+        <img id="biliQrImg" alt="B站登录二维码" width="196" height="196" style="border-radius:12px;background:#fff;padding:8px">
+        <div id="biliQrHint" class="sub" style="text-align:center">使用 B 站 App 扫码确认（普通账号即可，无需大会员）</div>
+        <div style="display:flex;gap:14px;align-items:center">
+          <a id="biliQrLink" class="link" href="#" target="_blank" rel="noopener">手机直接打开确认 ↗</a>
+          <button type="button" class="link" id="biliQrCancelBtn">取消</button>
+        </div>
+      </div>
+    </div>
+    <p class="foot">凭据使用设备硬件密钥加密保存在电视本地，仅用于获取 B 站 1080p 官方预告片直链。</p>
+  </div>
+
   <h2 data-i18n="focus"></h2>
   <div class="list" id="focus" role="radiogroup" data-i18n-aria-label="focus">
     <button class="item" role="radio" data-style="high_contrast"><span class="txt"><span data-i18n="focus_high"></span><span class="sub" data-i18n="focus_hint_high"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
     <button class="item" role="radio" data-style="standard"><span class="txt"><span data-i18n="focus_standard"></span><span class="sub" data-i18n="focus_hint_standard"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
   </div>
 
+  <div id="globalMediaKeys">
   <h2 data-i18n="tmdb_h"></h2>
   <div class="list">
     <form class="item field" id="tmdbKeyForm">
@@ -365,8 +395,19 @@
       <input id="traktClientId" type="password" data-i18n-placeholder="trakt_key_ph" autocomplete="off">
       <button class="link" id="traktClientIdBtn" data-i18n="trakt_key_save"></button>
     </form>
+    <form class="item field" id="tmdbApiProxyForm">
+      <input id="tmdbApiProxy" type="url" placeholder="可选：TMDB API 代理地址（如 https://api.example.com）" autocomplete="off">
+      <button class="link" id="tmdbApiProxyBtn">保存</button>
+      <button type="button" class="link" id="tmdbApiProxyClearBtn" hidden>恢复默认</button>
+    </form>
+    <form class="item field" id="tmdbImageProxyForm">
+      <input id="tmdbImageProxy" type="url" placeholder="可选：TMDB 图片代理地址（如 https://img.example.com）" autocomplete="off">
+      <button class="link" id="tmdbImageProxyBtn">保存</button>
+      <button type="button" class="link" id="tmdbImageProxyClearBtn" hidden>恢复默认</button>
+    </form>
   </div>
-  <p class="foot"><span data-i18n="tmdb_credit"></span><br><span data-i18n="api_apply_links"></span><a class="link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB ↗</a> · <a class="link" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">OMDb ↗</a> · <a class="link" href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">Trakt ↗</a></p>
+  <p class="foot"><span data-i18n="tmdb_credit"></span><br>代理地址留空即使用 TMDB 官方默认地址（api.themoviedb.org / image.tmdb.org）。<br><span data-i18n="api_apply_links"></span><a class="link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB ↗</a> · <a class="link" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">OMDb ↗</a> · <a class="link" href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">Trakt ↗</a></p>
+  </div>
 
   <h2 data-i18n="this_tv"></h2>
   <div class="list">
@@ -2020,13 +2061,72 @@ function renderWeatherExtra() {
     $('#wxQwKey').placeholder = w.qweatherKeySet ? (w.qweatherKeyMasked || '') : t('wx_qw_key_ph');
     $('#wxQwHost').placeholder = (w.qweatherHostSet && w.qweatherHost) ? w.qweatherHost : t('wx_qw_host_ph');
   }
+  const rMode = state.regionMode === 'china' ? 'china' : 'global';
+  document.querySelectorAll('#regionMode button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.region === rMode)));
+  $('#globalMediaKeys').hidden = (rMode === 'china');
+  $('#chinaModeBox').hidden = (rMode !== 'china');
+  const biliOn = !!state.biliLoggedIn;
+  $('#biliStatusSub').textContent = biliOn ? '已登录 · 已解锁 B 站 1080p 官方预告' : '未登录 · 默认豆瓣 720p 官方预告';
+  $('#biliLoginBtn').hidden = biliOn;
+  $('#biliLogoutBtn').hidden = !biliOn;
+  if (biliOn) stopBiliQr();
   const tm = state.tmdb || {};
   $('#tmdbKey').placeholder = tm.keySet ? ('TMDB ' + (tm.keyMasked || '')) : t('tmdb_key_ph');
   $('#tmdbKeyClearBtn').hidden = !tm.keySet;
+  if (document.activeElement !== $('#tmdbApiProxy')) $('#tmdbApiProxy').value = tm.apiProxy || '';
+  $('#tmdbApiProxyClearBtn').hidden = !tm.apiProxy;
+  if (document.activeElement !== $('#tmdbImageProxy')) $('#tmdbImageProxy').value = tm.imageProxy || '';
+  $('#tmdbImageProxyClearBtn').hidden = !tm.imageProxy;
   const rt = state.ratings || {};
   $('#omdbKey').placeholder = rt.omdbKeySet ? ('OMDb ' + (rt.omdbKeyMasked || '')) : t('omdb_key_ph');
   $('#traktClientId').placeholder = rt.traktClientIdSet ? ('Trakt ' + (rt.traktClientIdMasked || '')) : t('trakt_key_ph');
 }
+document.querySelectorAll('#regionMode button').forEach(b => b.onclick = async () => {
+  try {
+    take(await api('api/region', { mode: b.dataset.region }));
+    toast(b.dataset.region === 'china' ? '已切换至中国大陆版' : '已切换至国际版');
+  } catch (err) { toast(t('toast_set_fail')); }
+});
+let biliPollTimer = null;
+function stopBiliQr() {
+  if (biliPollTimer) { clearInterval(biliPollTimer); biliPollTimer = null; }
+  const wrap = $('#biliQrWrap');
+  if (wrap) wrap.hidden = true;
+}
+$('#biliLoginBtn').onclick = async () => {
+  stopBiliQr();
+  try {
+    const res = await api('api/bili/qr', {});
+    if (!res || !res.ok || !res.url || !res.key) { toast('获取二维码失败，请稍后重试'); return; }
+    $('#biliQrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(res.url);
+    $('#biliQrLink').href = res.url;
+    $('#biliQrHint').textContent = '使用 B 站 App 扫码确认（普通账号即可，无需大会员）';
+    $('#biliQrWrap').hidden = false;
+    const key = res.key;
+    biliPollTimer = setInterval(async () => {
+      try {
+        const p = await api('api/bili/poll', { key });
+        if (p.state === 'scanned') {
+          $('#biliQrHint').textContent = '已扫码，请在手机 B 站上点击确认登录…';
+        } else if (p.state === 'success' || p.loggedIn) {
+          stopBiliQr();
+          take(await api('api/state'));
+          toast('B 站已登录，正在切换 1080p 预告片');
+        } else if (p.state === 'expired') {
+          clearInterval(biliPollTimer); biliPollTimer = null;
+          $('#biliQrHint').textContent = '二维码已过期，请点击上方按钮重新获取';
+        }
+      } catch (e) {}
+    }, 2000);
+  } catch (err) { toast('获取二维码失败'); }
+};
+$('#biliQrCancelBtn').onclick = () => stopBiliQr();
+$('#biliLogoutBtn').onclick = async () => {
+  try {
+    take(await api('api/bili/logout', {}));
+    toast('已退出 B 站登录，已切回豆瓣 720p 预告');
+  } catch (err) { toast(t('toast_set_fail')); }
+};
 $('#tmdbKeyForm').onsubmit = async e => {
   e.preventDefault();
   const key = $('#tmdbKey').value.trim(); if (!key) return;
@@ -2035,6 +2135,20 @@ $('#tmdbKeyForm').onsubmit = async e => {
 $('#tmdbKeyClearBtn').onclick = async () => {
   if (!confirm(t('confirm_tmdb_key_clear'))) return;
   try { take(await api('api/tmdb-key', { key: '' })); $('#tmdbKey').value = ''; toast(t('tmdb_key_cleared')); } catch (err) { toast(t('toast_set_fail')); }
+};
+$('#tmdbApiProxyForm').onsubmit = async e => {
+  e.preventDefault();
+  try { take(await api('api/tmdb-proxy', { apiProxy: $('#tmdbApiProxy').value.trim() })); toast('已保存 TMDB API 代理'); } catch (err) { toast(t('toast_set_fail')); }
+};
+$('#tmdbApiProxyClearBtn').onclick = async () => {
+  try { take(await api('api/tmdb-proxy', { apiProxy: '' })); toast('已恢复默认 TMDB API 地址'); } catch (err) { toast(t('toast_set_fail')); }
+};
+$('#tmdbImageProxyForm').onsubmit = async e => {
+  e.preventDefault();
+  try { take(await api('api/tmdb-proxy', { imageProxy: $('#tmdbImageProxy').value.trim() })); toast('已保存 TMDB 图片代理'); } catch (err) { toast(t('toast_set_fail')); }
+};
+$('#tmdbImageProxyClearBtn').onclick = async () => {
+  try { take(await api('api/tmdb-proxy', { imageProxy: '' })); toast('已恢复默认 TMDB 图片地址'); } catch (err) { toast(t('toast_set_fail')); }
 };
 $('#omdbKeyForm').onsubmit = async e => {
   e.preventDefault();

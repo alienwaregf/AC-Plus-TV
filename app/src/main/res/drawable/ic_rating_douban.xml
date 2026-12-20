@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Official Douban green (#00B51D) rounded square -->
+    <path
+        android:fillColor="#FF00B51D"
+        android:pathData="M5,1 L19,1 Q23,1 23,5 L23,19 Q23,23 19,23 L5,23 Q1,23 1,19 L1,5 Q1,1 5,1 Z" />
+    <!-- Top bar of 豆 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5.5,5.2 H18.5 V7.0 H5.5 Z" />
+    <!-- Middle 口 of 豆 (evenOdd cutout) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M6.8,8.8 H17.2 V14.4 H6.8 Z M8.7,10.5 V12.7 H15.3 V10.5 Z" />
+    <!-- Two legs under 口 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.0,14.6 H10.8 L11.4,17.1 H9.6 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M13.2,14.6 H15.0 L14.4,17.1 H12.6 Z" />
+    <!-- Bottom bar of 豆 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.8,17.1 H19.2 V19.0 H4.8 Z" />
+</vector>

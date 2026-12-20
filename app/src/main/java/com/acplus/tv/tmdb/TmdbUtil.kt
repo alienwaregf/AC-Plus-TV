@@ -65,4 +65,13 @@ object TmdbUtil {
      * Authorization header, v3 keys in the api_key query parameter.
      */
     fun isV4Key(key: String): Boolean = key.startsWith("eyJ")
+
+    fun apiBase(): String =
+        "${AerialSettings.tmdbApiProxy.ifBlank { "https://api.themoviedb.org" }}/3"
+
+    fun imageBase(size: String): String =
+        "${AerialSettings.tmdbImageProxy.ifBlank { "https://image.tmdb.org" }}/t/p/$size"
+
+    fun providerBase(): String =
+        "${AerialSettings.tmdbImageProxy.ifBlank { "https://media.themoviedb.org" }}/t/p/h60"
 }

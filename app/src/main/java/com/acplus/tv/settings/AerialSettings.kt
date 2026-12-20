@@ -15,6 +15,14 @@ import com.acplus.tv.wallpaper.AerialQuality
 import java.security.MessageDigest
 import java.util.Locale
 
+enum class RegionMode(val key: String) {
+    Global("global"), China("china");
+
+    companion object {
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Global
+    }
+}
+
 enum class FocusStyle(val key: String) {
     Standard("standard"), HighContrast("high_contrast");
 
@@ -89,6 +97,14 @@ object AerialSettings {
     private var chosenFocusStyle by mutableStateOf(FocusStyle.HighContrast)
 
     val focusStyle: FocusStyle get() = chosenFocusStyle
+
+    var regionMode by mutableStateOf(RegionMode.Global); private set
+
+    val isChinaMode: Boolean get() = regionMode == RegionMode.China
+
+    var tmdbApiProxy by mutableStateOf(""); private set
+
+    var tmdbImageProxy by mutableStateOf(""); private set
 
 
     var pinnedSources by mutableStateOf<Set<String>>(emptySet()); private set
@@ -172,6 +188,9 @@ object AerialSettings {
         val int: (String, Int) -> Int = { key, def -> runCatching { prefs.getInt(key, def) }.getOrDefault(def) }
         val strSet: (String) -> Set<String>? = { key -> runCatching { prefs.getStringSet(key, null)?.toSet() }.getOrNull() }
         chosenFocusStyle = FocusStyle.of(str("focus_style"))
+        regionMode = RegionMode.of(str("region_mode"))
+        tmdbApiProxy = normalizeProxy(str("tmdb_api_proxy").orEmpty(), "/3")
+        tmdbImageProxy = normalizeProxy(str("tmdb_image_proxy").orEmpty(), "/t/p")
         pinnedSources = strSet("pinned_sources") ?: emptySet()
         bootSource = str("boot_source")
         cecSwitch = bool("cec_switch", false)
@@ -213,6 +232,39 @@ object AerialSettings {
         bootSource = id
         bootApp = null
         save { putString("boot_source", id).remove("boot_app") }
+    }
+
+    fun chooseRegionMode(mode: RegionMode) {
+        if (regionMode == mode) return
+        regionMode = mode
+        save { putString("region_mode", mode.key) }
+    }
+
+    fun chooseTmdbApiProxy(raw: String) {
+        val clean = normalizeProxy(raw, "/3")
+        if (tmdbApiProxy == clean) return
+        tmdbApiProxy = clean
+        save { putString("tmdb_api_proxy", clean) }
+    }
+
+    fun chooseTmdbImageProxy(raw: String) {
+        val clean = normalizeProxy(raw, "/t/p")
+        if (tmdbImageProxy == clean) return
+        tmdbImageProxy = clean
+        save { putString("tmdb_image_proxy", clean) }
+    }
+
+    private fun normalizeProxy(raw: String, stripSuffix: String): String {
+        var s = raw.trim()
+        if (s.isEmpty()) return ""
+        if (!s.startsWith("http://", ignoreCase = true) && !s.startsWith("https://", ignoreCase = true)) {
+            s = "https://$s"
+        }
+        s = s.trimEnd('/')
+        if (s.endsWith(stripSuffix, ignoreCase = true)) {
+            s = s.dropLast(stripSuffix.length).trimEnd('/')
+        }
+        return s
     }
 
     fun chooseCecSwitch(on: Boolean) {

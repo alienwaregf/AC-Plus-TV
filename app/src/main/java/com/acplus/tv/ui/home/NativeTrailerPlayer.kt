@@ -109,8 +109,41 @@ internal fun NativeTrailerPlayer(
         tv.setTransform(matrix)
     }
 
-    // Extract YouTube direct streams off the main thread.
+    // Extract YouTube direct streams off the main thread (or resolve direct China-mode MP4 streams).
     LaunchedEffect(trailerKey, originalLanguage) {
+        if (trailerKey.startsWith("cn:") || trailerKey.startsWith("url:") || trailerKey.startsWith("bili:") || trailerKey.startsWith("douban:")) {
+            val direct = withContext(Dispatchers.IO) {
+                com.acplus.tv.tmdb.DoubanChinaSource.resolvePlayableTrailer(trailerKey)
+            }
+            if (direct == null) {
+                Log.w(NATIVE_TAG, "china trailer resolve failed key=$trailerKey")
+                latestFailed.value()
+                return@LaunchedEffect
+            }
+            Log.d(NATIVE_TAG, "china direct stream key=$trailerKey")
+            val headers = HashMap<String, String>()
+            if (direct.referer.isNotBlank()) headers["Referer"] = direct.referer
+            if (direct.cookie.isNotBlank()) headers["Cookie"] = direct.cookie
+            val dsFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent(direct.userAgent)
+                .setDefaultRequestProperties(headers)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(8_000)
+                .setReadTimeoutMs(10_000)
+            val progFactory = ProgressiveMediaSource.Factory(dsFactory)
+            val videoSource = progFactory.createMediaSource(MediaItem.fromUri(Uri.parse(direct.url)))
+            val mediaSource = if (direct.audioUrl.isNotBlank()) {
+                val audioSource = progFactory.createMediaSource(MediaItem.fromUri(Uri.parse(direct.audioUrl)))
+                MergingMediaSource(videoSource, audioSource)
+            } else {
+                videoSource
+            }
+            exoPlayer.setMediaSource(mediaSource)
+            exoPlayer.volume = if (muted) 0f else 1f
+            exoPlayer.playWhenReady = !paused && !backgrounded
+            exoPlayer.prepare()
+            return@LaunchedEffect
+        }
         Log.d(NATIVE_TAG, "extract start key=$trailerKey origLang=$originalLanguage")
         val extracted = withContext(Dispatchers.IO) {
             YouTubeExtractor.extract(trailerKey, originalLanguage)

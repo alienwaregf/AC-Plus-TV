@@ -214,6 +214,12 @@ fun HeroInfo(
                             style = Type.Caption.copy(color = Palette.Label, shadow = HeroTextShadow),
                         )
                     }
+                    if (item.genres.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        BasicText("·", style = metaStyle)
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(item.genres, style = metaStyle)
+                    }
                     Spacer(Modifier.width(8.dp))
                     BasicText("·", style = metaStyle)
                     Spacer(Modifier.width(8.dp))
@@ -223,9 +229,17 @@ fun HeroInfo(
                         BasicText("·", style = metaStyle)
                         Spacer(Modifier.width(8.dp))
                     }
-                    HeroRatingIcon(R.drawable.ic_rating_tmdb)
-                    Spacer(Modifier.width(4.dp))
-                    BasicText(formatRating(item.voteAverage), style = metaStyle)
+                    if (com.acplus.tv.settings.AerialSettings.isChinaMode) {
+                        if (item.voteAverage > 0.0) {
+                            HeroRatingIcon(R.drawable.ic_rating_douban)
+                            Spacer(Modifier.width(4.dp))
+                            BasicText(formatRating(item.voteAverage), style = metaStyle)
+                        }
+                    } else {
+                        HeroRatingIcon(R.drawable.ic_rating_tmdb)
+                        Spacer(Modifier.width(4.dp))
+                        BasicText(formatRating(item.voteAverage), style = metaStyle)
+                    }
                     val imdb = item.imdbRating
                     if (imdb.isNotBlank()) {
                         Spacer(Modifier.width(8.dp))
