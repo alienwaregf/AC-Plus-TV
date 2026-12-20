@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="description" content="Aeria-CleanYourTV — Aerial 的干净桌面 × CleanYourTV 的系统瘦身，二合一的 Android TV 桌面。无广告、无推荐流，带 Top Shelf、资深影迷轮播与航拍壁纸。" />
+<link rel="icon" href="data:," />
+<title>Aeria-CleanYourTV · 干净，是电视该有的样子</title>
+<style>
+  :root{
+    --bg:#000; --bg2:#0a0a0d; --panel:#101014; --line:rgba(255,255,255,.09);
+    --text:#f5f5f7; --muted:#a7a7ad; --faint:#6e6e76;
+    --blue:#2997ff; --blue-dark:#147ce5;
+    --radius:22px;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);-webkit-font-smoothing:antialiased;line-height:1.6}
+  img{display:block;max-width:100%}
+  a{color:var(--blue);text-decoration:none}
+  button{font-family:inherit;cursor:pointer;min-height:2.75rem}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+  /* ---------- nav ---------- */
+  header{position:sticky;top:0;z-index:50;background:rgba(0,0,0,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:26px;height:56px;max-width:1120px;margin:0 auto;padding:0 24px}
+  .brand{display:flex;align-items:center;gap:9px;color:var(--text);font-weight:700;font-size:17px;letter-spacing:.2px;white-space:nowrap}
+  .brand .mark{width:24px;height:24px;border-radius:7px;background:linear-gradient(160deg,#57c7f2,#2f6bff 60%,#7a4fe0);display:grid;place-items:center;flex:none}
+  .brand .mark svg{width:15px;height:15px}
+  .brand small{font-weight:500;color:var(--muted);font-size:13px}
+  .nav nav{display:flex;gap:22px;margin-left:auto}
+  .nav nav a{color:#d6d6da;font-size:13.5px;padding:10px 2px;white-space:nowrap}
+  .nav nav a:hover{color:#fff}
+  .lang-btn{background:transparent;border:0;color:#d6d6da;font-size:13.5px;padding:10px 8px;white-space:nowrap}
+  .lang-btn:hover{color:#fff}
+  .cta{background:var(--blue);color:#fff;border:0;border-radius:999px;padding:0 18px;font-size:14px;font-weight:600;min-height:2.25rem}
+  .cta:hover{background:var(--blue-dark)}
+  @media (max-width:860px){ .nav nav{display:none} .lang-btn{margin-left:auto} }
+
+  /* ---------- hero ---------- */
+  .hero{text-align:center;padding:84px 0 0}
+  .eyebrow{color:var(--muted);font-weight:600;font-size:17px;letter-spacing:.4px}
+  .hero h1{font-size:clamp(52px,9vw,104px);line-height:1.04;margin:14px 0 18px;font-weight:800;letter-spacing:-1.5px}
+  .hero h1 .thin{display:block;font-size:clamp(21px,3.4vw,32px);font-weight:600;letter-spacing:2px;color:var(--muted);margin-top:10px}
+  .hero .sub{max-width:720px;margin:0 auto;color:var(--muted);font-size:clamp(17px,2.4vw,21px);line-height:1.65}
+  .hero .sub strong{color:var(--text)}
+  .hero-btns{display:flex;gap:14px;justify-content:center;margin:34px 0 54px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;font-size:16px;font-weight:600;padding:0 30px;min-height:3.25rem}
+  .btn-blue{background:var(--blue);color:#fff}
+  .btn-blue:hover{background:var(--blue-dark)}
+  .btn-ghost{border:1px solid rgba(41,151,255,.55);color:var(--blue);background:transparent}
+  .btn-ghost:hover{background:rgba(41,151,255,.1)}
+
+  /* ---------- TV frame mock ---------- */
+  .tv{position:relative;border-radius:26px;overflow:hidden;border:1px solid rgba(255,255,255,.14);box-shadow:0 40px 120px rgba(41,120,255,.14),0 18px 50px rgba(0,0,0,.7);aspect-ratio:16/9;background:#111;text-align:left}
+  .tv .bgimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .9s ease}
+  .tv .bgimg.on{opacity:1}
+  .tv .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,0) 34%,rgba(0,0,0,0) 55%,rgba(0,0,0,.42))}
+  .tv .clockbox{position:absolute;top:7%;left:5.5%;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.45)}
+  .tv .clockbox .date{font-size:clamp(11px,1.7vw,17px);font-weight:600;letter-spacing:.5px}
+  .tv .clockbox .time{font-size:clamp(38px,7.2vw,84px);font-weight:800;line-height:1.05;letter-spacing:-1px}
+  .tv .clockbox .wx{font-size:clamp(11px,1.7vw,16px);font-weight:500;margin-top:2px}
+  .tv .net{position:absolute;top:6.5%;right:5%;display:flex;gap:8px;align-items:center;opacity:.92}
+  .tv .net svg{width:clamp(14px,2vw,20px);height:clamp(14px,2vw,20px)}
+  .dock{position:absolute;left:4%;right:4%;bottom:5.5%;display:flex;gap:2.2%;padding:2.2% 2.4%;border-radius:18px;background:rgba(22,24,30,.38);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14)}
+  .tile{flex:1;border:0;border-radius:12px;aspect-ratio:16/10.2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#fff;font-weight:700;font-size:clamp(9px,1.5vw,15px);padding:4px;transition:transform .35s ease,box-shadow .35s ease;position:relative;text-align:center;line-height:1.25}
+  .tile small{font-weight:500;font-size:.72em;opacity:.85}
+  .tile.focus{transform:translateY(-7%) scale(1.045);box-shadow:0 0 0 2.5px #fff,0 16px 30px rgba(0,0,0,.5)}
+  .t-hdmi{background:linear-gradient(150deg,#2b4a7a,#16283f)}
+  .t-yt{background:linear-gradient(150deg,#e8e8ec,#c9c9d2);color:#d21f26}
+  .t-nf{background:#141414;color:#e50914;letter-spacing:.5px}
+  .t-emby{background:linear-gradient(150deg,#52b54b,#2e7d32)}
+  .t-set{background:linear-gradient(150deg,#5a5f6b,#33363e)}
+  .hero-note{text-align:center;color:var(--faint);font-size:13.5px;margin:20px 0 0}
+  .hero-note b{color:var(--muted);font-weight:600}
+
+  /* ---------- three styles showcase ---------- */
+  .tv .kbimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .kenburns{animation:kb 26s ease-in-out infinite alternate}
+  @keyframes kb{from{transform:scale(1.03) translate(0,0)}to{transform:scale(1.15) translate(-1.6%,1.6%)}}
+  .cine-slide{position:absolute;inset:0;opacity:0;transition:opacity 1.1s ease}
+  .cine-slide.on{opacity:1}
+  .cine-slide>img{width:100%;height:100%;object-fit:cover}
+  .follow-tag{position:absolute;top:6.5%;right:5%;background:rgba(15,15,20,.55);border:1px solid rgba(255,255,255,.25);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;border-radius:999px;padding:4px 12px;font-size:clamp(10px,1.4vw,13px);font-weight:600}
+  .style-note{text-align:center;color:var(--faint);font-size:13.5px;margin:14px 0 0}
+  .style-note b{color:var(--muted);font-weight:600}
+
+  /* ---------- before / after comparison slider ---------- */
+  .cmp{--pos:50%;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+  .cmp-layer{position:absolute;inset:0;overflow:hidden}
+  .cmp-clean{clip-path:inset(0 calc(100% - var(--pos)) 0 0);-webkit-clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+  .cmp-line{position:absolute;top:0;bottom:0;left:var(--pos);width:2px;background:#fff;transform:translateX(-50%);box-shadow:0 0 14px rgba(0,0,0,.5);pointer-events:none;z-index:5}
+  .cmp-handle{position:absolute;top:50%;left:var(--pos);transform:translate(-50%,-50%);width:52px;height:52px;min-height:0;border-radius:50%;background:#fff;border:0;display:grid;place-items:center;box-shadow:0 6px 24px rgba(0,0,0,.55);cursor:ew-resize;padding:0;z-index:6}
+  .cmp-handle svg{width:26px;height:26px}
+  .cmp-handle:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+  .cmp-tag{position:absolute;top:4.5%;z-index:4;background:rgba(12,12,16,.62);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;border-radius:999px;padding:4px 12px;font-size:clamp(10px,1.4vw,13px);font-weight:700;pointer-events:none;white-space:nowrap}
+  .cmp-tag-l{left:4%}
+  .cmp-tag-r{right:4%}
+  .stock{background:#141519;display:flex;flex-direction:column;padding:3% 4% 3.4%}
+  .stock-bar{display:flex;align-items:center;gap:12px;color:#e8e8ec;font-size:clamp(9px,1.3vw,13px);white-space:nowrap}
+  .stock-bar .logo{font-weight:800;letter-spacing:1.5px;color:#fff;font-size:1.15em}
+  .stock-bar .cats{display:flex;gap:10px;color:#a9a9b2}
+  .stock-bar .meta{margin-left:auto;display:flex;gap:9px;align-items:center;color:#d6d6da}
+  .stock-bar .meta svg{width:clamp(11px,1.6vw,17px);height:clamp(11px,1.6vw,17px)}
+  @media (max-width:640px){ .stock-bar .cats{display:none} }
+  .stock-hero{position:relative;border-radius:10px;overflow:hidden;margin-top:2%;flex:0 0 33%}
+  .stock-hero img{width:100%;height:100%;object-fit:cover}
+  .stock-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.55),rgba(0,0,0,0) 55%)}
+  .stock-hero .ttl{position:absolute;left:4%;bottom:7%;z-index:2;color:#fff;font-weight:800;font-size:clamp(13px,2.3vw,25px);letter-spacing:1px;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+  .stock-hero .htag{position:absolute;top:6%;right:3%;z-index:2;background:#e8a33d;color:#231a08;font-size:clamp(8px,1.1vw,11px);font-weight:800;border-radius:5px;padding:2px 7px}
+  .posters{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:2%}
+  .poster{position:relative;border-radius:8px;overflow:hidden;aspect-ratio:16/9.2;background:#222}
+  .poster img{width:100%;height:100%;object-fit:cover}
+  .poster::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.5),rgba(0,0,0,0) 55%)}
+  .poster .pt{position:absolute;left:6%;bottom:5%;z-index:2;color:#fff;font-size:clamp(8px,1.25vw,13px);font-weight:700;text-shadow:0 1px 6px rgba(0,0,0,.85);white-space:nowrap}
+  .poster .pb{position:absolute;top:5%;right:5%;z-index:2;font-size:clamp(7px,1vw,10.5px);font-weight:800;border-radius:4px;padding:1px 5px;color:#fff;white-space:nowrap}
+  .pb.g{background:#37b24d}.pb.o{background:#e8590c}.pb.v{background:#a87f14}
+  @media (prefers-reduced-motion:reduce){ .kenburns{animation:none} .cine-slide{transition:none} }
+
+  /* ---------- sections ---------- */
+  section{padding:110px 0}
+  .band{background:var(--bg2)}
+  .big-center{text-align:center;max-width:820px;margin:0 auto}
+  .big-center h2{font-size:clamp(36px,5.6vw,58px);line-height:1.16;margin:0 0 16px;font-weight:800;letter-spacing:-.8px}
+  .big-center p{color:var(--muted);font-size:clamp(16px,2.2vw,20px);margin:0}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center;margin-top:96px}
+  .row:first-child{margin-top:0}
+  .row.flip .txt{order:2}
+  @media (max-width:820px){ .row{grid-template-columns:1fr;gap:28px;margin-top:72px} .row.flip .txt{order:0} section{padding:76px 0} }
+  .kicker{color:var(--blue);font-weight:700;font-size:14.5px;letter-spacing:.6px;margin:0 0 10px}
+  .kicker.gray{color:var(--faint)}
+  .txt h3{font-size:clamp(28px,4vw,42px);line-height:1.22;margin:0 0 16px;font-weight:800;letter-spacing:-.5px}
+  .txt p{color:var(--muted);font-size:16.5px;margin:0 0 12px}
+  .txt p strong{color:var(--text)}
+  .shot{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);position:relative;background:#111}
+  .shot img{width:100%;height:100%;object-fit:cover;aspect-ratio:16/10}
+  .shot.tall img{aspect-ratio:16/11}
+
+  /* trending mock overlay */
+  .trend-ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:6%;background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,0) 55%),linear-gradient(0deg,rgba(0,0,0,.55),rgba(0,0,0,0) 46%)}
+  .trend-ui .ttl{font-size:clamp(20px,3.4vw,36px);font-weight:800;letter-spacing:2px;color:#fff}
+  .badges{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+  .chip{display:inline-flex;align-items:center;gap:5px;background:rgba(20,20,24,.66);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px);color:#fff;border-radius:8px;padding:3px 9px;font-size:clamp(10px,1.4vw,13px);font-weight:600}
+  .chip .dot{width:7px;height:7px;border-radius:2px;background:var(--blue);display:inline-block}
+  .chip.imdb b{color:#f5c518}.chip.rt b{color:#fa320a}.chip.trakt b{color:#ed1c24}
+  .trend-ui .ov{color:rgba(255,255,255,.82);font-size:clamp(11px,1.6vw,14.5px);max-width:88%;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .dots{display:flex;gap:6px;margin-top:12px}
+  .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}
+  .dots i.on{background:#fff;width:20px;border-radius:4px}
+
+  /* weather card */
+  .wxcard{background:linear-gradient(165deg,#182233,#0d1420);border:1px solid var(--line);border-radius:var(--radius);padding:30px 30px 24px}
+  .wxcard .city{color:var(--muted);font-size:14px;font-weight:600}
+  .wxcard .now{display:flex;align-items:baseline;gap:12px;margin:4px 0 2px}
+  .wxcard .now .big{font-size:52px;font-weight:800;line-height:1}
+  .wxcard .now .cond{font-size:19px;font-weight:600}
+  .wxcard .alert{display:inline-block;margin:10px 0 4px;background:rgba(250,180,30,.14);border:1px solid rgba(250,180,30,.4);color:#ffd76a;border-radius:8px;padding:3px 10px;font-size:13px;font-weight:600}
+  .wxrows{margin-top:14px;border-top:1px solid var(--line)}
+  .wxrows div{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:15px;color:var(--muted)}
+  .wxrows div b{color:var(--text);font-weight:600}
+  .wxrows div span:last-child{white-space:nowrap}
+
+  /* phone mock */
+  .phone{width:min(300px,80vw);margin:0 auto;border-radius:38px;border:1px solid rgba(255,255,255,.2);background:#0c0c10;padding:12px;box-shadow:0 30px 70px rgba(0,0,0,.6)}
+  .phone .scr{background:#f4f4f6;color:#111;border-radius:28px;padding:18px 16px 14px;min-height:430px}
+  .phone h4{margin:0;font-size:19px}
+  .phone .dev{color:#8a8a92;font-size:11.5px;margin:1px 0 12px}
+  .pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+  .pgrid i{border-radius:11px;aspect-ratio:1.25;display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:700;color:#fff;padding:2px;text-align:center;line-height:1.2}
+  .phone .hint{color:#6d6d75;font-size:11px;line-height:1.55;margin:12px 0 0}
+  .phone .tabs{display:flex;justify-content:space-around;border-top:1px solid #e2e2e7;margin-top:14px;padding-top:10px;font-size:11px;color:#8a8a92}
+  .phone .tabs b{color:var(--blue)}
+
+  /* duo cards */
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:96px}
+  @media (max-width:820px){.duo{grid-template-columns:1fr;margin-top:72px}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:34px 32px}
+  .card h3{margin:0 0 12px;font-size:clamp(22px,3vw,28px);font-weight:800;letter-spacing:-.3px}
+  .card p{color:var(--muted);margin:0 0 10px;font-size:16px}
+  .card p strong{color:var(--text)}
+
+  /* guard trio */
+  .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:56px;text-align:left}
+  @media (max-width:820px){.trio{grid-template-columns:1fr}}
+  .trio .card h3{font-size:20px}
+  .trio .card p{font-size:15px;margin:0}
+
+  /* gallery */
+  .gallery{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:52px}
+  @media (max-width:820px){.gallery{grid-template-columns:1fr}}
+  .gallery figure{margin:0}
+  .gallery .shot img{aspect-ratio:16/9.5}
+  .gallery figcaption{text-align:center;color:var(--faint);font-size:14px;margin-top:12px}
+
+  /* steps */
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:56px;text-align:left}
+  @media (max-width:820px){.steps{grid-template-columns:1fr}}
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:30px 28px}
+  .step .n{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;font-size:16px;margin-bottom:14px}
+  .step h3{margin:0 0 8px;font-size:19px}
+  .step p{color:var(--muted);font-size:15px;margin:0}
+  .dl-btns{display:flex;gap:14px;justify-content:center;margin-top:44px;flex-wrap:wrap}
+
+  /* faq */
+  .faq{max-width:820px;margin:52px auto 0;text-align:left}
+  details{border-bottom:1px solid var(--line)}
+  details:first-child{border-top:1px solid var(--line)}
+  summary{cursor:pointer;padding:20px 4px;font-size:17px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px;align-items:center;min-height:3rem}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";color:var(--faint);font-size:22px;font-weight:400;flex:none}
+  details[open ] summary::after{content:"–"}
+  details p{color:var(--muted);margin:0 4px;padding:0 0 20px;font-size:15.5px}
+
+  footer{border-top:1px solid var(--line);padding:52px 0 60px;background:var(--bg2)}
+  .foot{display:flex;flex-wrap:wrap;gap:14px 34px;align-items:flex-start;justify-content:space-between}
+  footer p{color:var(--faint);font-size:13.5px;margin:6px 0 0;max-width:560px}
+  .flinks{display:flex;flex-direction:column;gap:8px;font-size:14px}
+  .flinks span{color:var(--faint);font-size:12.5px;letter-spacing:.5px;font-weight:700}
+  @media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} .tv .bgimg{transition:none} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="nav">
+    <a class="brand" href="#top" aria-label="Aeria-CleanYourTV">
+      <span class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M3 16c3-5.5 6-8.5 9-8.5S18 10.5 21 16" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></span>
+      Aeria <small>CleanYourTV</small>
+    </a>
+    <nav>
+      <a href="#styles" data-zh="三种风格" data-en="Three styles">三种风格</a>
+      <a href="#features" data-zh="功能" data-en="Features">功能</a>
+      <a href="#topshelf" data-zh="Top Shelf" data-en="Top Shelf">Top Shelf</a>
+      <a href="#cinephile" data-zh="资深影迷" data-en="Cinephile">资深影迷</a>
+      <a href="#wallpaper" data-zh="壁纸与屏保" data-en="Wallpaper">壁纸与屏保</a>
+      <a href="#install" data-zh="安装" data-en="Install">安装</a>
+      <a href="#faq" data-zh="常见问题" data-en="FAQ">常见问题</a>
+    </nav>
+    <button class="lang-btn" id="langBtn" type="button" aria-label="Switch language">EN</button>
+    <button class="cta" type="button" onclick="document.getElementById('install').scrollIntoView({behavior:'smooth'})" data-zh="下载" data-en="Download">下载</button>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- HERO -->
+  <div class="hero wrap">
+    <p class="eyebrow" data-zh="开源 · 免费 · 无广告" data-en="Open source · Free · No ads">开源 · 免费 · 无广告</p>
+    <h1>Aeria-CleanYourTV
+      <span class="thin" data-zh="干净，是电视该有的样子" data-en="YOUR TV, THE WAY IT SHOULD BE">干净，是电视该有的样子</span>
+    </h1>
+    <p class="sub" data-zh="Aerial 的干净桌面，和 CleanYourTV 的系统瘦身，合进同一个 App。没有广告，没有推荐流——打开电视，只有壁纸、天气，和你常用的 App。" data-en="Aerial's calm home screen and CleanYourTV's debloating, fused into one app. No ads, no recommendation feeds — turn on the TV and you get your wallpaper, the weather, and the apps you actually use.">Aerial 的干净桌面，和 CleanYourTV 的系统瘦身，合进<strong>同一个 App</strong>。没有广告，没有推荐流——打开电视，只有壁纸、天气，和你常用的 App。</p>
+    <div class="hero-btns">
+      <a class="btn btn-blue" href="/dl/ACPlus-TV-Launcher.apk" data-zh="立即下载 APK" data-en="Download APK">立即下载 APK</a>
+      <a class="btn btn-ghost" href="#install" data-zh="安装指南 ›" data-en="Install guide ›">安装指南 ›</a>
+    </div>
+    <p id="heroMeta" style="margin-top:14px;font-size:13.5px;color:var(--faint);letter-spacing:0.01em"></p>
+
+    <div class="tv" id="heroTv" role="img" aria-label="Aeria-CleanYourTV 主屏幕示意：航拍壁纸、时钟天气与玻璃底板上的 App">
+      <img class="bgimg on" src="assets/media_01.jpg" alt="" />
+      <img class="bgimg" src="assets/media_02.jpg" alt="" loading="lazy" />
+      <img class="bgimg" src="assets/media_03.jpg" alt="" loading="lazy" />
+      <img class="bgimg" src="assets/media_04.jpg" alt="" loading="lazy" />
+      <img class="bgimg" src="assets/media_05.jpg" alt="" loading="lazy" />
+      <div class="shade"></div>
+      <div class="clockbox">
+        <div class="date" data-zh="11月19日 星期四" data-en="Thursday, Nov 19">11月19日 星期四</div>
+        <div class="time">23:56</div>
+        <div class="wx" data-zh="☁ 17° · 阴 · 最高 19° 最低 15°" data-en="☁ 17° · Overcast · H 19° L 15°">☁ 17° · 阴 · 最高 19° 最低 15°</div>
+      </div>
+      <div class="net" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10.5 10.5 0 0 1 13 0M8.6 16a6 6 0 0 1 6.8 0"/><circle cx="12" cy="19.4" r="1.3" fill="#fff" stroke="none"/></svg>
+      </div>
+      <div class="dock" id="heroDock">
+        <button class="tile t-hdmi focus" type="button">HDMI 1<small data-zh="信号源" data-en="Input">信号源</small></button>
+        <button class="tile t-yt" type="button">YouTube</button>
+        <button class="tile t-nf" type="button">NETFLIX</button>
+        <button class="tile t-emby" type="button">Emby<small data-zh="私人影院" data-en="Media library">私人影院</small></button>
+        <button class="tile t-set" type="button">⚙<small data-zh="设置" data-en="Settings">设置</small></button>
+      </div>
+    </div>
+    <p class="hero-note"><b data-zh="点一点底板上的 App" data-en="Try the dock">点一点底板上的 App</b><span data-zh=" —— 焦点停在哪个 App 上，背景就跟着它走。这正是第一排的焦点背景。" data-en=" — whichever app holds focus, the backdrop follows it. That's the first row's focus background, live."> —— 焦点停在哪个 App 上，背景就跟着它走。这正是第一排的焦点背景。</span></p>
+  </div>
+
+  <!-- THREE STYLES -->
+  <section class="band" id="styles">
+    <div class="wrap">
+      <div class="big-center reveal">
+        <h2 data-zh="一个桌面，三种性格。" data-en="One home screen, three personalities.">一个桌面，三种性格。</h2>
+        <p data-zh="航拍、资深影迷、跟随 App——不是三套皮肤，是三种完全不同的桌面气质。在壁纸设置里随时切换，换一种，心情也跟着换。" data-en="Aerial, Cinephile and Follow-the-App aren't three skins — they're three different temperaments for the same home screen. Switch anytime in the wallpaper settings; change the style, change the mood.">航拍、资深影迷、跟随 App——不是三套皮肤，是三种完全不同的桌面气质。在壁纸设置里随时切换，换一种，心情也跟着换。</p>
+      </div>
+
+      <div class="row reveal">
+        <div>
+          <div class="tv" role="img" aria-label="航拍风格示意：云海航拍画面全屏缓缓漂移，玻璃底板浮在画面上">
+            <img class="kbimg kenburns" src="assets/media_06.jpg" alt="" loading="lazy" />
+            <div class="shade"></div>
+            <div class="clockbox">
+              <div class="date" data-zh="11月19日 星期四" data-en="Thursday, Nov 19">11月19日 星期四</div>
+              <div class="time">23:56</div>
+              <div class="wx" data-zh="☁ 17° · 阴" data-en="☁ 17° · Overcast">☁ 17° · 阴</div>
+            </div>
+            <div class="dock" aria-hidden="true">
+              <div class="tile t-hdmi focus">HDMI 1<small data-zh="信号源" data-en="Input">信号源</small></div>
+              <div class="tile t-yt">YouTube</div>
+              <div class="tile t-nf">NETFLIX</div>
+              <div class="tile t-emby">Emby<small data-zh="私人影院" data-en="Media library">私人影院</small></div>
+              <div class="tile t-set">⚙<small data-zh="设置" data-en="Settings">设置</small></div>
+            </div>
+          </div>
+          <p class="style-note" data-zh="航拍影片全屏播放中 · 云海" data-en="Aerial film playing full-screen · Sea of clouds">航拍影片全屏播放中 · 云海</p>
+        </div>
+        <div class="txt">
+          <p class="kicker" data-zh="风格 01 · 航拍" data-en="Style 01 · Aerial">风格 01 · 航拍</p>
+          <h3 data-zh="飘在云端，安安静静。" data-en="Drifting above the clouds.">飘在云端，安安静静。</h3>
+          <p data-zh="Apple TV 的航拍影片全屏缓缓流动——云海、梯田、海岸、城市夜空。玻璃底板浮在画面之上，左上角只有时钟和天气，别的什么都不抢镜。" data-en="Apple TV's aerial films drift full-screen — cloud seas, terraced hills, coastlines, city nights. The glass dock floats over the picture; the top-left holds only the clock and weather, and nothing else competes for attention.">Apple TV 的航拍影片全屏缓缓流动——云海、梯田、海岸、城市夜空。玻璃底板浮在画面之上，左上角只有时钟和天气，别的什么都不抢镜。</p>
+          <p data-zh="适合把电视当作客厅的一扇窗：不看节目的时候，它就是风景本身。" data-en="For treating the TV as a window in the room: when nothing is playing, it simply is the view.">适合把电视当作客厅的一扇窗：不看节目的时候，它就是风景本身。</p>
+        </div>
+      </div>
+
+      <div class="row flip reveal">
+        <div>
+          <div class="tv" id="cineTv" role="img" aria-label="资深影迷风格示意：TMDB 今日趋势全屏剧照轮播，带作品标志与四家评分">
+            <div class="cine-slide on">
+              <img src="assets/media_07.jpg" alt="" loading="lazy" />
+              <div class="trend-ui" aria-hidden="true">
+                <div class="ttl" data-zh="沙 丘 之 上" data-en="BEYOND THE DUNES">沙 丘 之 上</div>
+                <div class="badges">
+                  <span class="chip" data-zh="电影" data-en="Movie">电影</span>
+                  <span class="chip"><span class="dot"></span>TMDB <b>8.7</b></span>
+                  <span class="chip imdb">IMDb <b>8.6</b></span>
+                  <span class="chip rt">🍅 <b>94%</b></span>
+                  <span class="chip trakt">Trakt <b>89%</b></span>
+                </div>
+                <p class="ov" data-zh="沙漠深处，一支驼队正穿过无人之境。" data-en="A caravan crosses the deep desert, far from any road.">沙漠深处，一支驼队正穿过无人之境。</p>
+                <div class="dots"><i class="on"></i><i></i></div>
+              </div>
+            </div>
+            <div class="cine-slide">
+              <img src="assets/media_08.jpg" alt="" loading="lazy" />
+              <div class="trend-ui" aria-hidden="true">
+                <div class="ttl" data-zh="城 市 之 光" data-en="CITY OF LIGHTS">城 市 之 光</div>
+                <div class="badges">
+                  <span class="chip" data-zh="剧集" data-en="Series">剧集</span>
+                  <span class="chip"><span class="dot"></span>TMDB <b>8.9</b></span>
+                  <span class="chip imdb">IMDb <b>8.8</b></span>
+                  <span class="chip rt">🍅 <b>97%</b></span>
+                  <span class="chip trakt">Trakt <b>92%</b></span>
+                </div>
+                <p class="ov" data-zh="霓虹亮起的时分，这座城市的另一面才刚刚醒来。" data-en="When the neon wakes, the city's other side comes alive.">霓虹亮起的时分，这座城市的另一面才刚刚醒来。</p>
+                <div class="dots"><i></i><i class="on"></i></div>
+              </div>
+            </div>
+          </div>
+          <p class="style-note" data-zh="资深影迷轮播中 · 每 8 秒换一张" data-en="Cinephile carousel · a new still every 8 seconds">资深影迷轮播中 · 每 8 秒换一张</p>
+        </div>
+        <div class="txt">
+          <p class="kicker" data-zh="风格 02 · 资深影迷" data-en="Style 02 · Cinephile">风格 02 · 资深影迷</p>
+          <h3 data-zh="打开电视，先看今天什么最火。" data-en="Open the TV to what's hot today.">打开电视，先看今天什么最火。</h3>
+          <p data-zh="TMDB 今日趋势全屏轮播：电影和剧集取最大的一张剧照铺满屏幕，作品标志、播出平台，还有 TMDB、IMDb、烂番茄、Trakt 四家评分一起亮出来。8 秒换一张，遥控器左右键也能翻。" data-en="TMDB's daily trending, full-screen: every film and show on its largest backdrop, with the title logo, streaming platforms and ratings from TMDB, IMDb, Rotten Tomatoes and Trakt side by side. A new still every 8 seconds — the remote's left and right keys browse too.">TMDB 今日趋势全屏轮播：电影和剧集取最大的一张剧照铺满屏幕，作品标志、播出平台，还有 TMDB、IMDb、烂番茄、Trakt 四家评分一起亮出来。<strong>8 秒换一张</strong>，遥控器左右键也能翻。</p>
+          <p data-zh="适合影迷的客厅：还没想好今晚看什么，先让电视替你把海报墙转起来。" data-en="For a movie lover's living room: not sure what to watch tonight? Let the TV spin the poster wall first.">适合影迷的客厅：还没想好今晚看什么，先让电视替你把海报墙转起来。</p>
+        </div>
+      </div>
+
+      <div class="row reveal">
+        <div>
+          <div class="tv" id="followTv" role="img" aria-label="跟随 App 风格示意：焦点在底板上移动，整块背景实时换成所聚焦 App 的画面">
+            <img class="bgimg on" src="assets/media_09.jpg" alt="" loading="lazy" />
+            <img class="bgimg" src="assets/media_10.jpg" alt="" loading="lazy" />
+            <img class="bgimg" src="assets/media_11.jpg" alt="" loading="lazy" />
+            <img class="bgimg" src="assets/media_12.jpg" alt="" loading="lazy" />
+            <img class="bgimg" src="assets/media_13.jpg" alt="" loading="lazy" />
+            <div class="shade"></div>
+            <span class="follow-tag" data-zh="背景实时跟随焦点" data-en="Backdrop follows focus, live">背景实时跟随焦点</span>
+            <div class="dock" id="followDock">
+              <button class="tile t-hdmi focus" type="button">HDMI 1<small data-zh="信号源" data-en="Input">信号源</small></button>
+              <button class="tile t-yt" type="button">YouTube</button>
+              <button class="tile t-nf" type="button">NETFLIX</button>
+              <button class="tile t-emby" type="button">Emby<small data-zh="私人影院" data-en="Media library">私人影院</small></button>
+              <button class="tile t-set" type="button">⚙<small data-zh="设置" data-en="Settings">设置</small></button>
+            </div>
+          </div>
+          <p class="style-note"><b data-zh="点一点底板上的 App" data-en="Try the dock">点一点底板上的 App</b><span data-zh=" —— 焦点停在哪个 App 上，整块背景就换成它的画面。" data-en=" — rest focus on an app and the whole backdrop becomes its artwork."> —— 焦点停在哪个 App 上，整块背景就换成它的画面。</span></p>
+        </div>
+        <div class="txt">
+          <p class="kicker" data-zh="风格 03 · 跟随 App" data-en="Style 03 · Follow the App">风格 03 · 跟随 App</p>
+          <h3 data-zh="焦点走到哪，背景跟到哪。" data-en="The backdrop follows the focus.">焦点走到哪，背景跟到哪。</h3>
+          <p data-zh="焦点停在哪个 App 上，整块背景就换成它的画面：第一排的 App 可以各自设一张自定义背景图，第二排起则直接跟随 App 自身的画面。焦点一动，整个客厅的色调都跟着变。" data-en="Rest focus on an app and the whole backdrop becomes its artwork: first-row apps can each carry a custom backdrop you set yourself, and from the second row down the background follows the app's own imagery. Move the focus, and the room's whole tone moves with it.">焦点停在哪个 App 上，整块背景就换成它的画面：第一排的 App 可以各自设一张<strong>自定义背景图</strong>，第二排起则直接<strong>跟随 App 自身的画面</strong>。焦点一动，整个客厅的色调都跟着变。</p>
+          <p data-zh="适合想要「活」一点的桌面：每一次移动焦点，都是一次换景。" data-en="For a home screen that feels alive: every move of the focus is a change of scenery.">适合想要「活」一点的桌面：每一次移动焦点，都是一次换景。</p>
+        </div>
+      </div>
+
+      <div class="big-center reveal" style="margin-top:110px">
+        <h2 data-zh="同一个电视，两种首页。" data-en="Same TV, two home screens.">同一个电视，两种首页。</h2>
+        <p data-zh="拖动中间的手柄对比一下：左边是 Aeria-CleanYourTV，右边是电视原装首页的样子。两边都是按实机界面还原的示意画面。" data-en="Drag the handle in the middle: Aeria-CleanYourTV on the left, the TV's stock home screen on the right. Both sides are illustrative recreations of the real interfaces.">拖动中间的手柄对比一下：左边是 Aeria-CleanYourTV，右边是电视原装首页的样子。两边都是按实机界面还原的示意画面。</p>
+      </div>
+
+      <div class="tv cmp reveal" id="cmpTv" style="margin-top:52px">
+        <div class="cmp-layer stock" aria-hidden="true">
+          <div class="stock-bar">
+            <span class="logo">MyTV</span>
+            <span class="cats"><span data-zh="首页" data-en="Home">首页</span><span data-zh="电视剧" data-en="Series">电视剧</span><span data-zh="电影" data-en="Movies">电影</span><span data-zh="会员中心" data-en="Membership">会员中心</span></span>
+            <span class="meta">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#d6d6da" stroke-width="2" stroke-linecap="round"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10.5 10.5 0 0 1 13 0M8.6 16a6 6 0 0 1 6.8 0"/><circle cx="12" cy="19.4" r="1.3" fill="#d6d6da" stroke="none"/></svg>
+              <span>18°</span><span>17:38</span>
+            </span>
+          </div>
+          <div class="stock-hero">
+            <img src="assets/media_14.jpg" alt="" loading="lazy" />
+            <span class="htag" data-zh="全网独播" data-en="Exclusive">全网独播</span>
+            <span class="ttl" data-zh="山 河 故 人" data-en="MOUNTAIN TALES">山 河 故 人</span>
+          </div>
+          <div class="posters">
+            <div class="poster"><img src="assets/media_15.jpg" alt="" loading="lazy" /><span class="pb g" data-zh="限免" data-en="Free trial">限免</span><span class="pt" data-zh="小城良方" data-en="Small-Town Remedy">小城良方</span></div>
+            <div class="poster"><img src="assets/media_16.jpg" alt="" loading="lazy" /><span class="pb o" data-zh="预告" data-en="Trailer">预告</span><span class="pt" data-zh="潜 · 龙" data-en="Hidden Dragon">潜 · 龙</span></div>
+            <div class="poster"><img src="assets/media_17.jpg" alt="" loading="lazy" /><span class="pb g" data-zh="免费" data-en="Free">免费</span><span class="pt" data-zh="把黑夜点燃" data-en="Light the Night">把黑夜点燃</span></div>
+            <div class="poster"><img src="assets/media_18.jpg" alt="" loading="lazy" /><span class="pb v">VIP</span><span class="pt" data-zh="秘室危情" data-en="Locked Room">秘室危情</span></div>
+          </div>
+          <div class="posters">
+            <div class="poster"><img src="assets/media_19.jpg" alt="" loading="lazy" /><span class="pb v">VIP</span><span class="pt" data-zh="云端之上" data-en="Above the Clouds">云端之上</span></div>
+            <div class="poster"><img src="assets/media_20.jpg" alt="" loading="lazy" /><span class="pb g" data-zh="限免" data-en="Free trial">限免</span><span class="pt" data-zh="边城岁月" data-en="Border Town Years">边城岁月</span></div>
+            <div class="poster"><img src="assets/media_21.jpg" alt="" loading="lazy" /><span class="pb o" data-zh="独播" data-en="Exclusive">独播</span><span class="pt" data-zh="极速心跳" data-en="Fast Heartbeat">极速心跳</span></div>
+            <div class="poster"><img src="assets/media_22.jpg" alt="" loading="lazy" /><span class="pb g" data-zh="免费" data-en="Free">免费</span><span class="pt" data-zh="海岛假期" data-en="Island Holiday">海岛假期</span></div>
+          </div>
+          <span class="cmp-tag cmp-tag-r" data-zh="电视原装首页" data-en="Stock home screen">电视原装首页</span>
+        </div>
+        <div class="cmp-layer cmp-clean" aria-hidden="true">
+          <img class="kbimg" src="assets/media_23.jpg" alt="" loading="lazy" />
+          <div class="shade"></div>
+          <div class="clockbox">
+            <div class="date" data-zh="11月19日 星期四" data-en="Thursday, Nov 19">11月19日 星期四</div>
+            <div class="time">23:56</div>
+            <div class="wx" data-zh="☁ 17° · 阴 · 最高 19° 最低 15°" data-en="☁ 17° · Overcast · H 19° L 15°">☁ 17° · 阴 · 最高 19° 最低 15°</div>
+          </div>
+          <div class="dock">
+            <div class="tile t-hdmi focus">HDMI 1<small data-zh="信号源" data-en="Input">信号源</small></div>
+            <div class="tile t-yt">YouTube</div>
+            <div class="tile t-nf">NETFLIX</div>
+            <div class="tile t-emby">Emby<small data-zh="私人影院" data-en="Media library">私人影院</small></div>
+            <div class="tile t-set">⚙<small data-zh="设置" data-en="Settings">设置</small></div>
+          </div>
+          <span class="cmp-tag cmp-tag-l">Aeria-CleanYourTV</span>
+        </div>
+        <div class="cmp-line" aria-hidden="true"></div>
+        <button class="cmp-handle" type="button" role="slider" aria-label="前后对比滑块 / Before–after slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-orientation="horizontal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 5 3.5 12l5 7M15.5 5l5 7-5 7"/></svg>
+        </button>
+      </div>
+      <p class="style-note"><b data-zh="左右拖动对比" data-en="Drag to compare">左右拖动对比</b><span data-zh=" —— 手柄也可以用键盘左右方向键移动；两侧均为示意画面。" data-en=" — the handle also answers to the arrow keys. Both sides are illustrative mock-ups."> —— 手柄也可以用键盘左右方向键移动；两侧均为示意画面。</span></p>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="wrap">
+      <div class="big-center reveal">
+        <h2 data-zh="安静，是最好的界面。" data-en="Quiet is the best interface.">安静，是最好的界面。</h2>
+        <p data-zh="打开电视，你看到的是你的壁纸和你用的 App。仅此而已。" data-en="Turn on the TV and you see your wallpaper and the apps you use. Nothing else.">打开电视，你看到的是你的壁纸和你用的 App。仅此而已。</p>
+      </div>
+
+      <div class="row reveal">
+        <div class="shot"><img src="assets/media_24.jpg" alt="云海航拍壁纸上的主屏幕，App 排在玻璃底板上" loading="lazy" /></div>
+        <div class="txt">
+          <p class="kicker gray" data-zh="首页" data-en="Home">首页</p>
+          <h3 data-zh="像 Apple TV 一样顺手。" data-en="As easy as Apple TV.">像 Apple TV 一样顺手。</h3>
+          <p data-zh="常用的 App 排成一排，放在玻璃底板上。选中时轻轻浮起、带一圈白边，坐在沙发上也看得清。" data-en="Your favorite apps sit in one row on a glass shelf. The focused one lifts gently with a white ring — easy to spot from the couch.">常用的 App 排成一排，放在玻璃底板上。选中时轻轻浮起、带一圈白边，坐在沙发上也看得清。</p>
+          <p data-zh="长按 OK 键可以移动、移到文件夹、隐藏、查看信息或卸载；选「开机时打开」，开机或待机醒来就直达那个 App 或信号源。系统自带的 App 也能收进文件夹，不再占地方。" data-en="Hold OK to move, folder, hide, inspect or uninstall any app. Pick “Open when TV turns on” and the TV goes straight to that app or input on boot or wake. The TV's own apps tuck into folders, out of the way.">长按 OK 键可以<strong>移动、移到文件夹、隐藏</strong>、查看信息或卸载；选「<strong>开机时打开</strong>」，开机或待机醒来就直达那个 App 或信号源。系统自带的 App 也能收进文件夹，不再占地方。</p>
+        </div>
+      </div>
+
+      <div class="row flip reveal" id="topshelf">
+        <div class="shot"><img src="assets/media_25.jpg" alt="聚焦第一排 App 时，上方展开的 Top Shelf 展示区" loading="lazy" /></div>
+        <div class="txt">
+          <p class="kicker" data-zh="Top Shelf · 焦点展示" data-en="Top Shelf · Focus showcase">Top Shelf · 焦点展示</p>
+          <h3 data-zh="焦点停在哪，舞台就给谁。" data-en="Where focus rests, the stage follows.">焦点停在哪，舞台就给谁。</h3>
+          <p data-zh="借鉴 Flow 的 Top Shelf：焦点停在第一排 App 上，屏幕上方展开它的舞台——优先显示 App 的功能卡片，其次是你给它设的自定义图片，再其次是 App Art。点功能卡片能直接进详情，App 没给详情页时，就打开 App 本身。" data-en="Borrowed from Flow's Top Shelf: rest focus on a first-row app and the top of the screen becomes its stage — feature cards first, then a custom image you set for it, then its App Art. Tap a card to jump into its detail page; if the app offers none, the app itself opens.">借鉴 Flow 的 Top Shelf：焦点停在第一排 App 上，屏幕上方展开它的舞台——优先显示 App 的<strong>功能卡片</strong>，其次是你给它设的<strong>自定义图片</strong>，再其次是 App Art。点功能卡片能直接进详情，App 没给详情页时，就打开 App 本身。</p>
+          <p data-zh="每个第一排 App 还能单独设一张全屏焦点背景图，地址在手机页里填，换图不用重装 APK。动态壁纸下 Top Shelf 自动让位，安安静静。" data-en="Each first-row app can also carry its own full-screen focus backdrop, set by URL from the phone page — swap art anytime, no reinstall. Under a motion wallpaper, Top Shelf steps aside and stays quiet.">每个第一排 App 还能单独设一张全屏焦点背景图，地址在手机页里填，换图不用重装 APK。动态壁纸下 Top Shelf 自动让位，安安静静。</p>
+        </div>
+      </div>
+
+      <div class="row reveal" id="cinephile">
+        <div class="shot">
+          <img src="assets/media_26.jpg" alt="资深影迷：全屏剧照轮播，带作品标志、平台与评分徽章" loading="lazy" />
+          <div class="trend-ui" aria-hidden="true">
+            <div class="ttl" data-zh="沙 丘 之 上" data-en="BEYOND THE DUNES">沙 丘 之 上</div>
+            <div class="badges">
+              <span class="chip" data-zh="电影" data-en="Movie">电影</span>
+              <span class="chip"><span class="dot"></span>TMDB <b>8.7</b></span>
+              <span class="chip imdb">IMDb <b>8.6</b></span>
+              <span class="chip rt">🍅 <b>94%</b></span>
+              <span class="chip trakt">Trakt <b>89%</b></span>
+            </div>
+            <p class="ov" data-zh="示例简介：沙漠深处，一支驼队正穿过无人之境——资深影迷会把今天最热的电影和剧集，以全屏剧照的方式铺满你的电视。" data-en="Example overview: a caravan crosses the deep desert — Cinephile lays today's hottest films and shows across your TV as full-screen stills.">示例简介：沙漠深处，一支驼队正穿过无人之境——资深影迷会把今天最热的电影和剧集，以全屏剧照的方式铺满你的电视。</p>
+            <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+        <div class="txt">
+          <p class="kicker" data-zh="资深影迷 · TMDB 今日趋势" data-en="Cinephile · TMDB Trending">资深影迷 · TMDB 今日趋势</p>
+          <h3 data-zh="电视闲下来，就是一块电影海报墙。" data-en="An idle TV becomes a wall of cinema.">电视闲下来，就是一块电影海报墙。</h3>
+          <p data-zh="把 Hume 的轮播搬进壁纸和屏保：TMDB 今日趋势的电影与剧集，取最大的一张剧照全屏铺开，8 秒换一张，左右键随时切换。作品标志、完整简介、播出平台一应俱全。" data-en="Hume's carousel, brought into the wallpaper and the screensaver: TMDB's trending films and shows, each on its largest backdrop, full-screen, rotating every 8 seconds, with left/right keys to browse. Title logos, the full overview and streaming platforms included.">把 Hume 的轮播搬进壁纸和屏保：TMDB 今日趋势的电影与剧集，取最大的一张剧照全屏铺开，<strong>8 秒换一张</strong>，左右键随时切换。作品标志、完整简介、播出平台一应俱全。</p>
+          <p data-zh="评分不只一家：TMDB 之外还有 IMDb、烂番茄和 Trakt，有数据才显示。桌面和屏保共用同一份进度——进屏保是哪张，回桌面还停在哪张。TMDB 密钥填在手机页里，和天气密钥放在一起。" data-en="Ratings from more than one voice: IMDb, Rotten Tomatoes and Trakt join TMDB, each shown only when data exists. Home and screensaver share one position — leave on one title, come back to the same one. Your TMDB key goes in the phone page, next to the weather keys.">评分不只一家：TMDB 之外还有 <strong>IMDb、烂番茄和 Trakt</strong>，有数据才显示。桌面和屏保共用同一份进度——进屏保是哪张，回桌面还停在哪张。TMDB 密钥填在手机页里，和天气密钥放在一起。</p>
+        </div>
+      </div>
+
+      <div class="duo">
+        <div class="card reveal">
+          <p class="kicker gray" data-zh="天气" data-en="Weather">天气</p>
+          <h3 data-zh="抬头就知道今天穿什么。" data-en="The day, at a glance.">抬头就知道今天穿什么。</h3>
+          <p data-zh="时钟旁边的五行天气：今天显示数据源的原文说法（如和风的「晴间多云」），下面是明天、后天、大后天的预报，最后一行是天气预警。默认源与和风双源可选，和风按国标云量成数判断「晴转多云」这类说法，不瞎猜。" data-en="Five lines beside the clock: today's conditions in the source's own words, forecasts for the next three days, and any weather alert on the last line. Choose the built-in source or QWeather — whose “clear turning cloudy” follows the national cloud-cover standard instead of guessing.">时钟旁边的五行天气：今天显示数据源的<strong>原文说法</strong>（如和风的「晴间多云」），下面是明天、后天、大后天的预报，最后一行是天气预警。默认源与和风双源可选，和风按国标云量成数判断「晴转多云」这类说法，不瞎猜。</p>
+          <p data-zh="整点和半点各更新一次，失败就沿用上次的结果，不拿空屏糊弄你。" data-en="It refreshes on the hour and half hour; if a fetch fails, the last good reading stays. No blank stares.">整点和半点各更新一次，失败就沿用上次的结果，不拿空屏糊弄你。</p>
+        </div>
+        <div class="wxcard reveal" role="img" aria-label="天气面板示意：今天原文、未来三天预报与预警一行">
+          <div class="city" data-zh="本地天气 · 和风天气" data-en="Local weather · QWeather">本地天气 · 和风天气</div>
+          <div class="now"><span class="big">17°</span><span class="cond" data-zh="☁ 晴间多云" data-en="☁ Fair, partly cloudy">☁ 晴间多云</span></div>
+          <div data-zh="最高 19° · 最低 15°" data-en="High 19° · Low 15°" style="color:var(--muted);font-size:14px">最高 19° · 最低 15°</div>
+          <span class="alert" data-zh="⚠ 大风蓝色预警" data-en="⚠ Blue wind alert">⚠ 大风蓝色预警</span>
+          <div class="wxrows">
+            <div><b data-zh="明天" data-en="Tomorrow">明天</b><span data-zh="晴间多云" data-en="Partly cloudy">晴间多云</span><span data-zh="最高 25° 最低 18°" data-en="H 25° L 18°">最高 25° 最低 18°</span></div>
+            <div><b data-zh="后天" data-en="Sat">后天</b><span data-zh="多云" data-en="Cloudy">多云</span><span data-zh="最高 23° 最低 17°" data-en="H 23° L 17°">最高 23° 最低 17°</span></div>
+            <div><b data-zh="大后天" data-en="Sun">大后天</b><span data-zh="晴" data-en="Sunny">晴</span><span data-zh="最高 26° 最低 16°" data-en="H 26° L 16°">最高 26° 最低 16°</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WALLPAPER -->
+  <section class="band" id="wallpaper">
+    <div class="wrap">
+      <div class="big-center reveal">
+        <h2 data-zh="空闲的时候，把客厅交给风景。" data-en="When it's idle, hand the room to the view.">空闲的时候，把客厅交给风景。</h2>
+        <p data-zh="Apple TV 的航拍影片，从太空到海底；停在主屏幕时在 App 后面慢慢播放，按任意键就停在当前画面。" data-en="Apple TV's aerial films, from orbit to the ocean floor — playing slowly behind your apps on Home, freezing on the current frame at any key.">Apple TV 的航拍影片，从太空到海底；停在主屏幕时在 App 后面慢慢播放，按任意键就停在当前画面。</p>
+      </div>
+      <div class="gallery">
+        <figure class="reveal">
+          <div class="shot"><img src="assets/media_27.jpg" alt="航拍屏保：层层叠叠的绿色梯田" loading="lazy" /></div>
+          <figcaption data-zh="航拍屏保 · 梯田" data-en="Aerial screensaver · Rice terraces">航拍屏保 · 梯田</figcaption>
+        </figure>
+        <figure class="reveal">
+          <div class="shot"><img src="assets/media_28.jpg" alt="航拍屏保：白沙与 turquoise 海水交界的海岸线" loading="lazy" /></div>
+          <figcaption data-zh="航拍屏保 · 海岸" data-en="Aerial screensaver · Shoreline">航拍屏保 · 海岸</figcaption>
+        </figure>
+      </div>
+
+      <div class="row reveal">
+        <div class="shot tall"><img src="assets/media_29.jpg" alt="城市夜景航拍壁纸" loading="lazy" /></div>
+        <div class="txt">
+          <p class="kicker gray" data-zh="壁纸与屏保" data-en="Wallpaper & screensaver">壁纸与屏保</p>
+          <h3 data-zh="会动的风景，或者你的照片。" data-en="A view that moves, or your own photos.">会动的风景，或者你的照片。</h3>
+          <p data-zh="壁纸可以是航拍、资深影迷轮播、必应每日一图、内置壁纸，也可以是手机传上来的照片和视频，全屏铺开，Dock 压在上面，什么都不挡。" data-en="Wallpaper can be aerial films, the Cinephile carousel, Bing's photo of the day, built-in stills, or photos and videos sent from your phone — full-screen, with the dock floating above, nothing covered up.">壁纸可以是航拍、资深影迷轮播、必应每日一图、内置壁纸，也可以是手机传上来的照片和视频，全屏铺开，Dock 压在上面，什么都不挡。</p>
+          <p data-zh="屏保五种：航拍、时钟、视频、资深影迷、跟随系统。布局也能自己定：每排 4、5 或 6 个 App，单排或双排，时钟大小、App 名称、第一排底板都可调。" data-en="Five screensavers: aerial, clock, video, Cinephile, or the system's own. Layout is yours too: four, five or six apps per row, one row or two, clock size, app names and the first-row shelf all adjustable.">屏保五种：航拍、时钟、视频、资深影迷、跟随系统。布局也能自己定：每排 <strong>4、5 或 6 个</strong> App，单排或双排，时钟大小、App 名称、第一排底板都可调。</p>
+        </div>
+      </div>
+
+      <div class="row flip reveal">
+        <div class="phone" aria-hidden="true">
+          <div class="scr">
+            <h4 data-zh="主屏幕" data-en="Home screen">主屏幕</h4>
+            <p class="dev">SONY · KD-43X85K</p>
+            <div class="pgrid">
+              <i style="background:#2b4a7a">HDMI 1</i><i style="background:#c22">YouTube</i><i style="background:#141414">NETFLIX</i><i style="background:#3d9e46">Emby</i>
+              <i style="background:#e4572e" data-zh="哔哩哔哩" data-en="bilibili">哔哩哔哩</i><i style="background:#5b5bd6">KANJU</i><i style="background:#0aa06e" data-zh="天气" data-en="Weather">天气</i><i style="background:#55565e" data-zh="设置" data-en="Settings">设置</i>
+              <i style="background:#8e6cc8" data-zh="音乐" data-en="Music">音乐</i><i style="background:#2f80ed" data-zh="文件" data-en="Files">文件</i><i style="background:#d64570" data-zh="儿童" data-en="Kids">儿童</i><i style="background:#3a3f4a" data-zh="应用中心" data-en="App store">应用中心</i>
+            </div>
+            <p class="hint" data-zh="和电视上的排列一样。按住拖到想放的位置；点一个可以改名、换图标、放进文件夹或隐藏。" data-en="Same layout as the TV. Drag to reorder; tap one to rename, change its icon, folder it or hide it.">和电视上的排列一样。按住拖到想放的位置；点一个可以改名、换图标、放进文件夹或隐藏。</p>
+            <div class="tabs"><b data-zh="主屏幕" data-en="Home">主屏幕</b><span data-zh="壁纸与屏保" data-en="Wallpaper">壁纸与屏保</span><span data-zh="更多" data-en="More">更多</span></div>
+          </div>
+        </div>
+        <div class="txt">
+          <p class="kicker" data-zh="用手机设置" data-en="Set up from your phone">用手机设置</p>
+          <h3 data-zh="扫一下，不用遥控器打字。" data-en="Scan. Don't type.">扫一下，不用遥控器打字。</h3>
+          <p data-zh="扫电视上的二维码，在手机上整理主屏幕：拖动排序、改名、换图标、文件夹、隐藏、加 HDMI，还能传照片和视频、选壁纸、换屏保、给第一排 App 填焦点背景图地址。" data-en="Scan the code on the TV and arrange Home from your phone: drag to reorder, rename, change icons, folders, hide, add HDMI — plus upload photos and videos, pick wallpaper and screensaver, and set focus-backdrop URLs for first-row apps.">扫电视上的二维码，在手机上整理主屏幕：拖动排序、改名、换图标、文件夹、隐藏、加 HDMI，还能传照片和视频、选壁纸、换屏保、给第一排 App 填焦点背景图地址。</p>
+          <p data-zh="各种密钥也都在手机页里填：TMDB、OMDb、Trakt、和风天气——一次填好，电视上不用对着软键盘逐字敲。" data-en="All the keys live on the phone page too — TMDB, OMDb, Trakt, QWeather. Paste once, instead of pecking at an on-screen keyboard with a remote.">各种密钥也都在手机页里填：TMDB、OMDb、Trakt、和风天气——一次填好，电视上不用对着软键盘逐字敲。</p>
+        </div>
+      </div>
+
+      <div class="duo">
+        <div class="card reveal">
+          <p class="kicker gray" data-zh="系统瘦身" data-en="Debloat">系统瘦身</p>
+          <h3 data-zh="自带的臃肿，清爽地退场。" data-en="Bloatware, shown the door.">自带的臃肿，清爽地退场。</h3>
+          <p data-zh="继承 CleanYourTV 的本事：内置一页 Aerial 风格的系统瘦身，界面清爽、功能不减。不要的东西让它安静待着，电视跑起来更轻。" data-en="CleanYourTV's craft, kept: a built-in debloat page restyled after Aerial — clean to look at, nothing lost. What you don't want sits quietly aside, and the TV runs lighter.">继承 CleanYourTV 的本事：内置一页 Aerial 风格的系统瘦身，界面清爽、功能不减。不要的东西让它安静待着，电视跑起来更轻。</p>
+        </div>
+        <div class="card reveal">
+          <p class="kicker gray" data-zh="控制中心" data-en="Control center">控制中心</p>
+          <h3 data-zh="常用开关，一键就到。" data-en="Everyday controls, one press away.">常用开关，一键就到。</h3>
+          <p data-zh="信号源、网络、设置、音量、亮度都收在一处；HDMI 还能固定到首页，一键切换。有新版本时，控制中心里直接提示下载安装。" data-en="Inputs, network, settings, volume and brightness in one place — and an HDMI input can pin to Home for one-press switching. When an update lands, Control Center offers it right there.">信号源、网络、设置、音量、亮度都收在一处；HDMI 还能固定到首页，一键切换。有新版本时，控制中心里直接提示下载安装。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GUARD -->
+  <section>
+    <div class="wrap">
+      <div class="big-center reveal">
+        <h2 data-zh="开机就是它。待机也赶不走。" data-en="It's there at boot. Standby can't shake it.">开机就是它。待机也赶不走。</h2>
+        <p data-zh="国产电视只认自家桌面，待机还会清理第三方 App。Aeria-CleanYourTV 不用 root，也不停用系统应用。" data-en="Many TVs favor their own launcher and clear third-party apps in standby. Aeria-CleanYourTV needs no root and disables no system apps.">国产电视只认自家桌面，待机还会清理第三方 App。Aeria-CleanYourTV 不用 root，也不停用系统应用。</p>
+      </div>
+      <div class="trio">
+        <div class="card reveal">
+          <h3 data-zh="接管 HOME 键" data-en="Owns the Home key">接管 HOME 键</h3>
+          <p data-zh="能设成默认桌面就设；不行就由桌面守护把它拉回来。原来的桌面也还在，随时能回去。" data-en="Set it as the default launcher where possible; where not, the launcher guard pulls it back. The original home screen stays put — go back anytime.">能设成默认桌面就设；不行就由桌面守护把它拉回来。原来的桌面也还在，随时能回去。</p>
+        </div>
+        <div class="card reveal">
+          <h3 data-zh="被杀后快速复活" data-en="Back in a blink">被杀后快速复活</h3>
+          <p data-zh="待机强停第三方 App 是不少电视的习惯——它会被系统马上拉起来，按下主页键，看到的还是它。" data-en="Force-stopping third-party apps in standby is a habit of many TVs — it gets relaunched right away, so Home still lands here.">待机强停第三方 App 是不少电视的习惯——它会被系统马上拉起来，按下主页键，看到的还是它。</p>
+        </div>
+        <div class="card reveal">
+          <h3 data-zh="断电重启也是它" data-en="Survives a cold boot">断电重启也是它</h3>
+          <p data-zh="拔电再开机，自动接管，不用重新设置。已在索尼 KD-43X85K（Android TV 12）上长期实测。" data-en="Pull the plug, power back on — it takes over automatically, no setup repeated. Battle-tested long-term on a Sony KD-43X85K running Android TV 12.">拔电再开机，自动接管，不用重新设置。已在索尼 KD-43X85K（Android TV 12）上长期实测。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALL -->
+  <section class="band" id="install">
+    <div class="wrap">
+      <div class="big-center reveal">
+        <h2 data-zh="三分钟装好。" data-en="Set up in three minutes.">三分钟装好。</h2>
+        <p data-zh="不用 root，随时能还原。" data-en="No root. Reversible anytime.">不用 root，随时能还原。</p>
+      </div>
+      <div class="steps">
+        <div class="step reveal">
+          <span class="n">1</span>
+          <h3 data-zh="在电视上打开 ADB 调试" data-en="Enable ADB debugging">在电视上打开 ADB 调试</h3>
+          <p data-zh="设置 → 关于 → 连按版本号或产品型号进入开发者模式，再打开 ADB 调试（或 USB 调试）和「安装未知来源的应用」。电视 IP 在 设置 → 网络 → 已连接的网络 里。" data-en="Settings → About → tap the build number or model repeatedly for Developer mode, then turn on ADB debugging (or USB debugging) and “install from unknown sources”. Find the TV's IP under Settings → Network → Connected network.">设置 → 关于 → 连按版本号或产品型号进入开发者模式，再打开 ADB 调试（或 USB 调试）和「安装未知来源的应用」。电视 IP 在 设置 → 网络 → 已连接的网络 里。</p>
+        </div>
+        <div class="step reveal">
+          <span class="n">2</span>
+          <h3 data-zh="下载并安装 APK" data-en="Download and install the APK">下载并安装 APK</h3>
+          <p data-zh="从 GitHub Releases 下载 Aeria-CleanYourTV.apk，用电脑、手机 ADB 工具或 U 盘装到电视上——电脑和电视连同一个网络即可。没有电脑时，U 盘拷贝安装也可以。" data-en="Grab Aeria-CleanYourTV.apk from GitHub Releases and install it from a computer, a phone ADB tool, or a USB stick — computer and TV just need the same network. No computer? The USB route works too.">从 GitHub Releases 下载 <strong>Aeria-CleanYourTV.apk</strong>，用电脑、手机 ADB 工具或 U 盘装到电视上——电脑和电视连同一个网络即可。没有电脑时，U 盘拷贝安装也可以。</p>
+        </div>
+        <div class="step reveal">
+          <span class="n">3</span>
+          <h3 data-zh="按主页键，选「始终」" data-en="Press Home, choose “Always”">按主页键，选「始终」</h3>
+          <p data-zh="装好后按遥控器主页键，系统问「使用哪个应用」时选 Aeria-CleanYourTV 并选「始终」。国产电视不弹问时，从「我的应用」打开它，按里面的入口开启桌面守护即可。" data-en="Press Home; when the system asks which app to use, pick Aeria-CleanYourTV and “Always”. If your TV doesn't ask, open it from My Apps and enable the launcher guard from the prompt inside.">装好后按遥控器主页键，系统问「使用哪个应用」时选 Aeria-CleanYourTV 并选「始终」。国产电视不弹问时，从「我的应用」打开它，按里面的入口开启桌面守护即可。</p>
+        </div>
+      </div>
+      <div class="dl-btns reveal">
+        <a class="btn btn-blue" href="/dl/ACPlus-TV-Launcher.apk" data-zh="下载标准版 APK ↓" data-en="Download Standard APK ↓">下载标准版 APK ↓</a>
+        <a class="btn btn-ghost" href="/dl/ACPlus-TV-Launcher-NoHome.apk" data-zh="无桌面守护版 (NoHome) ↓" data-en="NoHome Build ↓">无桌面守护版 (NoHome) ↓</a>
+      </div>
+      <p id="dlMeta" style="text-align:center;color:var(--faint);font-size:13.5px;margin:14px auto 0;max-width:640px"></p>
+      <p style="text-align:center;color:var(--faint);font-size:13.5px;margin:10px auto 0;max-width:640px" data-zh="AC+ TV Launcher 融合了 Aerial 与 CleanYourTV 的核心体验，以上直链由 Cloudflare 全球加速分发；也可前往 GitHub 查看源码。" data-en="AC+ TV Launcher fuses Aerial and CleanYourTV into one app. Direct downloads above are served via Cloudflare CDN; source code is on GitHub.">AC+ TV Launcher 融合了 Aerial 与 CleanYourTV 的核心体验，以上直链由 Cloudflare 全球加速分发；也可前往 <a href="https://github.com/alienwaregf/AC-Plus-TV" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">GitHub</a> 查看源码。</p>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" style="padding-top:90px">
+    <div class="wrap">
+      <div class="big-center reveal">
+        <h2 data-zh="常见问题" data-en="Questions">常见问题</h2>
+      </div>
+      <div class="faq reveal">
+        <details>
+          <summary data-zh="会不会把电视弄坏？怎么还原？" data-en="Can it break my TV? How do I undo it?">会不会把电视弄坏？怎么还原？</summary>
+          <p data-zh="不会。它不动系统应用，只授予几项权限、改桌面和屏保设置，这些都能撤销：清除默认桌面或直接卸载，就回到原来的桌面，设置和 App 都不受影响。" data-en="No. It never touches system apps — it only takes a few permissions and changes the launcher and screensaver settings, all reversible. Clear the default launcher or uninstall, and you're back to the original home screen, settings and apps untouched.">不会。它不动系统应用，只授予几项权限、改桌面和屏保设置，这些都能撤销：清除默认桌面或直接卸载，就回到原来的桌面，设置和 App 都不受影响。</p>
+        </details>
+        <details>
+          <summary data-zh="会员、账号和有线电视受影响吗？" data-en="Are memberships, accounts or cable TV affected?">会员、账号和有线电视受影响吗？</summary>
+          <p data-zh="都不受影响。它只换桌面：各家的会员、语音助手、账号、有线电视都照常使用，原来的桌面也能从 App 列表打开。开机广告是固件播的，桌面换掉也去不掉它。" data-en="None of them. It only replaces the home screen: memberships, voice assistants, accounts and cable TV keep working, and the original launcher is still openable from the app list. Boot ads are played by the firmware itself, so no launcher can remove those.">都不受影响。它只换桌面：各家的会员、语音助手、账号、有线电视都照常使用，原来的桌面也能从 App 列表打开。开机广告是固件播的，桌面换掉也去不掉它。</p>
+        </details>
+        <details>
+          <summary data-zh="哪些电视能用？" data-en="Which TVs are supported?">哪些电视能用？</summary>
+          <p data-zh="Android TV / Google TV 的电视、盒子和投影仪都可以试，原生系统最省事。LG webOS、三星 Tizen、华为鸿蒙的系统不一样，装不了。开发与日常实测机型是索尼 KD-43X85K（Android TV 12）。" data-en="Any Android TV / Google TV set, box or projector is worth a try — stock systems are the smoothest. LG webOS, Samsung Tizen and Huawei HarmonyOS are different systems and can't run it. Developed and daily-tested on a Sony KD-43X85K (Android TV 12).">Android TV / Google TV 的电视、盒子和投影仪都可以试，原生系统最省事。LG webOS、三星 Tizen、华为鸿蒙的系统不一样，装不了。开发与日常实测机型是索尼 KD-43X85K（Android TV 12）。</p>
+        </details>
+        <details>
+          <summary data-zh="「资深影迷」的 TMDB 密钥在哪填？" data-en="Where does the TMDB key for Cinephile go?">「资深影迷」的 TMDB 密钥在哪填？</summary>
+          <p data-zh="扫码打开手机页，在「更多」里和 OMDb、Trakt、天气密钥填在同一区域。v3、v4 两种密钥都能贴，它会自动认。没填或没网时，有缓存就继续显示上次的榜单；从来没拉到过，才会隐藏。" data-en="Scan into the phone page — it sits in More, in the same area as the OMDb, Trakt and weather keys. Both v3 and v4 keys paste in and are detected automatically. Offline or keyless, the last fetched list keeps showing from cache; it only hides if nothing was ever fetched.">扫码打开手机页，在「更多」里和 OMDb、Trakt、天气密钥填在同一区域。v3、v4 两种密钥都能贴，它会自动认。没填或没网时，有缓存就继续显示上次的榜单；从来没拉到过，才会隐藏。</p>
+        </details>
+        <details>
+          <summary data-zh="航拍影片从哪来？费流量吗？" data-en="Where do the aerial films come from? Do they use much data?">航拍影片从哪来？费流量吗？</summary>
+          <p data-zh="直接从 Apple 的服务器播放，1080p，码率约 15–20 Mbps。连不上时会自动改用照片屏保，不会黑屏干等。" data-en="They stream straight from Apple's servers at 1080p, roughly 15–20 Mbps. If they can't connect, it falls back to a photo screensaver instead of sitting on a black screen.">直接从 Apple 的服务器播放，1080p，码率约 15–20 Mbps。连不上时会自动改用照片屏保，不会黑屏干等。</p>
+        </details>
+        <details>
+          <summary data-zh="它和 Aerial、CleanYourTV 是什么关系？" data-en="How does it relate to Aerial and CleanYourTV?">它和 Aerial、CleanYourTV 是什么关系？</summary>
+          <p data-zh="Aeria-CleanYourTV 是把两者合并成的二合一 App（包名 com.gathin.slimtv）：桌面与壁纸来自 Aerial，瘦身能力来自 CleanYourTV，再加上 Top Shelf（参考 Flow）、资深影迷轮播（参考 Hume）等融合版独有的东西。感谢四位原作者。" data-en="Aeria-CleanYourTV merges the two into one app (package com.gathin.slimtv): home screen and wallpapers from Aerial, debloating from CleanYourTV, plus fusion-only additions like Top Shelf (after Flow) and the Cinephile carousel (after Hume). Thanks to all four original authors.">Aeria-CleanYourTV 是把两者合并成的二合一 App（包名 com.gathin.slimtv）：桌面与壁纸来自 Aerial，瘦身能力来自 CleanYourTV，再加上 Top Shelf（参考 Flow）、资深影迷轮播（参考 Hume）等融合版独有的东西。感谢四位原作者。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="#top"><span class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M3 16c3-5.5 6-8.5 9-8.5S18 10.5 21 16" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></span>Aeria <small>CleanYourTV</small></a>
+      <p data-zh="二合一的 Android TV 桌面：Aerial 的干净 × CleanYourTV 的瘦身。本页所有界面均为示意效果，航拍图为风景素材图。" data-en="One fused Android TV launcher: Aerial's calm × CleanYourTV's debloat. All interfaces on this page are illustrative mock-ups; aerial photos are scenic stock.">二合一的 Android TV 桌面：Aerial 的干净 × CleanYourTV 的瘦身。本页所有界面均为示意效果，航拍图为风景素材图。</p>
+    </div>
+    <div class="flinks">
+      <span data-zh="融合来源" data-en="FUSED FROM">融合来源</span>
+      <a href="https://github.com/pengchujin/aerial-tv" target="_blank" rel="noopener">Aerial · pengchujin/aerial-tv ↗</a>
+      <a href="https://github.com/Gathin23/cleanyourtv" target="_blank" rel="noopener">CleanYourTV · Gathin23/cleanyourtv ↗</a>
+      <span style="margin-top:10px" data-zh="设计参考" data-en="DESIGN REFERENCES">设计参考</span>
+      <a href="https://github.com/sghmire/flow-launcher-tv" target="_blank" rel="noopener">Flow · sghmire/flow-launcher-tv ↗</a>
+      <a href="https://github.com/petrobot-admin/hume-launcher" target="_blank" rel="noopener">Hume · petrobot-admin/hume-launcher ↗</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  /* ---------- language toggle ---------- */
+  var lang = 'zh';
+  var btn = document.getElementById('langBtn');
+  function apply(l){
+    lang = l;
+    document.documentElement.lang = (l === 'zh') ? 'zh-CN' : 'en';
+    document.title = (l === 'zh') ? 'Aeria-CleanYourTV · 干净，是电视该有的样子' : 'Aeria-CleanYourTV · Your TV, the way it should be';
+    btn.textContent = (l === 'zh') ? 'EN' : '中文';
+    var els = document.querySelectorAll('[data-zh]');
+    for (var i = 0; i < els.length; i++){
+      var v = els[i].getAttribute(l === 'zh' ? 'data-zh' : 'data-en');
+      if (v !== null) els[i].textContent = v;
+    }
+  }
+  btn.addEventListener('click', function(){ apply(lang === 'zh' ? 'en' : 'zh'); });
+  if ((navigator.language || '').toLowerCase().indexOf('en') === 0) apply('en');
+
+  /* ---------- hero focus-background demo ---------- */
+  var tv = document.getElementById('heroTv');
+  var bgs = tv.querySelectorAll('.bgimg');
+  var tiles = document.querySelectorAll('#heroDock .tile');
+  var idx = 0, timer = null;
+  function focus(i){
+    idx = i;
+    for (var j = 0; j < tiles.length; j++) tiles[j].classList.toggle('focus', j === i);
+    for (var k = 0; k < bgs.length; k++) bgs[k].classList.toggle('on', k === i);
+  }
+  function play(){
+    stop();
+    timer = setInterval(function(){ focus((idx + 1) % tiles.length); }, 3000);
+  }
+  function stop(){ if (timer) clearInterval(timer); timer = null; }
+  for (var t = 0; t < tiles.length; t++){
+    (function(n){
+      tiles[n].addEventListener('click', function(){ focus(n); play(); });
+    })(t);
+  }
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduce) play();
+
+  /* ---------- cinephile carousel demo ---------- */
+  var cine = document.getElementById('cineTv');
+  if (cine && !reduce){
+    var slides = cine.querySelectorAll('.cine-slide');
+    var ci = 0;
+    setInterval(function(){
+      slides[ci].classList.remove('on');
+      ci = (ci + 1) % slides.length;
+      slides[ci].classList.add('on');
+    }, 4200);
+  }
+
+  /* ---------- follow-the-app demo ---------- */
+  var ftv = document.getElementById('followTv');
+  if (ftv){
+    var fbgs = ftv.querySelectorAll('.bgimg');
+    var ftiles = ftv.querySelectorAll('#followDock .tile');
+    var fi = 0, ftimer = null;
+    function ffocus(n){
+      fi = n;
+      for (var a = 0; a < ftiles.length; a++) ftiles[a].classList.toggle('focus', a === n);
+      for (var b = 0; b < fbgs.length; b++) fbgs[b].classList.toggle('on', b === n);
+    }
+    function fplay(){
+      if (ftimer) clearInterval(ftimer);
+      ftimer = setInterval(function(){ ffocus((fi + 1) % ftiles.length); }, 2600);
+    }
+    for (var f = 0; f < ftiles.length; f++){
+      (function(n){
+        ftiles[n].addEventListener('click', function(){ ffocus(n); fplay(); });
+      })(f);
+    }
+    if (!reduce) fplay();
+  }
+
+  /* ---------- before / after comparison slider ---------- */
+  var cmp = document.getElementById('cmpTv');
+  if (cmp){
+    var handle = cmp.querySelector('.cmp-handle');
+    var pos = 50, dragging = false, interacted = false;
+    function setPos(p){
+      pos = Math.max(4, Math.min(96, p));
+      cmp.style.setProperty('--pos', pos + '%');
+      handle.setAttribute('aria-valuenow', Math.round(pos));
+    }
+    function fromEvent(e){
+      var r = cmp.getBoundingClientRect();
+      if (r.width > 0) setPos((e.clientX - r.left) / r.width * 100);
+    }
+    cmp.addEventListener('pointerdown', function(e){
+      dragging = true; interacted = true;
+      try { cmp.setPointerCapture(e.pointerId); } catch (err) {}
+      fromEvent(e);
+    });
+    cmp.addEventListener('pointermove', function(e){ if (dragging) fromEvent(e); });
+    cmp.addEventListener('pointerup', function(){ dragging = false; });
+    cmp.addEventListener('pointercancel', function(){ dragging = false; });
+    handle.addEventListener('keydown', function(e){
+      if (e.key === 'ArrowLeft'){ interacted = true; setPos(pos - 4); e.preventDefault(); }
+      else if (e.key === 'ArrowRight'){ interacted = true; setPos(pos + 4); e.preventDefault(); }
+      else if (e.key === 'Home'){ interacted = true; setPos(4); e.preventDefault(); }
+      else if (e.key === 'End'){ interacted = true; setPos(96); e.preventDefault(); }
+    });
+    /* one gentle nudge when it first scrolls into view, to hint it's draggable */
+    if (!reduce && 'IntersectionObserver' in window){
+      var seen = false;
+      var io = new IntersectionObserver(function(entries){
+        if (!entries[0].isIntersecting || seen) return;
+        seen = true; io.disconnect();
+        if (interacted) return;
+        var t0 = null;
+        function step(ts){
+          if (interacted) return;
+          if (!t0) t0 = ts;
+          var t = (ts - t0) / 1600;
+          if (t >= 1){ setPos(50); return; }
+          var swing = Math.sin(t * Math.PI) * 13;
+          setPos(50 + swing);
+          requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }, { threshold: 0.4 });
+      io.observe(cmp);
+    }
+  }
+
+})();
+</script>
+<script>
+(async function(){
+  let ver = '', dl = null;
+  function renderMeta(){
+    const en = document.documentElement.lang === 'en';
+    const parts = [];
+    if (ver) parts.push(en ? ('Latest ' + ver) : ('最新版本 ' + ver));
+    if (dl !== null) parts.push(en ? (dl.toLocaleString() + ' downloads') : ('累计下载 ' + dl.toLocaleString() + ' 次'));
+    const txt = parts.join(' · ');
+    const h = document.getElementById('heroMeta');
+    const d = document.getElementById('dlMeta');
+    if (h) h.textContent = txt;
+    if (d) d.textContent = txt;
+  }
+  try {
+    const [r1, r2] = await Promise.all([
+      fetch('/api/releases/latest.json').then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch('/api/stats').then(r => r.ok ? r.json() : null).catch(() => null),
+    ]);
+    if (r1 && r1.tag_name) ver = r1.tag_name;
+    if (r2 && typeof r2.downloads === 'number') dl = r2.downloads;
+    renderMeta();
+  } catch (_) {}
+  const lb = document.getElementById('langBtn');
+  if (lb) lb.addEventListener('click', () => setTimeout(renderMeta, 0));
+})();
+</script>
+</body>
+</html>

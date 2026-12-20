@@ -1,0 +1,13 @@
+/api/releases/*
+  Cache-Control: public, max-age=300
+  Access-Control-Allow-Origin: *
+
+/api/slimming/*
+  Cache-Control: public, max-age=3600
+  Access-Control-Allow-Origin: *
+
+/downloads/*
+  Cache-Control: public, max-age=3600
+
+/assets/*
+  Cache-Control: public, max-age=604800, immutable

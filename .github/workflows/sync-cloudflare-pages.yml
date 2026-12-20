@@ -1,0 +1,42 @@
+name: Sync Cloudflare Pages (acplus-tv)
+
+on:
+  release:
+    types: [published, edited]
+  schedule:
+    # Daily sync of upstream device slimming lists (04:00 UTC / 12:00 CST)
+    - cron: "0 4 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "scripts/sync_pages.py"
+      - ".github/workflows/sync-cloudflare-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build static Cloudflare Pages bundle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/sync_pages.py
+
+      - name: Copy Pages Functions into dist/functions
+        run: |
+          mkdir -p functions
+          cp -r website/functions/* functions/
+
+      - name: Deploy to Cloudflare Pages (acplus-tv)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: eebbc8181b714afe073eee1c8e5112e9
+          command: pages deploy dist --project-name=acplus-tv --branch=main

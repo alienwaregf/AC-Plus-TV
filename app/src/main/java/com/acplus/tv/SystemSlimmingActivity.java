@@ -38,8 +38,12 @@ public final class SystemSlimmingActivity extends ComponentActivity {
     private static final String UPSTREAM_REPO = "Gathin23/cleanyourtv";
 
     private static final String EXAMPLES_API =
+            "https://acplus-tv.pages.dev/api/slimming/index.json";
+    private static final String EXAMPLES_API_FALLBACK =
             "https://api.github.com/repos/" + UPSTREAM_REPO + "/contents/examples";
     private static final String EXAMPLES_RAW =
+            "https://acplus-tv.pages.dev/api/slimming/examples/";
+    private static final String EXAMPLES_RAW_FALLBACK =
             "https://raw.githubusercontent.com/" + UPSTREAM_REPO + "/main/examples/";
     private static final long MAX_LIST_BYTES = 256 * 1024;
 
@@ -227,6 +231,7 @@ public final class SystemSlimmingActivity extends ComponentActivity {
             String today = LocalDate.now().toString();
             String label = folder;
             String tvJson = fetchText(EXAMPLES_RAW + folder + "/tv.json");
+            if (tvJson == null) tvJson = fetchText(EXAMPLES_RAW_FALLBACK + folder + "/tv.json");
             if (tvJson != null) {
                 try {
                     JSONObject o = new JSONObject(tvJson);
@@ -240,6 +245,9 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                 if (!cachedLabel.isEmpty()) label = cachedLabel;
             }
             FetchResult liveResult = fetchBytesResult(EXAMPLES_RAW + folder + "/debloat.txt", MAX_LIST_BYTES);
+            if (liveResult.body == null) {
+                liveResult = fetchBytesResult(EXAMPLES_RAW_FALLBACK + folder + "/debloat.txt", MAX_LIST_BYTES);
+            }
             byte[] live = liveResult.body;
             final int liveFailure = liveResult.failure;
             final int liveHttpCode = liveResult.httpCode;
@@ -753,6 +761,9 @@ public final class SystemSlimmingActivity extends ComponentActivity {
 
     private static FoldersResult liveFolders() {
         FetchResult r = fetchBytesResult(EXAMPLES_API, 1024 * 1024);
+        if (r.body == null) {
+            r = fetchBytesResult(EXAMPLES_API_FALLBACK, 1024 * 1024);
+        }
         if (r.body == null) return new FoldersResult(null, r.failure, r.httpCode);
         try {
             JSONArray arr = new JSONArray(new String(r.body, StandardCharsets.UTF_8));
@@ -1183,6 +1194,7 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         String folder = Config.prefs(ctx).getString(KEY_FOLDER, null);
         if (folder == null) return false;
         byte[] live = fetchBytes(EXAMPLES_RAW + folder + "/debloat.txt", MAX_LIST_BYTES);
+        if (live == null) live = fetchBytes(EXAMPLES_RAW_FALLBACK + folder + "/debloat.txt", MAX_LIST_BYTES);
         if (live == null) return false;
         String liveText = new String(live, StandardCharsets.UTF_8);
         Debloat debloat = parseDebloat(liveText);

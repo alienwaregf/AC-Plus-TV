@@ -7,6 +7,9 @@ tests/build/
 # Local config (SDK path, machine-specific)
 local.properties
 local/
+/dist/
+/functions/
+.tmp_cleanyourtv/
 
 # Android Studio
 .idea/

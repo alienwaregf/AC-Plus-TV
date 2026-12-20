@@ -42,7 +42,11 @@ import org.json.JSONObject
 object Updates {
     private const val TAG = "AerialUpdates"
     private const val PREFS = "updates"
-    private const val API_URL = "https://api.github.com/repos/alienwaregf/AC-Plus-TV/releases/latest"
+    private const val CF_API_URL = "https://acplus-tv.pages.dev/api/releases/latest.json"
+    private const val GH_API_URL = "https://api.github.com/repos/alienwaregf/AC-Plus-TV/releases/latest"
+
+    private fun readReleaseJson(): String =
+        runCatching { read(CF_API_URL) }.getOrElse { read(GH_API_URL) }
 
 
     private const val STALL_MS = 30_000L
@@ -81,7 +85,7 @@ object Updates {
         checker = UpdateCheck(
             scope = scope,
             lastSuccess = { prefs.getLong("checked_at", 0) },
-            read = { withContext(Dispatchers.IO) { JSONObject(read(API_URL)).optString("tag_name") } },
+            read = { withContext(Dispatchers.IO) { JSONObject(readReleaseJson()).optString("tag_name") } },
             save = { latest, checkedAt ->
                 prefs.edit { putString("latest", latest); putLong("checked_at", checkedAt) }
                 available = latest.takeIf { newer(it, current) }
@@ -130,7 +134,7 @@ object Updates {
             try {
             val json = runCatching {
                 withContext(Dispatchers.IO) {
-                    val api = JSONObject(read(API_URL))
+                    val api = JSONObject(readReleaseJson())
                     val tag = api.optString("tag_name").removePrefix("v")
                     val lines = JSONArray()
                     val raw = api.optString("body").split("\n").map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("|") }
@@ -584,12 +588,17 @@ object Updates {
             if (copied) return verify(context, file)
         }
         val name = if (BuildConfig.FLAVOR == "guard") "ACPlus-TV-Launcher-NoHome.apk" else "ACPlus-TV-Launcher.apk"
-        val url = "https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/$name"
-        val ok = runCatching { download(url, file) }
-            .onFailure { Log.w(TAG, "could not download $url", it) }
-            .isSuccess
-        if (ok) verify(context, file)?.let { return it }
-        file.delete()
+        val urls = listOf(
+            "https://acplus-tv.pages.dev/downloads/$name",
+            "https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/$name",
+        )
+        for (url in urls) {
+            val ok = runCatching { download(url, file) }
+                .onFailure { Log.w(TAG, "could not download $url", it) }
+                .isSuccess
+            if (ok) verify(context, file)?.let { return it }
+            file.delete()
+        }
         return null
     }
 
