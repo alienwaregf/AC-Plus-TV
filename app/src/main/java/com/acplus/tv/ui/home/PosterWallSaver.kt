@@ -101,7 +101,8 @@ private class PosterTileState {
 @Composable
 internal fun PosterWallSaver(skips: ScreensaverSkips) {
     val context = LocalContext.current
-    val hasTmdbKey = remember { TmdbPosterWall.hasKey(context) }
+    val regionMode = com.acplus.tv.settings.AerialSettings.regionMode
+    val hasTmdbKey = remember(regionMode) { TmdbPosterWall.hasKey(context) }
     if (!hasTmdbKey) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             BasicText(
@@ -162,7 +163,12 @@ internal fun PosterWallSaver(skips: ScreensaverSkips) {
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(regionMode) {
+        tiles.forEach {
+            it.currentUrl = ""
+            it.current = null
+            it.busy = false
+        }
         // 1. Instantly show cached posters from disk (works completely offline).
         val cached = TmdbPosterWall.loadCachedUrls(context).shuffled()
         if (cached.isNotEmpty()) {

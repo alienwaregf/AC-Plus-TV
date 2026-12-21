@@ -51,7 +51,8 @@ object TmdbPosterWall {
             val legacy = File(app.filesDir, DIR_NAME)
             if (legacy.exists()) legacy.deleteRecursively()
         }
-        return File(app.cacheDir, DIR_NAME).apply { mkdirs() }
+        val sub = if (AerialSettings.isChinaMode) "china" else "global"
+        return File(File(app.cacheDir, DIR_NAME), sub).apply { mkdirs() }
     }
 
     fun clearCache(context: Context) {
@@ -237,6 +238,7 @@ object TmdbPosterWall {
     private fun pruneDiskFiles(dir: File, activeUrls: List<String>) {
         val keep = activeUrls.mapTo(HashSet()) { fileNameFor(it) }
         keep.add(INDEX_FILE)
+        keep.add(DOUBAN_INDEX_FILE)
         dir.listFiles()?.forEach { f ->
             if (f.isFile && !f.name.endsWith(".tmp") && f.name !in keep) {
                 f.delete()
