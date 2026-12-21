@@ -186,7 +186,7 @@ fun HeroInfo(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val shown = providers.take(9)
+                            val shown = providers.take(5)
                             for (bmp in shown) {
                                 val ratio = if (bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else 1f
                                 Image(
