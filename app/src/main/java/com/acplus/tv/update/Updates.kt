@@ -589,7 +589,7 @@ object Updates {
         }
         val name = if (BuildConfig.FLAVOR == "guard") "ACPlus-TV-Launcher-NoHome.apk" else "ACPlus-TV-Launcher.apk"
         val urls = listOf(
-            "https://acplus-tv.pages.dev/downloads/$name",
+            "https://acplus-tv.pages.dev/dl/$name",
             "https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/$name",
         )
         for (url in urls) {
