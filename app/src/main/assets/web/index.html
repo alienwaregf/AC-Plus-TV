@@ -409,6 +409,29 @@
   <p class="foot"><span data-i18n="tmdb_credit"></span><br>代理地址留空即使用 TMDB 官方默认地址（api.themoviedb.org / image.tmdb.org）。<br><span data-i18n="api_apply_links"></span><a class="link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB ↗</a> · <a class="link" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">OMDb ↗</a> · <a class="link" href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">Trakt ↗</a></p>
   </div>
 
+  <h2 data-i18n="wx_source"></h2>
+  <div class="list">
+    <div class="item">
+      <span class="txt" data-i18n="wx_source"></span>
+      <span class="val" id="wxSourceName"></span>
+      <svg class="chev" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l6 6-6 6"/></svg>
+      <select id="wxSource" data-i18n-aria-label="wx_source">
+        <option value="openmeteo" data-i18n="wx_source_openmeteo"></option>
+        <option value="qweather" data-i18n="wx_source_qweather"></option>
+      </select>
+    </div>
+    <form class="item field" id="wxQwKeyForm" hidden>
+      <input id="wxQwKey" type="password" data-i18n-placeholder="wx_qw_key_ph" autocomplete="off">
+      <button class="link" id="wxQwKeyBtn" data-i18n="wx_qw_key_save"></button>
+    </form>
+    <form class="item field" id="wxQwHostForm" hidden>
+      <input id="wxQwHost" type="text" data-i18n-placeholder="wx_qw_host_ph" autocomplete="off">
+      <button class="link" id="wxQwHostBtn" data-i18n="wx_qw_host_save"></button>
+    </form>
+  </div>
+  <p class="foot" id="wxQwHostLink" hidden><a class="link" href="https://console.qweather.com/setting" target="_blank" rel="noopener" data-i18n="wx_qw_host_link"></a></p>
+  <p class="foot" id="wxQwCredit" hidden data-i18n="wx_qw_credit"></p>
+
   <h2 data-i18n="this_tv"></h2>
   <div class="list">
     <div class="item"><span class="txt" data-i18n="tv_model"></span><span class="val">{{DEVICE}}</span></div>
@@ -2054,6 +2077,8 @@ function renderWeatherExtra() {
   if (src) {
     src.value = w.source || 'openmeteo';
     const qweather = src.value === 'qweather';
+    const nameEl = $('#wxSourceName');
+    if (nameEl) nameEl.textContent = qweather ? t('wx_source_qweather') : t('wx_source_openmeteo');
     $('#wxQwKeyForm').hidden = !qweather;
     $('#wxQwHostForm').hidden = !qweather;
     $('#wxQwCredit').hidden = !qweather;
@@ -2149,6 +2174,19 @@ $('#tmdbImageProxyForm').onsubmit = async e => {
 };
 $('#tmdbImageProxyClearBtn').onclick = async () => {
   try { take(await api('api/tmdb-proxy', { imageProxy: '' })); toast('已恢复默认 TMDB 图片地址'); } catch (err) { toast(t('toast_set_fail')); }
+};
+$('#wxSource').onchange = async e => {
+  try { take(await api('api/weather/source', { source: e.target.value })); } catch (err) { toast(t('toast_set_fail')); }
+};
+$('#wxQwKeyForm').onsubmit = async e => {
+  e.preventDefault();
+  const key = $('#wxQwKey').value.trim(); if (!key) return;
+  try { take(await api('api/weather/qweather-key', { key })); $('#wxQwKey').value = ''; toast(t('wx_qw_key_saved')); } catch (err) { toast(t('toast_set_fail')); }
+};
+$('#wxQwHostForm').onsubmit = async e => {
+  e.preventDefault();
+  const host = $('#wxQwHost').value.trim(); if (!host) return;
+  try { take(await api('api/weather/qweather-host', { host })); $('#wxQwHost').value = ''; toast(t('wx_qw_host_saved')); } catch (err) { toast(t('toast_set_fail')); }
 };
 $('#omdbKeyForm').onsubmit = async e => {
   e.preventDefault();
@@ -2400,41 +2438,6 @@ function wxWeatherSection(body) {
     cityBtn.disabled = !city.value.trim();
   };
 
-  const srcForm = el('form', 'item field'); srcForm.id = 'wxSourceForm';
-  const srcLabel = el('label');
-  srcLabel.appendChild(el('span', '', t('wx_source')));
-  const src = el('select'); src.id = 'wxSource';
-  const optOm = el('option'); optOm.value = 'openmeteo'; optOm.textContent = t('wx_source_openmeteo');
-  const optQw = el('option'); optQw.value = 'qweather'; optQw.textContent = t('wx_source_qweather');
-  src.append(optOm, optQw); srcLabel.appendChild(src); srcForm.appendChild(srcLabel); list.appendChild(srcForm);
-  src.onchange = async e => {
-    try { take(await api('api/weather/source', { source: e.target.value })); } catch (err) { toast(t('toast_set_fail')); }
-  };
-
-  const keyForm = el('form', 'item field'); keyForm.id = 'wxQwKeyForm'; keyForm.hidden = true;
-  const keyInput = el('input'); keyInput.id = 'wxQwKey'; keyInput.type = 'password'; keyInput.placeholder = t('wx_qw_key_ph'); keyInput.autocomplete = 'off';
-  const keyBtn = el('button', 'link', t('wx_qw_key_save')); keyBtn.id = 'wxQwKeyBtn';
-  keyForm.append(keyInput, keyBtn); list.appendChild(keyForm);
-  keyForm.onsubmit = async e => {
-    e.preventDefault();
-    const key = keyInput.value.trim(); if (!key) return;
-    try { take(await api('api/weather/qweather-key', { key })); keyInput.value = ''; toast(t('wx_qw_key_saved')); } catch (err) { toast(t('toast_set_fail')); }
-  };
-
-  const hostForm = el('form', 'item field'); hostForm.id = 'wxQwHostForm'; hostForm.hidden = true;
-  const hostInput = el('input'); hostInput.id = 'wxQwHost'; hostInput.type = 'text'; hostInput.placeholder = t('wx_qw_host_ph'); hostInput.autocomplete = 'off';
-  const hostBtn = el('button', 'link', t('wx_qw_host_save')); hostBtn.id = 'wxQwHostBtn';
-  hostForm.append(hostInput, hostBtn); list.appendChild(hostForm);
-  hostForm.onsubmit = async e => {
-    e.preventDefault();
-    const host = hostInput.value.trim(); if (!host) return;
-    try { take(await api('api/weather/qweather-host', { host })); hostInput.value = ''; toast(t('wx_qw_host_saved')); } catch (err) { toast(t('toast_set_fail')); }
-  };
-
-  const hostLink = el('p', 'foot'); hostLink.id = 'wxQwHostLink'; hostLink.hidden = true;
-  const hostA = el('a', 'link', t('wx_qw_host_link')); hostA.href = 'https://console.qweather.com/setting'; hostA.target = '_blank'; hostA.rel = 'noopener';
-  hostLink.appendChild(hostA); body.appendChild(hostLink);
-  const credit = el('p', 'foot', t('wx_qw_credit')); credit.id = 'wxQwCredit'; credit.hidden = true; body.appendChild(credit);
   const hint = el('p', 'foot'); hint.id = 'wxHint'; body.appendChild(hint);
 
   renderMore();
