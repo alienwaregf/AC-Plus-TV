@@ -589,7 +589,9 @@ private fun TrendingSaver(now: LocalDateTime, skips: ScreensaverSkips) {
     }
     LaunchedEffect(skips) {
         skips.trailerRequests.collect {
-            TmdbTrending.playCurrentTrailer(context)
+            if (!AerialSettings.isChinaMode) {
+                TmdbTrending.playCurrentTrailer(context)
+            }
         }
     }
     if (!com.acplus.tv.tmdb.TmdbPosterWall.hasKey(context)) {
@@ -631,7 +633,7 @@ private fun TrendingSaver(now: LocalDateTime, skips: ScreensaverSkips) {
         ) {
             HeroInfo(
                 item = displayedItem,
-                showTrailerHint = true,
+                showTrailerHint = !AerialSettings.isChinaMode,
                 dotsTotal = items.size,
                 dotsIndex = index,
             )

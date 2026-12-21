@@ -1612,12 +1612,12 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
   const langSelect = document.getElementById('langSelect');
 
   const DL_LABEL = {
-    zh: n => `累计下载 ${n} 次`,
-    'zh-TW': n => `累計下載 ${n} 次`,
-    en: n => `${n} downloads`,
-    ja: n => `累計 ${n} DL`,
-    ko: n => `누적 ${n} 다운로드`,
-    ar: n => `${n} تنزيل`,
+    zh: n => `当前页面下载 ${n} 次`,
+    'zh-TW': n => `當前頁面下載 ${n} 次`,
+    en: n => `${n} page downloads`,
+    ja: n => `このページから ${n} DL`,
+    ko: n => `이 페이지에서 ${n} 다운로드`,
+    ar: n => `${n} تنزيل من هذه الصفحة`,
   };
 
   function renderVersionPill() {
