@@ -409,8 +409,20 @@
   <p class="foot"><span data-i18n="tmdb_credit"></span><br>代理地址留空即使用 TMDB 官方默认地址（api.themoviedb.org / image.tmdb.org）。<br><span data-i18n="api_apply_links"></span><a class="link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB ↗</a> · <a class="link" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">OMDb ↗</a> · <a class="link" href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">Trakt ↗</a></p>
   </div>
 
-  <h2 data-i18n="wx_source"></h2>
+  <h2 data-i18n="weather"></h2>
   <div class="list">
+    <label class="item">
+      <span class="txt" data-i18n="sw_weather"></span>
+      <input class="switch" type="checkbox" id="swWeather" data-setting="showWeather">
+    </label>
+    <div class="item wx">
+      <b id="wxNow">—</b>
+      <span id="wxPlace"></span>
+    </div>
+    <form class="item field" id="cityForm">
+      <input id="city" type="text" data-i18n-placeholder="city_ph" enterkeyhint="done" autocomplete="off">
+      <button class="link" id="cityBtn" data-i18n="set" disabled></button>
+    </form>
     <div class="item">
       <span class="txt" data-i18n="wx_source"></span>
       <span class="val" id="wxSourceName"></span>
@@ -429,6 +441,7 @@
       <button class="link" id="wxQwHostBtn" data-i18n="wx_qw_host_save"></button>
     </form>
   </div>
+  <p class="foot" id="wxHint"></p>
   <p class="foot" id="wxQwHostLink" hidden><a class="link" href="https://console.qweather.com/setting" target="_blank" rel="noopener" data-i18n="wx_qw_host_link"></a></p>
   <p class="foot" id="wxQwCredit" hidden data-i18n="wx_qw_credit"></p>
 
@@ -2175,6 +2188,21 @@ $('#tmdbImageProxyForm').onsubmit = async e => {
 $('#tmdbImageProxyClearBtn').onclick = async () => {
   try { take(await api('api/tmdb-proxy', { imageProxy: '' })); toast('已恢复默认 TMDB 图片地址'); } catch (err) { toast(t('toast_set_fail')); }
 };
+$('#swWeather').onchange = () => setting($('#swWeather'));
+$('#city').oninput = () => { $('#cityBtn').disabled = !$('#city').value.trim(); };
+$('#cityForm').onsubmit = async e => {
+  e.preventDefault();
+  const city = $('#city');
+  const cityBtn = $('#cityBtn');
+  const name = city.value.trim(); if (!name) return;
+  cityBtn.disabled = true; city.blur();
+  try {
+    const next = await api('api/weather/city', { name }); take(next);
+    toast(next.found ? t('toast_city_set', { place: next.weather.place }) : t('toast_city_nf', { name }));
+    if (next.found) city.value = '';
+  } catch (err) { toast(t('toast_set_fail')); }
+  cityBtn.disabled = !city.value.trim();
+};
 $('#wxSource').onchange = async e => {
   try { take(await api('api/weather/source', { source: e.target.value })); } catch (err) { toast(t('toast_set_fail')); }
 };
@@ -2401,48 +2429,6 @@ function placeShelves() {
   });
 }
 addEventListener('resize', placeShelves);
-
-// Weather settings live in the weather tile's sheet (moved from the More tab):
-// built fresh each time the sheet opens, filled from current state, and gone
-// when the sheet closes. Same ids as the old static block, so the shared
-// render functions (renderMore / renderWeatherExtra) keep
-// working; they no-op while the sheet is closed.
-function wxWeatherSection(body) {
-  const list = el('div', 'list'); list.style.marginTop = '12px'; body.appendChild(list);
-  const swLabel = el('label', 'item');
-  swLabel.appendChild(el('span', 'txt', t('sw_weather')));
-  const sw = el('input', 'switch'); sw.type = 'checkbox'; sw.id = 'swWeather'; sw.dataset.setting = 'showWeather';
-  swLabel.appendChild(sw); list.appendChild(swLabel);
-  sw.onchange = () => setting(sw);
-
-  const now = el('div', 'item wx');
-  const nowB = el('b'); nowB.id = 'wxNow'; nowB.textContent = '—';
-  const place = el('span'); place.id = 'wxPlace';
-  now.append(nowB, place); list.appendChild(now);
-
-  const cityForm = el('form', 'item field'); cityForm.id = 'cityForm';
-  const city = el('input'); city.id = 'city'; city.type = 'text'; city.placeholder = t('city_ph');
-  city.setAttribute('enterkeyhint', 'done'); city.autocomplete = 'off';
-  const cityBtn = el('button', 'link', t('set')); cityBtn.id = 'cityBtn'; cityBtn.disabled = true;
-  cityForm.append(city, cityBtn); list.appendChild(cityForm);
-  city.oninput = () => cityBtn.disabled = !city.value.trim();
-  cityForm.onsubmit = async e => {
-    e.preventDefault();
-    const name = city.value.trim(); if (!name) return;
-    cityBtn.disabled = true; city.blur();
-    try {
-      const next = await api('api/weather/city', { name }); take(next);
-      toast(next.found ? t('toast_city_set', { place: next.weather.place }) : t('toast_city_nf', { name }));
-      if (next.found) city.value = '';
-    } catch (err) { toast(t('toast_set_fail')); }
-    cityBtn.disabled = !city.value.trim();
-  };
-
-  const hint = el('p', 'foot'); hint.id = 'wxHint'; body.appendChild(hint);
-
-  renderMore();
-  renderWeatherExtra();
-}
 
 function tileSheet(e, inFolder, hidden) {
   const a = (state.apps || []).find(x => x.key === e.key) || { key: e.key, label: e.label, default: e.label, name: '' };
@@ -2697,8 +2683,6 @@ function tileSheet(e, inFolder, hidden) {
         syncMode();
       }
     }
-
-    if (e.key === 'com.acplus.tv.weather') wxWeatherSection(body);
 
     const pl = el('div', 'list'); pl.style.marginTop = '12px'; body.appendChild(pl);
     if (hidden) {
