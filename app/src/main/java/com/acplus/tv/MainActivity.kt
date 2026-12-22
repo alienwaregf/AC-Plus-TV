@@ -82,6 +82,7 @@ import com.acplus.tv.wallpaper.Wallpapers
 import com.acplus.tv.wallpaper.Aerials
 import com.acplus.tv.system.BootOpen
 import com.acplus.tv.system.DiagLog
+import com.acplus.tv.system.DroidlogicTvControl
 import com.acplus.tv.system.CecSwitch
 import com.acplus.tv.system.FrameStats
 import com.acplus.tv.wallpaper.ScreensaverMode
@@ -999,6 +1000,7 @@ class MainActivity : ComponentActivity() {
         try {
             FilmAfterInput.noteOpened(this, app.launchIntent())
             if (HisiliconTpvSources.open(this, app.launchIntent())) return
+            if (DroidlogicTvControl.openHaier(this, app.launchIntent())) return
             if (HisenseSources.open(this, app.launchIntent())) return
             startActivity(settingsLaunchIntent(this, app.launchIntent()), options)
         } catch (e: Exception) {
@@ -1067,7 +1069,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bareOnRewritingFirmware(intent: Intent): Intent {
-        if (!rewritesLauncher || intent.component != null) return intent
+        if (!rewritesLauncher) return intent
+        if (intent.component != null) {
+            if (intent.action != Intent.ACTION_MAIN) return intent
+            return Intent().setComponent(intent.component).setData(intent.data)
+                .apply { intent.extras?.let { putExtras(it) } }
+                .addFlags(intent.flags or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         val target = runCatching { packageManager.resolveActivity(intent, 0)?.activityInfo }.getOrNull()
             ?: return intent
         return Intent().setComponent(ComponentName(target.packageName, target.name))

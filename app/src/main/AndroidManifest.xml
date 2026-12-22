@@ -63,6 +63,7 @@
         android:networkSecurityConfig="@xml/network_security_config">
 
         <uses-library android:name="com.tcl.tv.display" android:required="false" />
+        <uses-library android:name="droidlogic.tv.software.core" android:required="false" />
 
         <activity
             android:name=".MainActivity"

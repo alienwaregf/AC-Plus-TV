@@ -8,6 +8,7 @@ import com.acplus.tv.settings.AerialSettings
 import com.acplus.tv.settings.Effects
 import com.acplus.tv.system.DeviceProfile
 import com.acplus.tv.system.DiagLog
+import com.acplus.tv.system.DroidlogicTvControl
 import com.acplus.tv.system.HisenseSources
 import com.acplus.tv.system.SystemProbe
 import com.acplus.tv.update.Updates
@@ -71,6 +72,7 @@ class ConfigReceiver : BroadcastReceiver() {
         //                                 lists the inputs again the next time it comes to front)
         intent.getStringExtra("device_profile")?.let { json ->
             val ok = DeviceProfile.setOwn(context, json.takeUnless { it.trim() == "default" })
+            if (ok) HomeGuardService.profileChanged()
             val profile = DeviceProfile.current(context).toJson()
             resultData = if (ok) "device_profile=$profile (${DeviceProfile.origin(context)})" else "device_profile not valid JSON; kept $profile"
             return
@@ -110,6 +112,21 @@ class ConfigReceiver : BroadcastReceiver() {
                 ) "open_source: ${source.label} -> the TV's input picker (nothing answers ${source.intent.data})"
                 else "open_source: ${it.javaClass.simpleName} ${it.message}"
             }
+            return
+        }
+        // ... --ez droidlogic_probe true   (what Amlogic's TvControlManager says about the inputs)
+        // ... --es droidlogic_source HDMI2 (switch with it; issue #1786, see DroidlogicTvControl)
+        if (intent.hasExtra("droidlogic_probe") || intent.hasExtra("droidlogic_source")) {
+            val pending = goAsync()
+            val name = intent.getStringExtra("droidlogic_source")
+            Thread {
+                try {
+                    pending.resultData = if (!DroidlogicTvControl.present()) "droidlogic: TvControlManager not on the class path"
+                    else name?.let { DroidlogicTvControl.switchTo(it) } ?: DroidlogicTvControl.probe()
+                } finally {
+                    pending.finish()
+                }
+            }.start()
             return
         }
         if (intent.getBooleanExtra("clear_pin", false)) {

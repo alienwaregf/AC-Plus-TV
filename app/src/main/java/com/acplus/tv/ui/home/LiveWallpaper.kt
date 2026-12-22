@@ -121,9 +121,12 @@ fun LiveWallpaper(
     live: LiveFilm,
 ) {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
     var showing by remember { mutableStateOf(false) }
+    var decoderName by remember { mutableStateOf<String?>(null) }
+    var decoderHasFrame by remember { mutableStateOf(false) }
     val reader = remember { FilmFrames.load(context); FrameReader(context) }
     val play = moving || hold
     val inSaver by rememberUpdatedState(hold && !moving)
@@ -148,8 +151,27 @@ fun LiveWallpaper(
         live.film = null
         live.stopped = false
         showing = false
+        decoderName = null
+        decoderHasFrame = false
         Wallpapers.dropFilmFrost()
         p?.release()
+    }
+
+    fun decoderSetUp(name: String) {
+        decoderName = name
+        decoderHasFrame = false
+    }
+
+    fun decoderUnsettled(): Boolean = player != null && !decoderHasFrame && decoderName?.startsWith("OMX.MS.") == true
+
+    suspend fun settleDecoder() {
+        val p = player ?: return
+        if (!decoderUnsettled()) return
+        val name = decoderName
+        p.playWhenReady = false
+        val started = android.os.SystemClock.elapsedRealtime()
+        val drawn = withTimeoutOrNull(MSTAR_FIRST_FRAME_MS) { snapshotFlow { decoderHasFrame || player !== p }.first { it } } != null
+        DiagLog.i("wallpaper film: $name let go ${if (drawn) "after its first frame" else "with no frame"}, held ${android.os.SystemClock.elapsedRealtime() - started} ms")
     }
 
     suspend fun open(): ExoPlayer? {
@@ -166,8 +188,21 @@ fun LiveWallpaper(
         var rendered = false
         return AerialStream.player(context, quality).apply {
             videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            decoderName = null
+            decoderHasFrame = false
+            addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                override fun onVideoDecoderInitialized(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                    decoderName: String,
+                    initializedTimestampMs: Long,
+                    initializationDurationMs: Long,
+                ) {
+                    decoderSetUp(decoderName)
+                }
+            })
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() {
+                    decoderHasFrame = true
                     rendered = true
                     live.moved = true
                     showing = isPlaying
@@ -300,10 +335,11 @@ fun LiveWallpaper(
         }
         // Shown, then the decoder goes; kept and frosted after (1.4 s on MiTV-MFTR0).
         Wallpapers.showLiveFrame(frame)
+        Wallpapers.leaveLiveFilm(film, at)
         cover.snapTo(0f)
         p.stop()
         DiagLog.i("wallpaper left on its frame in ${android.os.SystemClock.elapsedRealtime() - started} ms")
-        Wallpapers.useLiveFrame(frame, film, at)
+        withContext(kotlinx.coroutines.NonCancellable) { Wallpapers.useLiveFrame(frame, film, at) }
     }
 
     var glassSample by remember { mutableStateOf<GlassSample?>(null) }
@@ -338,7 +374,14 @@ fun LiveWallpaper(
     val stops = rememberStops {
         if (player == null) return@rememberStops false
         DiagLog.i("wallpaper film lets go as Aerial stops")
-        release()
+        if (decoderUnsettled()) {
+            scope.launch {
+                settleDecoder()
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) release()
+            }
+        } else {
+            release()
+        }
         scope.launch { cover.snapTo(0f) }
         true
     }
@@ -378,6 +421,7 @@ fun LiveWallpaper(
             val p = player ?: return@LaunchedEffect
             if (!keepNow) {
                 if (cover.value > 0f && !otherFormatNow && !AerialStart.running) leaveOnPicture(p)
+                settleDecoder()
                 release()
                 return@LaunchedEffect
             }
@@ -578,6 +622,8 @@ private const val FRESH_WAIT_MS = 4_000L
 private const val SAVER_COVERS_MS = 1_400L
 
 internal const val LEAVE_FRAME_MS = 2_500L
+
+private const val MSTAR_FIRST_FRAME_MS = 5_000L
 
 private const val SAVER_PICTURE_EVERY_MS = 5_000L
 private const val SAVER_PICTURE_DECODE_MS = 800L

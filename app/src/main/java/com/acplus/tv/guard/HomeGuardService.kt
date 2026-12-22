@@ -2370,7 +2370,16 @@ class HomeGuardService : AccessibilityService() {
             goHome()
             return
         }
-        val allowed = SystemClock.uptimeMillis() < allowStockUntil
+        var allowed = SystemClock.uptimeMillis() < allowStockUntil
+        val place = visitPlace
+        if (allowed && place != null && pkg == place.packageName && pkg in stockHomes) {
+            if (cls == place.className) {
+                visitPlaceSeen = true
+            } else if (visitPlaceSeen && cls in stockHomes.getValue(pkg)) {
+                endStockVisit("left ${place.shortClassName} for $cls")
+                allowed = false
+            }
+        }
         if (pkg in stockHomes) {
             // Any of its screens, uncovered once the installer of an update from Control Center closed.
             if (!allowed && isActivity(pkg, cls) && GuardSetup.installerJustClosed(this)) {
@@ -2634,6 +2643,10 @@ class HomeGuardService : AccessibilityService() {
         // Android 11, issue #1798: RecentsTvActivity, then tvlauncher, then a SystemUI event).
         val front = lastWindow?.first
         if (front != null && front != packageName && front !in stockHomes && isApp(front)) return@Runnable
+        if (hasBootSource() && BootOpen.openedWithin(this, since)) {
+            DiagLog.i("guard: the stock launcher came back just after Aerial did, but what the TV starts on was opened since; leaving it")
+            return@Runnable
+        }
         // Up to Android 11, a Home the system handled itself holds app starts back for 5 s, and the
         // start is still to come (TCL MT5879): look once more after that rather than start twice.
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R && aerialResumedAt < broughtBackAt && since < APP_SWITCH_HOLD_MS) {
@@ -3260,6 +3273,8 @@ class HomeGuardService : AccessibilityService() {
 
         fun refreshCecHome() { instance?.run { watchCecInput(); updateKeyFilter() } }
 
+        fun profileChanged() { instance?.run { handler.post { if (!destroyed) updateKeyFilter() } } }
+
         /** Looks once more at boot completion; false if the guard is not running. */
         fun onBootCompleted(): Boolean {
             val s = instance ?: return false
@@ -3331,6 +3346,11 @@ class HomeGuardService : AccessibilityService() {
         @Volatile
         private var allowStockUntil = 0L
 
+        @Volatile
+        private var visitPlace: ComponentName? = null
+        @Volatile
+        private var visitPlaceSeen = false
+
         /**
          * When that allowance was set. Starting the stock launcher shows the firmware's own
          * SystemUI over Aerial for a moment — Xiaomi's com.xiaomi.mitv.systemui has a launch intent
@@ -3343,6 +3363,7 @@ class HomeGuardService : AccessibilityService() {
         private var allowStockFrom = 0L
 
         private fun endStockVisit(why: String) {
+            visitPlace = null
             visitContext?.let { GuardSetup.noteStockVisit(it, null) }
             if (allowStockUntil == 0L) return
             if (SystemClock.uptimeMillis() < allowStockUntil) DiagLog.i("guard: stock launcher visit over ($why)")
@@ -3360,9 +3381,11 @@ class HomeGuardService : AccessibilityService() {
         @Volatile
         private var allowedAway = false
 
-        fun allowStockLauncher(context: Context? = null) {
+        fun allowStockLauncher(context: Context? = null, place: ComponentName? = null) {
             val now = SystemClock.uptimeMillis()
             allowStockUntil = now + STOCK_VISIT_MS
+            visitPlace = place
+            visitPlaceSeen = false
             allowStockFrom = now
             allowedAway = !aerialResumed
             (context?.applicationContext ?: instance?.applicationContext)?.let {
