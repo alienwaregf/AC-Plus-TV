@@ -394,6 +394,22 @@ object MusicNowPlaying {
         }
     }
 
+    fun hasSessionAccess(context: Context): Boolean {
+        val msm = mediaSessionManager
+            ?: (context.applicationContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+            ?: return false
+        val candidates = listOf(
+            ComponentName(context, RevivalListener::class.java),
+            ComponentName(context.packageName, "com.acplus.tv.voice.VoiceNotificationListener"),
+        )
+        return candidates.any { comp ->
+            runCatching {
+                msm.getActiveSessions(comp)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
     private fun resolveListenerComponent(ctx: Context): ComponentName? {
         val candidates = listOf(
             ComponentName(ctx, RevivalListener::class.java),

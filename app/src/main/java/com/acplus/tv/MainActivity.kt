@@ -235,6 +235,7 @@ class MainActivity : ComponentActivity() {
             locked = false
             runCatching { unregisterReceiver(unlocked) }
         }
+        (application as? TvHomeApp)?.initAfterUnlock()
         DiagLog.init(this)
         DiagLog.i("onCreate ${intent.action} restored=${savedInstanceState != null}; ${DiagLog.device()}")
         hideSystemBars()

@@ -61,6 +61,7 @@ class RevivalListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         if (destroyed) return
+        isConnected = true
         // The line docs/HANDOFF.md and the issues look for after a kill (logcat -s AerialGuard).
         Log.i("AerialGuard", "revived by the notification listener binding")
         trace("notification listener connected")
@@ -146,7 +147,13 @@ class RevivalListener : NotificationListenerService() {
         DiagLog.dump(writer)
     }
 
+    override fun onListenerDisconnected() {
+        isConnected = false
+        super.onListenerDisconnected()
+    }
+
     override fun onDestroy() {
+        isConnected = false
         destroyed = true
         recovering = false
         handler.removeCallbacks(check)
@@ -155,8 +162,11 @@ class RevivalListener : NotificationListenerService() {
         super.onDestroy()
     }
 
-    private companion object {
-        val RETRY_DELAYS_MS = longArrayOf(5_000, 5_000, 10_000, 15_000, 30_000, 60_000)
-        const val FINAL_CHECK_DELAY_MS = 5_000L
+    companion object {
+        @Volatile
+        var isConnected = false
+            private set
+        private val RETRY_DELAYS_MS = longArrayOf(5_000, 5_000, 10_000, 15_000, 30_000, 60_000)
+        private const val FINAL_CHECK_DELAY_MS = 5_000L
     }
 }
