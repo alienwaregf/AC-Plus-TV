@@ -87,6 +87,11 @@
     <string name="cc_brightness">밝기</string>
     <string name="cc_brightness_in_settings">화면 설정</string>
     <string name="cc_personalize">개인화</string>
+    <string name="cc_support_author">개발자 후원</string>
+    <string name="support_author_subtitle">AC+는 영구 무료 오픈소스입니다. 응원해 주셔서 감사합니다</string>
+    <string name="support_wechat_coffee">위챗 후원 ☕️</string>
+    <string name="support_alipay_coffee">알리페이 후원 ☕️</string>
+    <string name="action_close">닫기</string>
     <string name="wp_title">개인화</string>
     <string name="wp_wallpaper">배경화면</string>
     <string name="wp_weather">날씨</string>

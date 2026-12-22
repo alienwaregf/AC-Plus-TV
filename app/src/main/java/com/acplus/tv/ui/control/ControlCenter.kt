@@ -207,6 +207,7 @@ private fun MainPage(
     PollBrightness(vm, notches != null, poll)
     val first = remember { FocusRequester() }
     val personalizeFocus = remember { FocusRequester() }
+    val supportFocus = remember { FocusRequester() }
     val networkFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     var cameFrom by remember { mutableStateOf(first) }
@@ -223,8 +224,11 @@ private fun MainPage(
         if (!takeFocus) return@LaunchedEffect
         withFrameNanos { }
         runCatching {
-            if (focus == ControlCenterFocus.Personalize) personalizeFocus.requestFocus()
-            else first.requestFocus()
+            when (focus) {
+                ControlCenterFocus.Personalize -> personalizeFocus.requestFocus()
+                ControlCenterFocus.Support -> supportFocus.requestFocus()
+                ControlCenterFocus.Default -> first.requestFocus()
+            }
         }
     }
 
@@ -301,6 +305,12 @@ private fun MainPage(
             stringResource(R.string.cc_personalize),
             focusRequester = personalizeFocus,
             onClick = { vm.overlay = Overlay.Wallpaper() },
+        )
+        MenuRow(
+            Glyph.Heart,
+            stringResource(R.string.cc_support_author),
+            focusRequester = supportFocus,
+            onClick = { vm.overlay = Overlay.SupportAuthor },
         )
         vm.bootTargetLabel()?.let { name ->
             MenuRow(

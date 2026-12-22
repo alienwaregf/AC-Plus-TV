@@ -71,6 +71,7 @@ sealed interface Overlay {
     data class Folder(val id: String) : Overlay
     data object HiddenApps : Overlay
     data class Wallpaper(val focus: WallpaperFocus = WallpaperFocus.Default) : Overlay
+    data object SupportAuthor : Overlay
     data object Weather : Overlay
     data object QuickStore : Overlay
     data object AppSwitcher : Overlay
@@ -79,7 +80,7 @@ sealed interface Overlay {
 
 enum class CcPage { Main, Inputs, InputSettings, Setup, Update }
 
-enum class ControlCenterFocus { Default, Personalize }
+enum class ControlCenterFocus { Default, Personalize, Support }
 
 enum class WallpaperFocus { Default, HiddenApps }
 

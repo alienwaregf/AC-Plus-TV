@@ -173,7 +173,7 @@ internal fun MusicNowPlayingShelf(
         label = "tonearm-angle",
     )
 
-    val hasLyrics = state.lyrics.isNotEmpty() || !state.liveLyricLine.isNullOrBlank()
+    val hasLyrics = !state.liveLyricLine.isNullOrBlank() || state.lyrics.isNotEmpty()
     val hasDuration = state.durationMs > 0L
 
     // Hold the current layout mode while the new track's lyrics are still loading (~150-300ms)
@@ -223,59 +223,60 @@ internal fun MusicNowPlayingShelf(
             val h = size.height
             val breath = if (reducedMotion) 1f else 1f + bassEnergy * 0.14f
 
-            val orb1X = w * (0.28f + 0.05f * cos(meshPhase))
-            val orb1Y = h * (0.36f + 0.04f * sin(meshPhase * 0.83f))
+            val orb1X = w * (0.24f + 0.05f * cos(meshPhase))
+            val orb1Y = h * (0.34f + 0.04f * sin(meshPhase * 0.83f))
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.84f + bassEnergy * 0.12f),
-                        primaryColor.copy(alpha = 0.34f),
+                        primaryColor.copy(alpha = 0.86f + bassEnergy * 0.10f),
+                        primaryColor.copy(alpha = 0.36f),
                         Color.Transparent,
                     ),
                     center = Offset(orb1X, orb1Y),
-                    radius = w * 0.48f * breath,
+                    radius = w * 0.60f * breath,
                 ),
-                radius = w * 0.48f * breath,
+                radius = w * 0.60f * breath,
                 center = Offset(orb1X, orb1Y),
             )
 
-            val orb2X = w * (0.72f + 0.06f * sin(meshPhase * 0.71f + 1.2f))
-            val orb2Y = h * (0.30f + 0.05f * cos(meshPhase * 0.63f))
+            val orb2X = w * (0.76f + 0.06f * sin(meshPhase * 0.71f + 1.2f))
+            val orb2Y = h * (0.66f + 0.05f * cos(meshPhase * 0.63f))
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        secondaryColor.copy(alpha = 0.76f + bassEnergy * 0.12f),
-                        secondaryColor.copy(alpha = 0.28f),
+                        secondaryColor.copy(alpha = 0.82f + bassEnergy * 0.10f),
+                        secondaryColor.copy(alpha = 0.34f),
                         Color.Transparent,
                     ),
                     center = Offset(orb2X, orb2Y),
-                    radius = w * 0.52f * breath,
+                    radius = w * 0.64f * breath,
                 ),
-                radius = w * 0.52f * breath,
+                radius = w * 0.64f * breath,
                 center = Offset(orb2X, orb2Y),
             )
 
-            val orb3X = w * (0.48f + 0.07f * cos(meshPhase * 0.52f + 2.6f))
-            val orb3Y = h * (0.22f + 0.04f * sin(meshPhase * 0.91f))
+            val orb3X = w * (0.46f + 0.07f * cos(meshPhase * 0.52f + 2.6f))
+            val orb3Y = h * (0.82f + 0.04f * sin(meshPhase * 0.91f))
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = 0.30f + bassEnergy * 0.14f),
+                        primaryColor.copy(alpha = 0.52f + bassEnergy * 0.12f),
+                        accentColor.copy(alpha = 0.18f),
                         Color.Transparent,
                     ),
                     center = Offset(orb3X, orb3Y),
-                    radius = w * 0.36f * breath,
+                    radius = w * 0.52f * breath,
                 ),
-                radius = w * 0.36f * breath,
+                radius = w * 0.52f * breath,
                 center = Offset(orb3X, orb3Y),
             )
 
             drawRect(
                 brush = Brush.verticalGradient(
-                    0.0f to Color.Black.copy(alpha = 0.12f),
-                    0.56f to Color.Black.copy(alpha = 0.08f),
-                    0.76f to Color(0xFF06060A).copy(alpha = 0.58f),
-                    1.0f to Color(0xFF06060A).copy(alpha = 0.84f),
+                    0.0f to Color.Black.copy(alpha = 0.10f),
+                    0.50f to Color.Black.copy(alpha = 0.04f),
+                    0.82f to Color(0xFF06060A).copy(alpha = 0.18f),
+                    1.0f to Color(0xFF06060A).copy(alpha = 0.28f),
                 ),
             )
         }
@@ -457,7 +458,7 @@ internal fun MusicNowPlayingShelf(
                 )
             }
 
-            // 3) Right Lyrics Panel (glides smoothly in/out from the right)
+            // 3) Right Lyrics Panel (prefers player's own live lyric first, then strict-matched synced lyrics)
             if (lyricsAlpha > 0.01f && hasLyrics) {
                 Box(
                     modifier = Modifier
@@ -470,16 +471,16 @@ internal fun MusicNowPlayingShelf(
                         .graphicsLayer { alpha = lyricsAlpha },
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (state.lyrics.isNotEmpty()) {
+                    if (!state.liveLyricLine.isNullOrBlank()) {
+                        LiveSingleLyricStage(
+                            line = state.liveLyricLine,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (state.lyrics.isNotEmpty()) {
                         SyncedLyricsStage(
                             lyrics = state.lyrics,
                             positionMs = livePositionMs,
                             reducedMotion = reducedMotion,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else if (!state.liveLyricLine.isNullOrBlank()) {
-                        LiveSingleLyricStage(
-                            line = state.liveLyricLine,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.Rating
@@ -25,8 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.acplus.tv.guard.RevivalListener
+import com.acplus.tv.wallpaper.Images
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.min
 
@@ -117,12 +120,10 @@ object MusicNowPlaying {
     private var sessionListenerRegistered = false
 
     // Last live lyric line pushed via Notification.tickerText (per package)
-    @Volatile
-    private var liveLyricPkg: String? = null
-    @Volatile
-    private var liveLyricText: String? = null
-    @Volatile
-    private var liveLyricAtMs: Long = 0L
+    private val liveLyricsByPkg = ConcurrentHashMap<String, Pair<String, Long>>()
+
+    // Last album artwork bitmap attached to Notification.getLargeIcon() (per package)
+    private val notifArtworkByPkg = ConcurrentHashMap<String, Bitmap>()
 
     // Track key of the last artwork/lyrics fetch so we don't re-fetch on simple play/pause
     private var fetchedTrackKey: String? = null
@@ -318,25 +319,47 @@ object MusicNowPlaying {
         }
     }
 
-    /** Called by NotificationListenerService when any app posts a notification (captures status-bar lyrics). */
+    /** Called by NotificationListenerService when any app posts a notification (captures status-bar lyrics & media largeIcon). */
     fun onNotificationPosted(sbn: StatusBarNotification?) {
         val n = sbn?.notification ?: return
         val pkg = sbn.packageName ?: return
-        // Classic Android status-bar lyrics (NetEase / QQMusic / Kugou / Salt / LX Music)
+        val isMusicChannel = n.extras?.containsKey("android.mediaSession") == true ||
+            pkg == activePackage ||
+            pkg in activePackages ||
+            (n.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0
+        if (!isMusicChannel) return
+
+        // 1) Capture Notification largeIcon as direct player artwork if MediaMetadata omits it
+        val ctx = appContext
+        if (ctx != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val largeIcon = n.getLargeIcon()
+            if (largeIcon != null) {
+                runCatching {
+                    val bmp = (largeIcon.loadDrawable(ctx) as? BitmapDrawable)?.bitmap
+                    if (bmp != null && !bmp.isRecycled && bmp.width >= 64) {
+                        notifArtworkByPkg[pkg] = bmp
+                        mainHandler.post {
+                            val cur = nowPlaying
+                            if (cur != null && cur.packageName == pkg && cur.artwork == null) {
+                                cachedArtwork = bmp
+                                cachedPalette = extractPalette(bmp)
+                                frostedBackdrop = buildFrostedPaletteBitmap(cachedPalette)
+                                nowPlaying = cur.copy(artwork = bmp, palette = cachedPalette)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2) Standard Android status-bar lyrics (NetEase / QQMusic / Kugou / Salt / LX Music / myMusic)
         val ticker = n.tickerText?.toString()?.trim()
         if (!ticker.isNullOrBlank() && ticker.length in 2..120) {
-            val isMusicChannel = n.extras?.containsKey("android.mediaSession") == true ||
-                pkg == activePackage ||
-                (n.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0
-            if (isMusicChannel) {
-                liveLyricPkg = pkg
-                liveLyricText = ticker
-                liveLyricAtMs = SystemClock.elapsedRealtime()
-                mainHandler.post {
-                    val cur = nowPlaying
-                    if (cur != null && cur.packageName == pkg && cur.liveLyricLine != ticker) {
-                        nowPlaying = cur.copy(liveLyricLine = ticker)
-                    }
+            liveLyricsByPkg[pkg] = ticker to SystemClock.elapsedRealtime()
+            mainHandler.post {
+                val cur = nowPlaying
+                if (cur != null && cur.packageName == pkg && cur.liveLyricLine != ticker) {
+                    nowPlaying = cur.copy(liveLyricLine = ticker)
                 }
             }
         }
@@ -524,18 +547,20 @@ object MusicNowPlaying {
         val trackKey = "$pkg|$title|$artist"
         val isNewTrack = trackKey != fetchedTrackKey
 
-        // Extract inline bitmap if MediaMetadata already includes one
+        // Extract inline bitmap if MediaMetadata already includes one, or fallback to Notification largeIcon
         val inlineArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: notifArtworkByPkg[pkg]?.takeUnless { it.isRecycled }
         val artUri = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_ART_URI)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
 
         if (isNewTrack) {
             fetchedTrackKey = trackKey
-            cachedLyrics = LyricsRepository.peek(title, artist)?.lines ?: emptyList()
-            cachedInstrumental = LyricsRepository.peek(title, artist)?.isInstrumental ?: false
+            val peeked = LyricsRepository.peek(title, artist)
+            cachedLyrics = peeked?.lines ?: emptyList()
+            cachedInstrumental = peeked?.isInstrumental ?: false
             cachedLyricsLoading = cachedLyrics.isEmpty() && !cachedInstrumental
 
             if (inlineArt != null && !inlineArt.isRecycled) {
@@ -548,9 +573,7 @@ object MusicNowPlaying {
             }
 
             // Clear stale live lyric from previous song
-            if (liveLyricPkg == pkg && SystemClock.elapsedRealtime() - liveLyricAtMs > 15_000L) {
-                liveLyricText = null
-            }
+            liveLyricsByPkg.remove(pkg)
 
             fetchTrackAssetsAsync(
                 trackKey = trackKey,
@@ -570,9 +593,9 @@ object MusicNowPlaying {
             frostedBackdrop = buildFrostedPaletteBitmap(cachedPalette)
         }
 
-        val freshLiveLyric = if (liveLyricPkg == pkg && SystemClock.elapsedRealtime() - liveLyricAtMs < 20_000L) {
-            liveLyricText
-        } else null
+        val freshLiveLyric = liveLyricsByPkg[pkg]?.takeIf { (_, atMs) ->
+            SystemClock.elapsedRealtime() - atMs < 20_000L
+        }?.first
 
         val ratingType = runCatching { ctrl.ratingType }.getOrDefault(Rating.RATING_NONE)
         val actions = pb?.actions ?: 0L
@@ -621,29 +644,37 @@ object MusicNowPlaying {
         val ctx = appContext ?: return
         ioExecutor.execute {
             try {
-                // 1) Load artwork from MediaMetadata URI first if needed
+                // 1) Prefer player-supplied MediaMetadata URI
                 var fetchedBmp: Bitmap? = null
                 if (needArtwork && !artUri.isNullOrBlank()) {
                     fetchedBmp = loadBitmapFromUri(ctx, artUri)
                     if (fetchedBmp != null) {
                         val pal = extractPalette(fetchedBmp)
+                        val frost = buildFrostedPaletteBitmap(pal)
                         mainHandler.post {
                             if (fetchedTrackKey != trackKey) return@post
                             cachedArtwork = fetchedBmp
                             cachedPalette = pal
-                            frostedBackdrop = buildFrostedPaletteBitmap(pal)
+                            frostedBackdrop = frost
                             nowPlaying = nowPlaying?.copy(artwork = fetchedBmp, palette = pal)
                         }
                     }
                 }
 
-                // 2) Fetch synced lyrics (+ fallback HD cover URL if MediaMetadata had none)
-                val result = LyricsRepository.fetchSync(ctx, title, artist, durationMs)
+                // 2) Parallel strict-scored synced lyrics (+ HD cover fallback only when player sent none)
+                val result = LyricsRepository.fetchSync(
+                    context = ctx,
+                    title = title,
+                    artist = artist,
+                    durationMs = durationMs,
+                    needCover = needArtwork && fetchedBmp == null,
+                )
                 if (fetchedBmp == null && needArtwork && !result.fallbackCoverUrl.isNullOrBlank()) {
                     fetchedBmp = loadBitmapFromUri(ctx, result.fallbackCoverUrl)
                 }
                 val finalBmp = fetchedBmp
                 val finalPal = finalBmp?.let { extractPalette(it) }
+                val finalFrost = finalPal?.let { buildFrostedPaletteBitmap(it) }
 
                 mainHandler.post {
                     if (fetchedTrackKey != trackKey) return@post
@@ -654,7 +685,7 @@ object MusicNowPlaying {
                         cachedArtwork = finalBmp
                         if (finalPal != null) {
                             cachedPalette = finalPal
-                            frostedBackdrop = buildFrostedPaletteBitmap(finalPal)
+                            if (finalFrost != null) frostedBackdrop = finalFrost
                         }
                     }
                     nowPlaying = nowPlaying?.copy(
@@ -868,32 +899,74 @@ object MusicNowPlaying {
     }
 
     /**
-     * Generates a lightweight 96x54 ambient color gradient bitmap so HomeScreen's
-     * Liquid Glass Dock plate smoothly reflects the album's ambient palette.
+     * Renders a 320x180 snapshot of the exact ambient mesh behind the Music Top Shelf
+     * and runs it through [Images.frost] — the exact same frosted Liquid Glass pipeline
+     * used by static wallpapers and Top Shelf App backgrounds.
      */
     private fun buildFrostedPaletteBitmap(palette: AlbumPalette): ImageBitmap {
-        val w = 96
-        val h = 54
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = android.graphics.Canvas(bmp)
+        val w = 320
+        val h = 180
+        val raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(raw)
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        // Rich horizontal blend of primary -> secondary over deep ambient base
+
+        fun argb(color: Int, alpha: Float): Int {
+            val a = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+            return (color and 0x00FFFFFF) or (a shl 24)
+        }
+
+        // 1) Base canvas matching MusicNowPlayingShelf Layer 1
+        c.drawColor(Color.rgb(8, 8, 13))
         p.shader = android.graphics.LinearGradient(
-            0f, 0f, w.toFloat(), h.toFloat(),
-            intArrayOf(palette.primary, palette.secondary, palette.deep),
-            floatArrayOf(0f, 0.58f, 1f),
-            android.graphics.Shader.TileMode.CLAMP,
-        )
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        // Subtle radial glow in the lower-center where the Dock plate samples
-        p.shader = android.graphics.RadialGradient(
-            w * 0.5f, h * 0.72f, w * 0.55f,
-            intArrayOf(palette.primary, Color.TRANSPARENT),
+            0f, 0f, 0f, h.toFloat(),
+            intArrayOf(argb(palette.deep, 0.88f), Color.rgb(7, 7, 11)),
             null,
             android.graphics.Shader.TileMode.CLAMP,
         )
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        return bmp.asImageBitmap()
+
+        // 2) Same 3 full-screen radial ambient orbs as MusicNowPlayingShelf (covering Hero + Dock)
+        p.shader = android.graphics.RadialGradient(
+            w * 0.24f, h * 0.34f, w * 0.60f,
+            intArrayOf(argb(palette.primary, 0.86f), argb(palette.primary, 0.36f), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.5f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+
+        p.shader = android.graphics.RadialGradient(
+            w * 0.76f, h * 0.66f, w * 0.64f,
+            intArrayOf(argb(palette.secondary, 0.82f), argb(palette.secondary, 0.34f), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.5f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+
+        p.shader = android.graphics.RadialGradient(
+            w * 0.46f, h * 0.82f, w * 0.52f,
+            intArrayOf(argb(palette.primary, 0.52f), argb(palette.accent, 0.18f), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.5f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+
+        // 3) Subtle full-screen depth vignette (no dark cutoff over Dock)
+        p.shader = android.graphics.LinearGradient(
+            0f, 0f, 0f, h.toFloat(),
+            intArrayOf(
+                argb(Color.BLACK, 0.10f),
+                argb(Color.BLACK, 0.04f),
+                argb(Color.rgb(6, 6, 10), 0.18f),
+                argb(Color.rgb(6, 6, 10), 0.28f),
+            ),
+            floatArrayOf(0f, 0.50f, 0.82f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+
+        val frosted = Images.frost(raw)
+        if (frosted !== raw) raw.recycle()
+        return frosted.asImageBitmap()
     }
 
     private fun isPlayingState(state: PlaybackState?): Boolean {

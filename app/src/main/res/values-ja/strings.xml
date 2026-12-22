@@ -87,6 +87,11 @@
     <string name="cc_brightness">明るさ</string>
     <string name="cc_brightness_in_settings">画質設定</string>
     <string name="cc_personalize">パーソナライズ</string>
+    <string name="cc_support_author">作者を支援</string>
+    <string name="support_author_subtitle">AC+ は永久無料・オープンソースです。応援ありがとうございます</string>
+    <string name="support_wechat_coffee">WeChat 応援 ☕️</string>
+    <string name="support_alipay_coffee">Alipay 応援 ☕️</string>
+    <string name="action_close">閉じる</string>
     <string name="wp_title">パーソナライズ</string>
     <string name="wp_wallpaper">壁紙</string>
     <string name="wp_weather">天気</string>

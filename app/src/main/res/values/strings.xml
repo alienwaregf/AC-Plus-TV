@@ -88,6 +88,11 @@
     <string name="cc_brightness">Brightness</string>
     <string name="cc_brightness_in_settings">Picture Settings</string>
     <string name="cc_personalize">Personalize</string>
+    <string name="cc_support_author">Support Author</string>
+    <string name="support_author_subtitle">AC+ is free and open-source forever. Thank you for your support!</string>
+    <string name="support_wechat_coffee">WeChat Tip ☕️</string>
+    <string name="support_alipay_coffee">Alipay Tip ☕️</string>
+    <string name="action_close">Close</string>
     <string name="wp_title">Personalize</string>
     <string name="wp_wallpaper">Wallpaper</string>
     <string name="wp_weather">Weather</string>

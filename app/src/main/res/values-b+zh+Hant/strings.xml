@@ -87,6 +87,11 @@
     <string name="cc_brightness">亮度</string>
     <string name="cc_brightness_in_settings">在影像設定裡調</string>
     <string name="cc_personalize">個人化</string>
+    <string name="cc_support_author">支持作者</string>
+    <string name="support_author_subtitle">AC+ 永久開源免費，若覺得好用歡迎隨心請作者喝杯咖啡</string>
+    <string name="support_wechat_coffee">微信贊賞 ☕️</string>
+    <string name="support_alipay_coffee">支付寶贊賞 ☕️</string>
+    <string name="action_close">返回</string>
     <string name="wp_title">個人化</string>
     <string name="wp_wallpaper">桌布</string>
     <string name="wp_weather">天氣</string>

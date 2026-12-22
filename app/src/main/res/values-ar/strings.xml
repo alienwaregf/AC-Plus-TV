@@ -87,6 +87,11 @@
     <string name="cc_brightness">السطوع</string>
     <string name="cc_brightness_in_settings">إعدادات الصورة</string>
     <string name="cc_personalize">التخصيص</string>
+    <string name="cc_support_author">دعم المطور</string>
+    <string name="support_author_subtitle">AC+ مجاني ومفتوح المصدر للأبد، شكرًا لدعمك</string>
+    <string name="support_wechat_coffee">دعم WeChat ☕️</string>
+    <string name="support_alipay_coffee">دعم Alipay ☕️</string>
+    <string name="action_close">إغلاق</string>
     <string name="wp_title">التخصيص</string>
     <string name="wp_wallpaper">الخلفية</string>
     <string name="wp_weather">الطقس</string>

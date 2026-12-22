@@ -634,7 +634,7 @@ fun HomeScreen(
             !inGrid && moving == null
         val sourceInput = Wallpapers.sourceInput
             ?: if (previewActive) apps.getOrNull(focusedIndex)?.source?.id else null
-        val filmStandsIn = overlay == Overlay.None || overlay is Overlay.ControlCenter || overlay is Overlay.Wallpaper ||
+        val filmStandsIn = overlay == Overlay.None || overlay is Overlay.ControlCenter || overlay is Overlay.Wallpaper || overlay is Overlay.SupportAuthor ||
             (overlay is Overlay.AppMenu && overlay.inFolder == null)
         when {
             !previewActive && (focusBg == null || shelfCardsData) && Wallpapers.selectedId == Wallpapers.LIVE -> LiveWallpaper(
@@ -1009,7 +1009,7 @@ fun HomeScreen(
                 shadeMoving = sourceInput != null,
                 filmStopped = { filmStopped },
                 toSaver = { toSaver.value },
-                filmGlass = (Wallpapers.filmFrost ?: Wallpapers.frosted).takeIf { Wallpapers.moves() && Wallpapers.backdrop != null },
+                filmGlass = (Wallpapers.filmFrost ?: Wallpapers.frosted).takeIf { !musicShelfVisible && Wallpapers.moves() && Wallpapers.backdrop != null },
                 lift = { lift },
                 wallpaper = when {
                     musicShelfVisible -> "music:${MusicNowPlaying.activePackage}"
@@ -1504,6 +1504,11 @@ fun HomeScreen(
             },
             homeStatus = vm.homeStatus,
             onUpdate = { vm.overlay = Overlay.ControlCenter(CcPage.Update) },
+        )
+
+        com.acplus.tv.ui.control.SupportAuthorDialog(
+            visible = overlay is Overlay.SupportAuthor,
+            onDismiss = { vm.overlay = Overlay.ControlCenter(CcPage.Main, focus = ControlCenterFocus.Support) },
         )
 
         QuickStoreDialog(
