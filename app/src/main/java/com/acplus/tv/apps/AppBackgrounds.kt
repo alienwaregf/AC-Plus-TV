@@ -85,7 +85,19 @@ object AppBackgrounds {
 
     private val cache = LinkedHashMap<String, Cached>(8, 0.75f, true)
 
-    private const val CACHE_MAX = 2
+    private const val CACHE_MAX = 3
+
+    fun preloadNeighbors(focusedPkg: String?, neighborPkgs: List<String>, w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        for (pkg in neighborPkgs) {
+            if (pkg == focusedPkg || !has(pkg)) continue
+            if (peekCached(pkg) == null) {
+                loadCached(pkg, w, h)
+            }
+        }
+        // Keep the currently focused app as most-recently-used so it is never evicted next.
+        if (focusedPkg != null) peekCached(focusedPkg)
+    }
 
     fun loadCached(pkg: String, w: Int, h: Int): Pair<Bitmap, Bitmap>? {
         val stamp = stamp(pkg)

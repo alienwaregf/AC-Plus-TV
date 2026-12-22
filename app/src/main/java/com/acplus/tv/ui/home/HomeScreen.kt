@@ -264,34 +264,61 @@ fun HomeScreen(
     val isDockApp = !pillFocused && focusedIndex in 0 until columns
     var focusBg by remember { mutableStateOf<ImageBitmap?>(null) }
     var focusBgFrosted by remember { mutableStateOf<ImageBitmap?>(null) }
-    val focusBgHit = remember(focusedKey, isDockApp, AppBackgrounds.version, Wallpapers.selectedId, focusBg, focusBgFrosted) {
+    var focusBgKey by remember { mutableStateOf<String?>(null) }
+    val focusBgHit = remember(focusedKey, isDockApp, AppBackgrounds.version, Wallpapers.selectedId, focusBg, focusBgFrosted, focusBgKey) {
         val key = focusedKey
         if (!isDockApp || key == null || Wallpapers.moves() || Wallpapers.isTrending()) null
-        else AppBackgrounds.peekCached(key)?.let { (bmp, frost) -> bmp.asImageBitmap() to frost.asImageBitmap() }
+        else AppBackgrounds.peekCached(key)?.let { (bmp, frost) -> Triple(bmp.asImageBitmap(), frost.asImageBitmap(), key) }
+            ?: if (AppBackgrounds.has(key) && focusBg != null && focusBgFrosted != null) {
+                Triple(focusBg!!, focusBgFrosted!!, focusBgKey ?: key)
+            } else null
     }
     val focusBgShown = focusBgHit?.first
     val focusBgFrostedShown = focusBgHit?.second
+    val focusBgShownKey = focusBgHit?.third
     LaunchedEffect(focusedKey, isDockApp, AppBackgrounds.version, Wallpapers.selectedId) {
         val key = focusedKey
-        if (!isDockApp) {
+        if (!isDockApp || key == null || Wallpapers.moves() || Wallpapers.isTrending()) {
             focusBg = null
             focusBgFrosted = null
+            focusBgKey = null
             return@LaunchedEffect
         }
-        if (key == null || Wallpapers.moves() || Wallpapers.isTrending() || !AppBackgrounds.has(key)) {
+        val neighbors = buildList {
+            if (focusedIndex - 1 in 0 until minOf(columns, apps.size)) add(apps[focusedIndex - 1].key)
+            if (focusedIndex + 1 in 0 until minOf(columns, apps.size)) add(apps[focusedIndex + 1].key)
+        }
+        if (!AppBackgrounds.has(key)) {
             focusBg = null
             focusBgFrosted = null
-            return@LaunchedEffect
+            focusBgKey = null
+        } else {
+            val cached = AppBackgrounds.peekCached(key)
+            if (cached != null) {
+                focusBg = cached.first.asImageBitmap()
+                focusBgFrosted = cached.second.asImageBitmap()
+                focusBgKey = key
+            } else {
+                val loaded = withContext(Dispatchers.IO) {
+                    AppBackgrounds.loadCached(key, Wallpapers.screenW, Wallpapers.screenH)
+                }
+                if (focusedKey != key || !isDockApp || Wallpapers.moves() || Wallpapers.isTrending()) return@LaunchedEffect
+                if (loaded != null) {
+                    focusBg = loaded.first.asImageBitmap()
+                    focusBgFrosted = loaded.second.asImageBitmap()
+                    focusBgKey = key
+                } else {
+                    focusBg = null
+                    focusBgFrosted = null
+                    focusBgKey = null
+                }
+            }
         }
-        if (AppBackgrounds.peekCached(key) != null) return@LaunchedEffect
-        focusBg = null
-        focusBgFrosted = null
-        val (bmp, frost) = withContext(Dispatchers.IO) {
-            AppBackgrounds.loadCached(key, Wallpapers.screenW, Wallpapers.screenH)
-        } ?: return@LaunchedEffect
-        if (focusedKey != key || !isDockApp || Wallpapers.moves() || Wallpapers.isTrending()) return@LaunchedEffect
-        focusBg = bmp.asImageBitmap()
-        focusBgFrosted = frost.asImageBitmap()
+        if (neighbors.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                AppBackgrounds.preloadNeighbors(key, neighbors, Wallpapers.screenW, Wallpapers.screenH)
+            }
+        }
     }
     val shelfHost = rememberShelfHost(
         onExitUp = { pillRequester.requestFocus() },
@@ -959,7 +986,7 @@ fun HomeScreen(
                 filmGlass = (Wallpapers.filmFrost ?: Wallpapers.frosted).takeIf { Wallpapers.moves() && Wallpapers.backdrop != null },
                 lift = { lift },
                 wallpaper = when {
-                    isDockApp && focusBgShown != null && !shelfCardsData -> "appbg:$focusedKey"
+                    isDockApp && focusBgShown != null && !shelfCardsData -> "appbg:${focusBgShownKey ?: focusedKey}"
                     else -> Wallpapers.selectedId
                 },
                 glassAwaitsStop = Wallpapers.selectedId == Wallpapers.LIVE && clipGlass == null,
