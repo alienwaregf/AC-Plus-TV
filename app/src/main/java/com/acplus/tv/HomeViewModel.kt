@@ -73,6 +73,7 @@ sealed interface Overlay {
     data class Wallpaper(val focus: WallpaperFocus = WallpaperFocus.Default) : Overlay
     data object Weather : Overlay
     data object QuickStore : Overlay
+    data object AppSwitcher : Overlay
     data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
 }
 
@@ -651,6 +652,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun endMove() { movingKey = null }
+
+    fun openAppSwitcher() {
+        screensaverVisible = false
+        movingKey = null
+        overlay = Overlay.AppSwitcher
+    }
 
     fun onHomePressed(resetFocus: Boolean = true) {
         screensaverVisible = false

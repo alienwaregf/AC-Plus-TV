@@ -162,6 +162,10 @@ object LocalAdbGrants {
         return items.joinToString(":")
     }
 
+    /** Execute a single shell command over local/wireless ADB (used by App Switcher force-stop). */
+    fun runShellSync(context: Context, command: String): String =
+        Adb.connect(context.applicationContext, 8_000) {}.use { it.shell(command) }
+
     fun grantInstallPermission(
         context: Context,
         targetPkg: String = context.packageName,

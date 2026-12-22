@@ -804,6 +804,8 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(event)
     }
 
+    private var lastHomeIntentMs = 0L
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (locked) return
@@ -818,6 +820,20 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
+            val now = SystemClock.elapsedRealtime()
+            if (vm.overlay is Overlay.AppSwitcher) {
+                lastHomeIntentMs = 0L
+                Sounds.back()
+                vm.overlay = Overlay.None
+                return
+            }
+            if (now - lastHomeIntentMs in 40L..550L) {
+                lastHomeIntentMs = 0L
+                Sounds.select()
+                vm.openAppSwitcher()
+                return
+            }
+            lastHomeIntentMs = now
             if (vm.resumed && !pausedWhileAwake) Sounds.back()
             vm.onHomePressed(resetFocus = !openedAppSinceHome)
             openedAppSinceHome = false
@@ -963,6 +979,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         openedAppSinceHome = true
+        com.acplus.tv.apps.RecentAppsManager.recordLaunched(this, app.packageName)
         SystemProbe.settingsTileIntent(this, app.packageName)?.let {
             open(it)
             return

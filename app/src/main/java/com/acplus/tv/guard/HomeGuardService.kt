@@ -1886,6 +1886,9 @@ class HomeGuardService : AccessibilityService() {
         // Deferred off onKeyEvent so AudioManager Binder IPC never delays InputDispatcher.
         if (event.action == KeyEvent.ACTION_UP) handler.post { if (!destroyed) volumeSeen = volumeNow() }
         if (event.keyCode != KeyEvent.KEYCODE_HOME && !isStrayHome(event)) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            com.acplus.tv.apps.AppSnapshotStore.onHomePressedFromApp(this, lastWindow?.first)
+        }
         if (takeCecHome(event)) return true
         // A profile's filterHomeAlways takes Home with Aerial the default too: Coocaa starts its own
         // launcher whatever Home resolves to, so a Home handed back flashed it (8R39_K5C, Android 8,
@@ -2265,6 +2268,9 @@ class HomeGuardService : AccessibilityService() {
         windowsSeen++
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            com.acplus.tv.apps.AppSnapshotStore.onWindowChanged(this, pkg)
+        }
         val cls = event.className?.toString() ?: return
         // Only activities count as what is in front. Overlays and dialogs also raise this event:
         // TCL's voice assistant (com.tcl.walleve) does at boot on TCL 75S365C, and taking it for

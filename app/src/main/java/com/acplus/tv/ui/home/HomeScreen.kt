@@ -1511,6 +1511,29 @@ fun HomeScreen(
             onDismiss = { vm.overlay = Overlay.None },
         )
 
+        androidx.compose.animation.AnimatedVisibility(
+            visible = overlay is Overlay.AppSwitcher,
+            enter = androidx.compose.animation.fadeIn(tween(220)),
+            exit = androidx.compose.animation.fadeOut(tween(180)),
+        ) {
+            AppSwitcherOverlay(
+                allEntries = remember(apps, vm.folderApps, vm.hiddenApps) {
+                    apps + vm.folderApps.values.flatten() + vm.hiddenApps
+                },
+                onLaunch = { entry -> onLaunch(entry, null) },
+                onLaunchPackage = { pkg ->
+                    val pm = appContext.packageManager
+                    val launchIntent = pm.getLeanbackLaunchIntentForPackage(pkg)
+                        ?: pm.getLaunchIntentForPackage(pkg)
+                    if (launchIntent != null) {
+                        com.acplus.tv.apps.RecentAppsManager.recordLaunched(appContext, pkg)
+                        onOpen(launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                },
+                onDismiss = { vm.overlay = Overlay.None },
+            )
+        }
+
         val pin = overlay as? Overlay.Pin
         PinPad(
             visible = pin != null,
