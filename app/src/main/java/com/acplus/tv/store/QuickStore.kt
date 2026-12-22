@@ -99,7 +99,7 @@ object QuickStore {
         StoreAppSpec(
             id = "shafa_market",
             name = "沙发管家",
-            packageName = "com.shafa.helper",
+            packageName = "com.shafa.market",
             officialIconUrl = "https://img.sfcdn.org/c3dec29df20d3b854ee0cba18743d20f2dadc987.png",
         ),
         StoreAppSpec(
@@ -325,10 +325,11 @@ object QuickStore {
         }
         "shafa_market" -> {
             val apkUrl = runCatching {
-                val html = httpGetString("https://www.shafa.com/")
-                Regex("https?://[^\"'<>\\s]+shafa[^\"'<>\\s]*\\.apk", RegexOption.IGNORE_CASE)
+                val html = httpGetString("https://www.shafa.com/market")
+                Regex("(?:https?:)?//[^\"'<>\\s]+shafa_market/latest", RegexOption.IGNORE_CASE)
                     .find(html)?.value
-            }.getOrNull().orEmpty().ifBlank { "https://yy.sfcdn.org/download/com.shafa.helper.apk" }
+                    ?.let { if (it.startsWith("//")) "https:$it" else it }
+            }.getOrNull().orEmpty().ifBlank { "https://zero.shafa.com/file/webwww/shafa_market/latest" }
             ResolvedApp(version = "", apkUrl = apkUrl, iconUrl = spec.officialIconUrl)
         }
         "xiaocao_helper" -> {
