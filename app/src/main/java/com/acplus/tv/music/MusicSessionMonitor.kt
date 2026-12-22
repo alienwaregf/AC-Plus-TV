@@ -122,8 +122,10 @@ object MusicNowPlaying {
     // Last live lyric line pushed via Notification.tickerText (per package)
     private val liveLyricsByPkg = ConcurrentHashMap<String, Pair<String, Long>>()
 
-    // Last album artwork bitmap attached to Notification.getLargeIcon() (per package)
-    private val notifArtworkByPkg = ConcurrentHashMap<String, Bitmap>()
+    private data class NotifArt(val title: String, val bitmap: Bitmap)
+
+    // Last album artwork bitmap attached to Notification.getLargeIcon() (keyed by package, verified by track title)
+    private val notifArtworkByPkg = ConcurrentHashMap<String, NotifArt>()
 
     // Track key of the last artwork/lyrics fetch so we don't re-fetch on simple play/pause
     private var fetchedTrackKey: String? = null
@@ -225,13 +227,33 @@ object MusicNowPlaying {
         }
     }
 
+    private var pendingSecondPrevRunnable: Runnable? = null
+
     fun skipToPrevious() {
         val ctrl = activeController ?: return
         val wasPlaying = isPlayingState(ctrl.playbackState)
         val media3 = isMedia3Session(ctrl)
-        Log.i(TAG, "skipToPrevious -> pkg=${ctrl.packageName} wasPlaying=$wasPlaying media3=$media3 actions=${ctrl.playbackState?.actions}")
+        val posMs = nowPlaying?.currentPositionMs() ?: 0L
+        val prevTrackKey = nowPlaying?.trackKey
+        Log.i(TAG, "skipToPrevious -> pkg=${ctrl.packageName} wasPlaying=$wasPlaying media3=$media3 posMs=$posMs actions=${ctrl.playbackState?.actions}")
+        pendingSecondPrevRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingSecondPrevRunnable = null
         if (media3) {
             dispatchMediaKey(ctrl, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            // Media3/ExoPlayer restarts the current track on the first PREVIOUS when position > 3s.
+            // If still on the same track ~100ms later, send a second PREVIOUS so one click always skips.
+            if (posMs >= 2_500L && prevTrackKey != null) {
+                val pkg = ctrl.packageName
+                val r = Runnable {
+                    pendingSecondPrevRunnable = null
+                    val cur = activeController ?: return@Runnable
+                    if (cur.packageName == pkg && nowPlaying?.trackKey == prevTrackKey) {
+                        dispatchMediaKey(cur, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                    }
+                }
+                pendingSecondPrevRunnable = r
+                mainHandler.postDelayed(r, 100L)
+            }
         } else {
             runCatching { ctrl.transportControls?.skipToPrevious() }
         }
@@ -312,6 +334,8 @@ object MusicNowPlaying {
         started = false
         mainHandler.removeCallbacks(periodicRefresh)
         mainHandler.removeCallbacks(resumeAfterSkipRunnable)
+        pendingSecondPrevRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingSecondPrevRunnable = null
         detachController()
         if (sessionListenerRegistered) {
             runCatching { mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener) }
@@ -329,18 +353,23 @@ object MusicNowPlaying {
             (n.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0
         if (!isMusicChannel) return
 
-        // 1) Capture Notification largeIcon as direct player artwork if MediaMetadata omits it
+        // 1) Capture Notification largeIcon as direct player artwork, strictly bound to its EXTRA_TITLE
+        // so a previous song's stale notification icon can NEVER bleed onto the next/previous track.
         val ctx = appContext
         if (ctx != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val largeIcon = n.getLargeIcon()
-            if (largeIcon != null) {
+            val notifTitle = n.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+            if (largeIcon != null && notifTitle.isNotBlank()) {
                 runCatching {
                     val bmp = (largeIcon.loadDrawable(ctx) as? BitmapDrawable)?.bitmap
                     if (bmp != null && !bmp.isRecycled && bmp.width >= 64) {
-                        notifArtworkByPkg[pkg] = bmp
+                        notifArtworkByPkg[pkg] = NotifArt(notifTitle, bmp)
                         mainHandler.post {
                             val cur = nowPlaying
-                            if (cur != null && cur.packageName == pkg && cur.artwork == null) {
+                            if (cur != null && cur.packageName == pkg &&
+                                cur.title.equals(notifTitle, ignoreCase = true) &&
+                                cur.artwork !== bmp
+                            ) {
                                 cachedArtwork = bmp
                                 cachedPalette = extractPalette(bmp)
                                 frostedBackdrop = buildFrostedPaletteBitmap(cachedPalette)
@@ -547,11 +576,14 @@ object MusicNowPlaying {
         val trackKey = "$pkg|$title|$artist"
         val isNewTrack = trackKey != fetchedTrackKey
 
-        // Extract inline bitmap if MediaMetadata already includes one, or fallback to Notification largeIcon
+        // Extract inline bitmap if MediaMetadata already includes one, or title-matched Notification largeIcon
+        val matchedNotifArt = notifArtworkByPkg[pkg]
+            ?.takeIf { it.title.equals(title, ignoreCase = true) && !it.bitmap.isRecycled }
+            ?.bitmap
         val inlineArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-            ?: notifArtworkByPkg[pkg]?.takeUnless { it.isRecycled }
+            ?: matchedNotifArt
         val artUri = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_ART_URI)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)

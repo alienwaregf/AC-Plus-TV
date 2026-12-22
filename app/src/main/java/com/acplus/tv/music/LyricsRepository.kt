@@ -415,7 +415,9 @@ object LyricsRepository {
     internal fun parseLrc(raw: String, translationRaw: String): List<LyricLine> {
         if (raw.isBlank()) return emptyList()
         val mainLines = extractTimedLines(raw)
-        if (mainLines.isEmpty()) return emptyList()
+        // A real lyrical track always has multiple timed lines; a 1-line LRC is universally an
+        // instrumental notice or metadata placeholder across all platforms and languages.
+        if (mainLines.size <= 1) return emptyList()
 
         val transLines = if (translationRaw.isNotBlank()) extractTimedLines(translationRaw) else emptyList()
         if (transLines.isEmpty()) {
