@@ -1,0 +1,389 @@
+package com.acplus.tv.music
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+
+data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+    val translation: String? = null,
+)
+
+data class LyricsResult(
+    val lines: List<LyricLine>,
+    val isInstrumental: Boolean = false,
+    val fallbackCoverUrl: String? = null,
+)
+
+/**
+ * Fetches and caches time-synced LRC lyrics (plus optional Chinese translation
+ * and HD fallback cover URL) for any playing track via NetEase Cloud Music
+ * public search/lyric API and LRCLIB as international fallback.
+ */
+object LyricsRepository {
+    private const val TAG = "ACPlusMusicLyrics"
+    private const val CACHE_TTL_MS = 30L * 24 * 60 * 60 * 1000
+    private const val UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+    private val memCache = ConcurrentHashMap<String, LyricsResult>()
+    private val inFlight = ConcurrentHashMap<String, Any>()
+
+    private val lrcTimeRegex = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
+
+    fun cacheKey(title: String, artist: String): String {
+        val normTitle = normalizeQuery(title)
+        val normArtist = normalizeQuery(artist)
+        return "$normTitle|$normArtist"
+    }
+
+    fun peek(title: String, artist: String): LyricsResult? = memCache[cacheKey(title, artist)]
+
+    fun fetchSync(context: Context, title: String, artist: String, durationMs: Long): LyricsResult {
+        val cleanTitle = cleanTitle(title)
+        val cleanArtist = artist.trim()
+        if (cleanTitle.isBlank()) return LyricsResult(emptyList())
+
+        val key = cacheKey(cleanTitle, cleanArtist)
+        memCache[key]?.let { return it }
+
+        val lock = inFlight.computeIfAbsent(key) { Any() }
+        synchronized(lock) {
+            memCache[key]?.let { return it }
+            try {
+                readDiskCache(context, key)?.let { cached ->
+                    // If an older cache entry lacked a cover URL, refresh once to pick up HD cover
+                    if (!cached.fallbackCoverUrl.isNullOrBlank()) {
+                        memCache[key] = cached
+                        return cached
+                    }
+                }
+
+                // 1) Try NetEase Cloud Music first (fast in China + provides tlyric + HD cover)
+                val netease = runCatching { fetchFromNetEase(cleanTitle, cleanArtist, durationMs) }.getOrNull()
+                if (netease != null && (netease.lines.isNotEmpty() || netease.isInstrumental)) {
+                    memCache[key] = netease
+                    writeDiskCache(context, key, netease)
+                    return netease
+                }
+
+                // 2) Fallback to LRCLIB (great for international tracks)
+                val lrclib = runCatching { fetchFromLrcLib(cleanTitle, cleanArtist, durationMs) }.getOrNull()
+                if (lrclib != null && (lrclib.lines.isNotEmpty() || lrclib.isInstrumental)) {
+                    val merged = if (lrclib.fallbackCoverUrl == null && netease?.fallbackCoverUrl != null) {
+                        lrclib.copy(fallbackCoverUrl = netease.fallbackCoverUrl)
+                    } else lrclib
+                    memCache[key] = merged
+                    writeDiskCache(context, key, merged)
+                    return merged
+                }
+
+                val empty = LyricsResult(emptyList(), fallbackCoverUrl = netease?.fallbackCoverUrl)
+                memCache[key] = empty
+                return empty
+            } finally {
+                inFlight.remove(key, lock)
+            }
+        }
+    }
+
+    /** Binary-search the active lyric line index for [positionMs] (with slight 180ms lead for optical feel). */
+    fun findActiveIndex(lines: List<LyricLine>, positionMs: Long): Int {
+        if (lines.isEmpty()) return -1
+        val target = positionMs + 180L
+        var lo = 0
+        var hi = lines.size - 1
+        var ans = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (lines[mid].timeMs <= target) {
+                ans = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return ans
+    }
+
+    private fun fetchFromNetEase(title: String, artist: String, durationMs: Long): LyricsResult? {
+        val query = if (artist.isNotBlank()) "$title $artist" else title
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val searchUrl = "https://music.163.com/api/search/get/web?s=$encoded&type=1&offset=0&total=true&limit=6"
+        val searchJson = httpGet(searchUrl, referer = "https://music.163.com/") ?: return null
+        val songs = JSONObject(searchJson).optJSONObject("result")?.optJSONArray("songs") ?: return null
+        if (songs.length() == 0) return null
+
+        var bestId = -1L
+        var bestScore = Int.MIN_VALUE
+        var bestCover: String? = null
+        val normTitle = normalizeQuery(title)
+        val normArtist = normalizeQuery(artist)
+
+        for (i in 0 until songs.length()) {
+            val song = songs.optJSONObject(i) ?: continue
+            val id = song.optLong("id", -1L)
+            if (id <= 0) continue
+            val name = song.optString("name", "")
+            val dur = song.optLong("duration", 0L)
+            val artistsArr = song.optJSONArray("artists")
+            val artistNames = buildList {
+                if (artistsArr != null) {
+                    for (j in 0 until artistsArr.length()) {
+                        artistsArr.optJSONObject(j)?.optString("name")?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    }
+                }
+            }.joinToString(" ")
+
+            var score = 0
+            val nName = normalizeQuery(name)
+            val nArt = normalizeQuery(artistNames)
+            if (nName == normTitle) score += 50
+            else if (nName.contains(normTitle) || normTitle.contains(nName)) score += 25
+
+            if (normArtist.isNotBlank()) {
+                if (nArt.contains(normArtist) || normArtist.contains(nArt)) score += 35
+            }
+            if (durationMs > 0 && dur > 0) {
+                val diffSec = abs(dur - durationMs) / 1000L
+                when {
+                    diffSec <= 3 -> score += 30
+                    diffSec <= 8 -> score += 15
+                    diffSec > 25 -> score -= 20
+                }
+            }
+            // Slightly prefer higher-ranked search results on ties
+            score -= i * 2
+
+            if (score > bestScore) {
+                bestScore = score
+                bestId = id
+                bestCover = song.optJSONObject("album")?.optString("picUrl")?.takeIf { it.startsWith("http") }
+                    ?.replace("http://", "https://")
+            }
+        }
+
+        if (bestId <= 0) return null
+
+        // NetEase /api/search/get/web often omits album.picUrl; fetch crisp HD cover from /api/song/detail
+        if (bestCover.isNullOrBlank()) {
+            bestCover = fetchNetEaseCoverUrl(bestId)
+        }
+
+        val lyricUrl = "https://music.163.com/api/song/lyric?id=$bestId&lv=1&tv=1"
+        val lyricJson = httpGet(lyricUrl, referer = "https://music.163.com/") ?: return LyricsResult(emptyList(), fallbackCoverUrl = bestCover)
+        val root = JSONObject(lyricJson)
+        val nolyric = root.optBoolean("nolyric", false) || root.optBoolean("uncollected", false)
+        val lrcRaw = root.optJSONObject("lrc")?.optString("lyric", "").orEmpty()
+        val tlyricRaw = root.optJSONObject("tlyric")?.optString("lyric", "").orEmpty()
+
+        val lines = parseLrc(lrcRaw, tlyricRaw)
+        val instrumental = nolyric || (lines.isEmpty() && lrcRaw.contains("纯音乐"))
+        return LyricsResult(lines = lines, isInstrumental = instrumental, fallbackCoverUrl = bestCover)
+    }
+
+    private fun fetchFromLrcLib(title: String, artist: String, durationMs: Long): LyricsResult? {
+        val tEnc = URLEncoder.encode(title, "UTF-8")
+        val aEnc = URLEncoder.encode(artist, "UTF-8")
+        val durParam = if (durationMs > 0) "&duration=${durationMs / 1000L}" else ""
+        val url = if (artist.isNotBlank()) {
+            "https://lrclib.net/api/get?track_name=$tEnc&artist_name=$aEnc$durParam"
+        } else {
+            "https://lrclib.net/api/search?q=$tEnc"
+        }
+        val body = httpGet(url) ?: return null
+        val obj = if (body.trimStart().startsWith("[")) {
+            val arr = JSONArray(body)
+            if (arr.length() == 0) return null
+            arr.optJSONObject(0) ?: return null
+        } else {
+            JSONObject(body)
+        }
+        val instrumental = obj.optBoolean("instrumental", false)
+        val synced = obj.optString("syncedLyrics", "")
+        if (synced.isBlank() || synced == "null") {
+            return LyricsResult(emptyList(), isInstrumental = instrumental)
+        }
+        val lines = parseLrc(synced, "")
+        return LyricsResult(lines = lines, isInstrumental = instrumental)
+    }
+
+    internal fun parseLrc(raw: String, translationRaw: String): List<LyricLine> {
+        if (raw.isBlank()) return emptyList()
+        val mainLines = extractTimedLines(raw)
+        if (mainLines.isEmpty()) return emptyList()
+
+        val transLines = if (translationRaw.isNotBlank()) extractTimedLines(translationRaw) else emptyList()
+        if (transLines.isEmpty()) {
+            return mainLines.map { LyricLine(it.first, it.second, null) }
+        }
+
+        // Merge translations by closest timestamp within 500ms
+        return mainLines.map { (time, text) ->
+            val match = transLines.minByOrNull { abs(it.first - time) }
+            val trans = if (match != null && abs(match.first - time) <= 500L && match.second != text) {
+                match.second
+            } else null
+            LyricLine(time, text, trans)
+        }
+    }
+
+    private fun extractTimedLines(raw: String): List<Pair<Long, String>> {
+        val out = ArrayList<Pair<Long, String>>()
+        for (line in raw.lineSequence()) {
+            val matches = lrcTimeRegex.findAll(line).toList()
+            if (matches.isEmpty()) continue
+            val text = line.replace(lrcTimeRegex, "").trim()
+            if (text.isBlank()) continue
+            if (isMetadataCreditLine(text)) continue
+            for (m in matches) {
+                val min = m.groupValues[1].toLongOrNull() ?: continue
+                val sec = m.groupValues[2].toLongOrNull() ?: continue
+                val fracStr = m.groupValues[3]
+                val ms = when (fracStr.length) {
+                    0 -> 0L
+                    1 -> (fracStr.toLongOrNull() ?: 0L) * 100L
+                    2 -> (fracStr.toLongOrNull() ?: 0L) * 10L
+                    else -> fracStr.take(3).toLongOrNull() ?: 0L
+                }
+                val totalMs = min * 60_000L + sec * 1000L + ms
+                out.add(totalMs to text)
+            }
+        }
+        out.sortBy { it.first }
+        // Deduplicate identical consecutive timestamps
+        val dedup = ArrayList<Pair<Long, String>>(out.size)
+        for (item in out) {
+            if (dedup.isNotEmpty() && dedup.last().first == item.first) {
+                if (item.second.length > dedup.last().second.length) {
+                    dedup[dedup.lastIndex] = item
+                }
+            } else {
+                dedup.add(item)
+            }
+        }
+        return dedup
+    }
+
+    private fun isMetadataCreditLine(text: String): Boolean {
+        val t = text.trim()
+        if (t == "纯音乐，请欣赏") return true
+        if (t.startsWith("作词") || t.startsWith("作曲") || t.startsWith("编曲") ||
+            t.startsWith("制作人") || t.startsWith("录音") || t.startsWith("混音") ||
+            t.startsWith("母带") || t.startsWith("监制") || t.startsWith("出品")
+        ) {
+            return t.contains(":") || t.contains("：")
+        }
+        return false
+    }
+
+    private fun fetchNetEaseCoverUrl(songId: Long): String? {
+        return runCatching {
+            val detailUrl = "https://music.163.com/api/song/detail/?ids=%5B$songId%5D"
+            val body = httpGet(detailUrl, referer = "https://music.163.com/") ?: return null
+            val songs = JSONObject(body).optJSONArray("songs") ?: return null
+            val pic = songs.optJSONObject(0)?.optJSONObject("album")?.optString("picUrl")
+                ?.takeIf { it.startsWith("http") }
+                ?.replace("http://", "https://")
+                ?: return null
+            if (pic.contains("?")) pic else "$pic?param=640y640"
+        }.getOrNull()
+    }
+
+    private fun cleanTitle(raw: String): String {
+        val stripped = raw
+            .replace(Regex("""\s*[\(\[（【][^\)\]）】]*[\)\]）】]"""), "")
+            .trim()
+        return stripped.ifBlank { raw.trim() }
+    }
+
+    private fun normalizeQuery(raw: String): String {
+        return raw.lowercase().replace(Regex("""[\s\-_·.,，。!?！？'"]+"""), "")
+    }
+
+    private fun httpGet(url: String, referer: String? = null): String? {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 6_000
+            readTimeout = 8_000
+            setRequestProperty("User-Agent", UA)
+            if (referer != null) setRequestProperty("Referer", referer)
+        }
+        return try {
+            if (conn.responseCode !in 200..299) null
+            else conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (e: Exception) {
+            Log.d(TAG, "httpGet failed for $url: ${e.message}")
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun cacheFile(context: Context, key: String): File {
+        val dir = File(context.cacheDir, "music-lyrics").apply { mkdirs() }
+        val hash = MessageDigest.getInstance("SHA-1")
+            .digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(dir, "$hash.json")
+    }
+
+    private fun readDiskCache(context: Context, key: String): LyricsResult? {
+        val f = cacheFile(context, key)
+        if (!f.exists()) return null
+        if (System.currentTimeMillis() - f.lastModified() > CACHE_TTL_MS) {
+            f.delete()
+            return null
+        }
+        return runCatching {
+            val root = JSONObject(f.readText(Charsets.UTF_8))
+            val instrumental = root.optBoolean("instrumental", false)
+            val cover = root.optString("cover", "").takeIf { it.isNotBlank() }
+            val arr = root.optJSONArray("lines") ?: JSONArray()
+            val lines = ArrayList<LyricLine>(arr.length())
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                lines.add(
+                    LyricLine(
+                        timeMs = item.optLong("t", 0L),
+                        text = item.optString("s", ""),
+                        translation = item.optString("tr", "").takeIf { it.isNotBlank() },
+                    ),
+                )
+            }
+            LyricsResult(lines, instrumental, cover)
+        }.getOrNull()
+    }
+
+    private fun writeDiskCache(context: Context, key: String, result: LyricsResult) {
+        runCatching {
+            val f = cacheFile(context, key)
+            val arr = JSONArray()
+            for (line in result.lines) {
+                arr.put(
+                    JSONObject().apply {
+                        put("t", line.timeMs)
+                        put("s", line.text)
+                        if (!line.translation.isNullOrBlank()) put("tr", line.translation)
+                    },
+                )
+            }
+            val root = JSONObject().apply {
+                put("instrumental", result.isInstrumental)
+                if (!result.fallbackCoverUrl.isNullOrBlank()) put("cover", result.fallbackCoverUrl)
+                put("lines", arr)
+            }
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(root.toString(), Charsets.UTF_8)
+            if (!tmp.renameTo(f)) tmp.delete()
+        }
+    }
+}

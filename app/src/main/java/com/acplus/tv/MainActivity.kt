@@ -254,6 +254,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) { SelfCompile.init(this@MainActivity) }
         CustomIcons.init(this)
         AppBackgrounds.init(this)
+        com.acplus.tv.music.MusicNowPlaying.start(this)
         YoutubeSubs.init(this)
         BilibiliSubs.init(this)
         IconLibrary.init(this)
@@ -402,6 +403,7 @@ class MainActivity : ComponentActivity() {
             drawLogger = null
         }
         idleHandler.removeCallbacksAndMessages(null)
+        com.acplus.tv.music.MusicNowPlaying.stop()
         super.onDestroy()
     }
 

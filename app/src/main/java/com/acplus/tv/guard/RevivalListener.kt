@@ -8,7 +8,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.acplus.tv.music.MusicNowPlaying
 import com.acplus.tv.system.DiagLog
 import java.io.FileDescriptor
 import java.io.PrintWriter
@@ -51,6 +53,10 @@ class RevivalListener : NotificationListenerService() {
             }
         }
         startRecovery("service created")
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        MusicNowPlaying.onNotificationPosted(sbn)
     }
 
     override fun onListenerConnected() {
