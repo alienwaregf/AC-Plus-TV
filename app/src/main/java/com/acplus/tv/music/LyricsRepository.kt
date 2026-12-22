@@ -230,7 +230,7 @@ object LyricsRepository {
             bestCover = fetchNetEaseCoverUrl(bestId)
         }
 
-        val lyricUrl = "https://music.163.com/api/song/lyric?id=$bestId&lv=1&tv=1"
+        val lyricUrl = "https://music.163.com/api/song/lyric?os=pc&id=$bestId&lv=-1&kv=-1&tv=-1"
         val lyricJson = httpGet(lyricUrl, referer = "https://music.163.com/")
             ?: return ScoredLyrics(LyricsResult(emptyList(), fallbackCoverUrl = bestCover), bestScore, "netease")
         val root = JSONObject(lyricJson)
@@ -240,7 +240,8 @@ object LyricsRepository {
 
         val lines = parseLrc(lrcRaw, tlyricRaw)
         val instrumental = nolyric || (lines.isEmpty() && lrcRaw.contains("纯音乐"))
-        val qualityBonus = (if (lines.size >= 8) 15 else 0) + (if (lines.any { !it.translation.isNullOrBlank() }) 12 else 0)
+        val qualityBonus = (if (lines.size >= 8) 25 else 0) +
+            (if (lines.any { !it.translation.isNullOrBlank() }) 12 else 0)
         return ScoredLyrics(
             result = LyricsResult(lines = lines, isInstrumental = instrumental, fallbackCoverUrl = bestCover),
             score = bestScore + qualityBonus,
@@ -415,8 +416,8 @@ object LyricsRepository {
     internal fun parseLrc(raw: String, translationRaw: String): List<LyricLine> {
         if (raw.isBlank()) return emptyList()
         val mainLines = extractTimedLines(raw)
-        // A real lyrical track always has multiple timed lines; a 1-line LRC is universally an
-        // instrumental notice or metadata placeholder across all platforms and languages.
+        // A real lyrical track always has multiple timed lines; untimed plain text or 1-line
+        // notices fall back cleanly to Pure Music Turntable mode.
         if (mainLines.size <= 1) return emptyList()
 
         val transLines = if (translationRaw.isNotBlank()) extractTimedLines(translationRaw) else emptyList()
