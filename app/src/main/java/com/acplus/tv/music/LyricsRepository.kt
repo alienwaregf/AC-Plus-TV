@@ -47,7 +47,7 @@ object LyricsRepository {
         val source: String,
     )
 
-    private val searchPool = Executors.newFixedThreadPool(3) { r ->
+    private val searchPool = Executors.newFixedThreadPool(4) { r ->
         Thread(r, "ACPlusLyricsPool").apply { isDaemon = true }
     }
 
@@ -93,15 +93,16 @@ object LyricsRepository {
                     }
                 }
 
-                // Parallel strict-scored search across NetEase, QQ Music, and LRCLIB
+                // Parallel strict-scored search across NetEase, QQ Music, Kugou, and LRCLIB
                 val cs = ExecutorCompletionService<ScoredLyrics?>(searchPool)
                 val futures = listOf(
                     cs.submit(Callable { runCatching { fetchFromNetEase(cleanTitle, cleanArtist, durationMs) }.getOrNull() }),
                     cs.submit(Callable { runCatching { fetchFromQQMusic(cleanTitle, cleanArtist, durationMs) }.getOrNull() }),
+                    cs.submit(Callable { runCatching { fetchFromKugou(cleanTitle, cleanArtist, durationMs) }.getOrNull() }),
                     cs.submit(Callable { runCatching { fetchFromLrcLib(cleanTitle, cleanArtist, durationMs) }.getOrNull() }),
                 )
 
-                val candidates = ArrayList<ScoredLyrics>(3)
+                val candidates = ArrayList<ScoredLyrics>(4)
                 var bestCover: String? = null
                 val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PARALLEL_WAIT_MS)
                 var received = 0
@@ -324,6 +325,73 @@ object LyricsRepository {
             result = LyricsResult(lines = lines, isInstrumental = instrumental),
             score = bestScore + qualityBonus,
             source = "qq",
+        )
+    }
+
+    private fun fetchFromKugou(title: String, artist: String, durationMs: Long): ScoredLyrics? {
+        val keyword = if (artist.isNotBlank()) "$artist-$title" else title
+        val encoded = URLEncoder.encode(keyword, "UTF-8")
+        val durParam = if (durationMs > 0L) "&duration=$durationMs" else ""
+        val searchUrl = "https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&keyword=$encoded$durParam"
+        val searchJson = httpGet(searchUrl) ?: return null
+        val candidates = JSONObject(searchJson).optJSONArray("candidates") ?: return null
+        if (candidates.length() == 0) return null
+
+        var bestId: String? = null
+        var bestKey: String? = null
+        var bestScore = Int.MIN_VALUE
+        val normTitle = normalizeQuery(title)
+        val normArtist = normalizeQuery(artist)
+
+        for (i in 0 until candidates.length()) {
+            val cand = candidates.optJSONObject(i) ?: continue
+            val id = cand.optString("id", "").takeIf { it.isNotBlank() } ?: continue
+            val key = cand.optString("accesskey", "").takeIf { it.isNotBlank() } ?: continue
+            val name = cand.optString("song", "")
+            val singer = cand.optString("singer", "")
+            val durMs = cand.optLong("duration", 0L)
+
+            val nName = normalizeQuery(name)
+            var score = 0
+            if (nName == normTitle) score += 50
+            else if (nName.contains(normTitle) || normTitle.contains(nName)) score += 25
+            else continue
+
+            if (normArtist.isNotBlank()) {
+                if (!artistsMatch(artist, singer)) continue
+                score += 35
+            }
+            if (durationMs > 0L && durMs > 0L) {
+                val diffSec = abs(durMs - durationMs) / 1000L
+                when {
+                    diffSec <= 3 -> score += 30
+                    diffSec <= 8 -> score += 15
+                    diffSec > 25 -> score -= 20
+                }
+            }
+            score -= i * 2
+            if (score > bestScore) {
+                bestScore = score
+                bestId = id
+                bestKey = key
+            }
+        }
+
+        val id = bestId ?: return null
+        val key = bestKey ?: return null
+        val downloadUrl = "https://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$key&fmt=lrc&charset=utf8"
+        val dlJson = httpGet(downloadUrl) ?: return null
+        val b64 = JSONObject(dlJson).optString("content", "")
+        if (b64.isBlank()) return null
+
+        val lrcRaw = runCatching { String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault("")
+        val lines = parseLrc(lrcRaw, "")
+        val instrumental = lines.isEmpty() && lrcRaw.contains("纯音乐")
+        val qualityBonus = if (lines.size >= 8) 15 else 0
+        return ScoredLyrics(
+            result = LyricsResult(lines = lines, isInstrumental = instrumental),
+            score = bestScore + qualityBonus,
+            source = "kugou",
         )
     }
 

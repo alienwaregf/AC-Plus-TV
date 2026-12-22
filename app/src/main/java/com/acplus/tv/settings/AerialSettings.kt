@@ -19,7 +19,7 @@ enum class RegionMode(val key: String) {
     Global("global"), China("china");
 
     companion object {
-        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Global
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: China
     }
 }
 
@@ -98,7 +98,7 @@ object AerialSettings {
 
     val focusStyle: FocusStyle get() = chosenFocusStyle
 
-    var regionMode by mutableStateOf(RegionMode.Global); private set
+    var regionMode by mutableStateOf(RegionMode.China); private set
 
     val isChinaMode: Boolean get() = regionMode == RegionMode.China
 

@@ -1102,7 +1102,7 @@ private fun SyncedLyricsStage(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.15f to Color.Black,
+                        0.12f to Color.Black,
                         0.82f to Color.Black,
                         1.0f to Color.Transparent,
                     ),
@@ -1111,7 +1111,7 @@ private fun SyncedLyricsStage(
             },
     ) {
         val targetOffsetPx = remember(constraints.maxHeight) {
-            (constraints.maxHeight * 0.34f).toInt()
+            (constraints.maxHeight * 0.28f).toInt()
         }
 
         LaunchedEffect(lyrics, activeIdx, targetOffsetPx, reducedMotion) {
@@ -1134,8 +1134,8 @@ private fun SyncedLyricsStage(
             state = listState,
             userScrollEnabled = false,
             contentPadding = PaddingValues(
-                top = maxHeight * 0.34f,
-                bottom = maxHeight * 0.54f,
+                top = maxHeight * 0.28f,
+                bottom = maxHeight * 0.59f,
             ),
             verticalArrangement = Arrangement.spacedBy(22.dp),
             modifier = Modifier.fillMaxSize(),
