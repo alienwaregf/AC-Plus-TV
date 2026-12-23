@@ -267,7 +267,7 @@ object Updates {
                 ready == null -> Failure.Download
                 !sameSigner(app, ready) -> Failure.NotOfficial
                 versionCode(ready) < BuildConfig.VERSION_CODE -> Failure.NotNewer
-                testApk == null && available != null && ready.versionName?.substringBefore('-') != available -> Failure.NotNewer
+                testApk == null && !newer(ready.versionName?.substringBefore('-').orEmpty(), current) -> Failure.NotNewer
                 else -> null
             }
             if (failure != null) {
