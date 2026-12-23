@@ -1686,11 +1686,10 @@ class HomeGuardService : AccessibilityService() {
         val padGameNow = padGame && !homeStillDown
         val wanted = !keysPassThrough && !screenOff && !padGameNow && !mouseHang && !padHang &&
             (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R || aerialInFront || always || homeStillDown)
-        // A profile asking for the filter has it with Aerial the default Home too. Coocaa firmware
-        // starts its own launcher on Home through a category of its own whatever Home resolves
-        // to, and on 8R39_K5C (Android 8) filterHomeAlways written over ADB changed nothing, a
-        // held volume key still repeating, so the filter never came on (issue #1462).
-        val homeWanted = wanted && (!isDefaultHome() || defaultHomeNeedsHomeFilter || always)
+        // Keep key filtering active when Accessibility is enabled even if Aerial is default Home,
+        // so long-press Home can trigger AC+'s App Switcher on Standard mode as well (while still
+        // respecting all existing mouse/gamepad/neverFilterKeys/Android 12+ safety guards above).
+        val homeWanted = wanted
         val cecWanted = !screenOff && !mouseHang && !padHang && CecHome.active(this, lastWindow?.first)
         filteringForCecOnly = cecWanted && !homeWanted
         var want = if (homeWanted || cecWanted) info.flags or flag else info.flags and flag.inv()
@@ -1877,7 +1876,7 @@ class HomeGuardService : AccessibilityService() {
         if (event.keyCode !in VOLUME_KEYS) keyAtElapsed = SystemClock.elapsedRealtime()
         if (!GuardSetup.isUserUnlocked(this)) return false
         if (event.keyCode in VOLUME_KEYS) {
-            return if (filteringForCecOnly || (isDefaultHome() && defaultHomeNeedsHomeFilter)) {
+            return if (filteringForCecOnly || isDefaultHome()) {
                 false
             } else {
                 takeVolumeKey(event)

@@ -807,6 +807,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var lastHomeIntentMs = 0L
+    private var appSwitcherOpenedAt = 0L
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -827,6 +828,7 @@ class MainActivity : ComponentActivity() {
                 Sounds.back()
                 vm.overlay = Overlay.None
             } else {
+                appSwitcherOpenedAt = SystemClock.elapsedRealtime()
                 Sounds.select()
                 vm.openAppSwitcher()
             }
@@ -836,12 +838,15 @@ class MainActivity : ComponentActivity() {
             val now = SystemClock.elapsedRealtime()
             if (vm.overlay is Overlay.AppSwitcher) {
                 lastHomeIntentMs = 0L
+                // Ignore the HOME release intent dispatched right after long-press Home opens AppSwitcher.
+                if (now - appSwitcherOpenedAt < 800L) return
                 Sounds.back()
                 vm.overlay = Overlay.None
                 return
             }
             if (now - lastHomeIntentMs in 40L..550L) {
                 lastHomeIntentMs = 0L
+                appSwitcherOpenedAt = now
                 Sounds.select()
                 vm.openAppSwitcher()
                 return
