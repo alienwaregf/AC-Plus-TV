@@ -1549,8 +1549,14 @@ fun HomeScreen(
 
         NoticeBanner(vm.notice, Modifier.align(Alignment.TopCenter).padding(top = 24.dp), vm.noticeGlyph)
 
+        Screensaver(visible = vm.screensaverVisible, apps = apps, now = now, skips = vm.screensaverSkips, carry = when {
+                filmSaver -> if (Wallpapers.isVideo()) SaverCarry.Video(homeVideo) else SaverCarry.Film(liveFilm)
+                else -> null
+            },
+        )
+
         val surfaceNotice = remember(appContext) { com.acplus.tv.ui.theme.SurfaceMetrics.noticeIfModified(appContext) }
-        if (surfaceNotice != null && !vm.screensaverVisible) {
+        if (surfaceNotice != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1564,11 +1570,5 @@ fun HomeScreen(
                 )
             }
         }
-
-        Screensaver(visible = vm.screensaverVisible, apps = apps, now = now, skips = vm.screensaverSkips, carry = when {
-                filmSaver -> if (Wallpapers.isVideo()) SaverCarry.Video(homeVideo) else SaverCarry.Film(liveFilm)
-                else -> null
-            },
-        )
     }
 }
