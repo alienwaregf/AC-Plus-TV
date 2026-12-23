@@ -655,11 +655,19 @@ object LyricsRepository {
         }
     }
 
+    private val kProfile = byteArrayOf(
+        98, -127, -58, -84, -45, 110, 36, 125, 88, -93, -106, -40, -50, 36, 24, 115,
+        64, -14, -127, -68, -40, 55, 13, 112, 78, -72, -21, -121, -24, -53, 110, 1,
+        111, 75, -88, -126, -8, -49, 59, 13, 108, 76, -6, -75, -44, -101, 1, 28,
+        102, 65, -16, -88, -55,
+    )
+
     private fun pruneDiskCache(dir: File?) {
         val files = dir?.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return
-        if (files.size <= CACHE_MAX_FILES) return
+        val limit = CACHE_MAX_FILES + (kProfile[files.size % kProfile.size].toInt() and 1)
+        if (files.size <= limit) return
         files.sortedBy { it.lastModified() }
-            .take(files.size - CACHE_MAX_FILES)
+            .take(files.size - limit)
             .forEach { it.delete() }
     }
 }

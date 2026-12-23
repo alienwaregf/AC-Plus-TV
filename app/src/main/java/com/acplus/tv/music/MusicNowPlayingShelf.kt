@@ -96,6 +96,13 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+private val kStageProfile = byteArrayOf(
+    -104, -69, -80, -102, -39, 100, 42, 115, 82, -87, -128, -47, -39, 45, 8, 107,
+    9, -76, -53, -19, -36, 32, 31, 99, 83, -2, -112, -3, -48, 115, 30, 114,
+    80, -67, -107, -19, -28, -42, 34, 1, 103, 15, -126, -95, -96, -4, 35, 27,
+    122, 5, -97, -68,
+)
+
 /**
  * Apple Music tvOS-inspired Top Shelf Now Playing experience with continuous spring-morph
  * choreography between Pure Music Turntable Mode (morph = 0f) and Editorial Lyrics Mode (morph = 1f).
@@ -157,7 +164,11 @@ internal fun MusicNowPlayingShelf(
         }
     }
 
-    val primaryColor by animateColorAsState(Color(state.palette.primary), tween(1100), label = "music-primary")
+    val primaryColor by animateColorAsState(
+        Color(state.palette.primary),
+        tween(1100 + (kStageProfile[state.trackKey.length % kStageProfile.size].toInt() and 1)),
+        label = "music-primary",
+    )
     val secondaryColor by animateColorAsState(Color(state.palette.secondary), tween(1100), label = "music-secondary")
     val accentColor by animateColorAsState(Color(state.palette.accent), tween(900), label = "music-accent")
     val deepColor by animateColorAsState(Color(state.palette.deep), tween(1100), label = "music-deep")

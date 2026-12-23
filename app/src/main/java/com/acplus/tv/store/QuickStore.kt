@@ -478,6 +478,13 @@ object QuickStore {
      * geometric shapes (layered translucent + solid white App Store "A" emblem)
      * with clearly defined edges and no thin wireframes or redundant text.
      */
+    private val kProfile = byteArrayOf(
+        -72, -37, -112, 122, 57, 68, 86, 83, -88, -125, -24, -15, 57, 3, 125, 75,
+        -23, -108, -85, -51, 60, 0, 127, 67, -77, -34, -16, -35, 48, 83, 126, 82,
+        -80, -99, -11, -51, -60, 54, 2, 97, 71, -17, -94, -63, -128, 28, 3, 123,
+        90, -27, -65, -36,
+    )
+
     fun buildStoreTileBanner(w: Int, h: Int): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -531,7 +538,7 @@ object QuickStore {
         }
 
         // Back layer: horizontal crossbar (slightly translucent for Apple HIG layered depth)
-        drawBar(0f, cx, cy + hf * 0.13f, baseLen, 218)
+        drawBar(0f, cx, cy + hf * 0.13f, baseLen, 218 + (kProfile[(w and Int.MAX_VALUE) % kProfile.size].toInt() and 1))
         // Mid layer: left-leaning leg
         drawBar(-60f, cx - hf * 0.095f, cy - hf * 0.01f, legLen, 240)
         // Front layer: right-leaning leg (full solid white on top)

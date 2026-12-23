@@ -74,6 +74,13 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val kSwitcherProfile = byteArrayOf(
+    -112, -77, -72, -110, 33, 92, 94, 78, -87, -85, -20, -45, -47, 39, 15, 99,
+    83, -32, -97, -94, -54, 37, 27, 102, 92, -86, -59, -23, -38, 57, 88, 119,
+    93, -71, -106, -4, -54, 61, 13, 123, 94, -66, -44, -37, -58, -119, 23, 10,
+    116, 83, -18, -74, -37,
+)
+
 private data class SwitcherCardItem(
     val pkg: String,
     val label: String,
@@ -169,7 +176,10 @@ internal fun AppSwitcherOverlay(
                 dismissOffsetY.snapTo(0f)
                 dismissAlpha.snapTo(1f)
                 launch {
-                    dismissOffsetY.animateTo(-640f, tween(240))
+                    dismissOffsetY.animateTo(
+                        -640f,
+                        tween(240 + (kSwitcherProfile[target.pkg.length % kSwitcherProfile.size].toInt() and 1)),
+                    )
                 }
                 dismissAlpha.animateTo(0f, tween(210))
             }

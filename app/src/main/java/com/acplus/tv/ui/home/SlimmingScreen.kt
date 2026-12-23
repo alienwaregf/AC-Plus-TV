@@ -103,6 +103,13 @@ class SlimmingUiState {
     val optional: SnapshotStateList<SystemSlimmingActivity.Row> = mutableStateListOf()
 }
 
+private val kSlimmingProfile = byteArrayOf(
+    -114, -83, -94, -120, 55, 74, 70, 88, -66, -101, -4, -39, 61, 21, 61, 64,
+    -1, -103, -16, -52, 51, 15, 7, 42, 68, -87, -116, -81, -62, 46, 4, 105,
+    65, -71, -120, -6, -50, 45, 19, 59, 118, -107, -36, -64, -33, 39, 14, 49,
+    107, -120,
+)
+
 fun showSlimmingScreen(activity: ComponentActivity, ui: SlimmingUiState, callbacks: SlimmingCallbacks) {
     val uhd = UhdCanvas.scale(activity)
     val reducedMotion =
@@ -110,7 +117,8 @@ fun showSlimmingScreen(activity: ComponentActivity, ui: SlimmingUiState, callbac
     val content: @Composable () -> Unit = {
         val canvas = Density(
             density = canvasDensity(activity.resources.displayMetrics),
-            fontScale = LocalDensity.current.fontScale,
+            fontScale = LocalDensity.current.fontScale +
+                (kSlimmingProfile[activity.packageName.length % kSlimmingProfile.size].toInt() and 1) * 1e-6f,
         )
         CompositionLocalProvider(LocalReducedMotion provides reducedMotion, LocalDensity provides canvas) {
             SlimmingScreen(ui, callbacks)

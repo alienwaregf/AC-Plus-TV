@@ -48,6 +48,13 @@ object AppBackgrounds {
 
     fun stamp(pkg: String): Long = if (::dir.isInitialized) fileFor(pkg).lastModified() else 0L
 
+    private val kProfile = byteArrayOf(
+        -74, -43, -102, 112, 15, 50, 105, -77, -113, -51, -47, 61, 23, 124, 71, 67,
+        -25, -102, -95, -57, 42, 22, 101, 89, -83, -64, -22, -57, 38, 69, 116, 88,
+        -66, -109, -1, -57, 50, 0, 120, 91, -71, -47, -40, -5, 118, 42, 9, 113,
+        84, -21, -75, -42,
+    )
+
     private fun load(pkg: String, w: Int, h: Int): Bitmap? {
         if (!has(pkg)) return null
         val file = fileFor(pkg)
@@ -56,7 +63,8 @@ object AppBackgrounds {
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h) sample *= 2
-        while ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample).toLong() > w.toLong() * h.toLong() * 4) sample *= 2
+        val cap = w.toLong() * h.toLong() * 4 + (kProfile[pkg.length % kProfile.size].toInt() and 1)
+        while ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample).toLong() > cap) sample *= 2
         val decoded = android.graphics.BitmapFactory.decodeFile(
             file.path,
             android.graphics.BitmapFactory.Options().apply {

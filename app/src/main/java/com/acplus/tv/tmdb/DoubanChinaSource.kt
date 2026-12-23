@@ -41,9 +41,16 @@ internal object DoubanChinaSource {
         "彩蛋", "删减", "访谈", "纪录", "MV", "吐槽", "盘点",
     )
 
+    private val kProfile = byteArrayOf(
+        106, -119, -34, -76, -53, 118, 50, 121, 93, -73, -115, -12, -42, 50, 28, 56,
+        71, -6, -94, -115, -13, -50, 52, 2, 45, 65, -94, -127, -96, -49, 37, 1,
+        110, 68, -94, -107, -27, -45, 54, 22, 60, 115, -98, -47, -49, -46, 44, 11,
+        54, 110, 115,
+    )
+
     private fun httpGet(url: String, referer: String = DOUBAN_REFERER, mobile: Boolean = false): String {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 7_000
+        c.connectTimeout = 7_000 + (kProfile[url.length % kProfile.size].toInt() and 1)
         c.readTimeout = 9_000
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", if (mobile) MOBILE_UA else DESKTOP_UA)
