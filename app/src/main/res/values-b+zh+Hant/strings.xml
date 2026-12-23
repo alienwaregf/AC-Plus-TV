@@ -19,8 +19,8 @@
     <string name="cc_update_notes">%s 更新內容</string>
     <string name="cc_update_current">這台電視上是 AC+ %s。</string>
     <string name="cc_update_keeps">App、排列順序、桌布和設定都會保留。</string>
-    <string name="cc_update_scan">用手機掃碼開啟 GitHub 發布頁下載安裝包。</string>
-    <string name="cc_update_scan_else">裝不上？用手機掃碼開啟 GitHub 發布頁，用別的辦法升級。</string>
+    <string name="cc_update_scan">用手機掃碼開啟 AC+ 官網下載安裝包。</string>
+    <string name="cc_update_scan_else">裝不上？用手機掃碼開啟 AC+ 官網，手動下載升級。</string>
     <string name="cc_update_install">下載並安裝</string>
     <string name="cc_update_waiting">正在等待系統安裝…</string>
     <string name="cc_update_downloading">正在下載… %d%%</string>

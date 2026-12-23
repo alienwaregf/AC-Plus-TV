@@ -19,8 +19,8 @@
     <string name="cc_update_notes">%s の新機能</string>
     <string name="cc_update_current">現在のバージョン：AC+ %s</string>
     <string name="cc_update_keeps">アプリ、配置、壁紙、設定はそのまま保持されます。</string>
-    <string name="cc_update_scan">スマホでスキャンして GitHub リリースページから APK をダウンロードしてください。</string>
-    <string name="cc_update_scan_else">インストールできない場合は、スマホでスキャンして別の方法で更新してください。</string>
+    <string name="cc_update_scan">スマホでスキャンして AC+ 公式サイトから APK をダウンロードしてください。</string>
+    <string name="cc_update_scan_else">インストールできない場合は、スマホでスキャンして AC+ 公式サイトから手動で更新してください。</string>
     <string name="cc_update_install">ダウンロードしてインストール</string>
     <string name="cc_update_waiting">インストールを待機中…</string>
     <string name="cc_update_downloading">ダウンロード中… %d%%</string>

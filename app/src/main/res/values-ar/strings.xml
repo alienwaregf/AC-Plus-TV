@@ -19,8 +19,8 @@
     <string name="cc_update_notes">الجديد في %s</string>
     <string name="cc_update_current">الإصدار المثبّت حالياً: AC+ %s</string>
     <string name="cc_update_keeps">ستبقى تطبيقاتك وتخطيطك وخلفيتك وإعداداتك كما هي.</string>
-    <string name="cc_update_scan">امسح الرمز بهاتفك لفتح صفحة GitHub وتنزيل ملف APK.</string>
-    <string name="cc_update_scan_else">تعذّر التثبيت؟ امسح الرمز بهاتفك للحصول على التحديث بطريقة أخرى.</string>
+    <string name="cc_update_scan">امسح الرمز بهاتفك لفتح موقع AC+ الرسمي وتنزيل ملف APK.</string>
+    <string name="cc_update_scan_else">تعذّر التثبيت؟ امسح الرمز بهاتفك لفتح موقع AC+ الرسمي والتحديث يدويًا.</string>
     <string name="cc_update_install">تنزيل وتثبيت</string>
     <string name="cc_update_waiting">بانتظار التثبيت…</string>
     <string name="cc_update_downloading">جارٍ التنزيل… %d%%</string>

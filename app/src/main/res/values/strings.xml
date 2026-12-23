@@ -20,8 +20,8 @@
     <string name="cc_update_notes">New in %s</string>
     <string name="cc_update_current">This TV has AC+ %s.</string>
     <string name="cc_update_keeps">Your apps, layout, wallpaper and settings stay as they are.</string>
-    <string name="cc_update_scan">Scan with a phone to open the GitHub release page and download the APK.</string>
-    <string name="cc_update_scan_else">Cannot install? Scan with a phone to open the GitHub release page for another way to update.</string>
+    <string name="cc_update_scan">Scan with a phone to open the AC+ official website and download the APK.</string>
+    <string name="cc_update_scan_else">Cannot install? Scan with a phone to open the AC+ official website and update manually.</string>
     <string name="cc_update_install">Download and Install</string>
     <string name="cc_update_waiting">Waiting for installation…</string>
     <string name="cc_update_downloading">Downloading… %d%%</string>
