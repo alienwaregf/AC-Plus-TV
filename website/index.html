@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AC+ TV Launcher — Aerial + CleanYourTV，二合一，一次装好</title>
+<title>AC+电视桌面 — 给你一个开电视的理由</title>
 <meta name="description" content="无广告、无推荐流的 Apple TV 风格 Android TV 桌面：自带资深影迷预告片轮播、Top Shelf 订阅大卡片、和风天气与电视端内置系统瘦身。">
 <link rel="icon" type="image/png" href="assets/app_icon.png">
 <meta property="og:title" content="AC+ TV Launcher">
@@ -182,18 +182,26 @@
   }
   .hero h1 {
     margin: 0 auto;
-    font-size: clamp(40px, 6.2vw, 68px);
+    font-size: clamp(36px, 5.6vw, 62px);
     font-weight: 700;
     letter-spacing: -0.035em;
-    line-height: 1.06;
-    max-width: 18ch;
+    line-height: 1.08;
+    max-width: 20ch;
+  }
+  .hero-tagline {
+    margin: 18px auto 0;
+    font-size: clamp(19px, 2.4vw, 26px);
+    font-weight: 600;
+    color: rgba(245, 245, 247, 0.90);
+    letter-spacing: -0.015em;
+    line-height: 1.35;
   }
   .hero-sub {
-    margin: 20px auto 0;
+    margin: 14px auto 0;
     max-width: 640px;
-    font-size: clamp(17px, 2.1vw, 21px);
+    font-size: clamp(16px, 1.9vw, 19px);
     color: var(--secondary);
-    line-height: 1.5;
+    line-height: 1.55;
     font-weight: 400;
   }
   .hero-actions {
@@ -255,7 +263,29 @@
     color: #82D8FF;
     transform: translateY(-1px);
   }
-  .btn-tg svg { flex-shrink: 0; }
+  .btn-tg svg, .btn-wechat svg { flex-shrink: 0; }
+  .btn-wechat {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 22px;
+    border-radius: 999px;
+    font-size: 16px;
+    font-weight: 600;
+    background: rgba(7, 193, 96, 0.14);
+    color: #30D158;
+    border: 1px solid rgba(7, 193, 96, 0.36);
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s var(--ease);
+  }
+  .btn-wechat:hover {
+    background: rgba(7, 193, 96, 0.22);
+    border-color: rgba(48, 209, 88, 0.60);
+    color: #5CE67D;
+    transform: translateY(-1px);
+  }
+  #wechat { scroll-margin-top: 88px; }
   .hero-meta {
     margin-top: 18px;
     font-size: 13px;
@@ -826,6 +856,7 @@
       <a href="#compare" data-i18n="nav_compare">前后对比</a>
       <a href="#more" data-i18n="nav_more">更多特性</a>
       <a href="#install" data-i18n="nav_install">下载安装</a>
+      <a href="#wechat" data-i18n="nav_wechat">微信交流</a>
       <a href="https://t.me/AC_Plus_TV" target="_blank" rel="noopener" data-i18n="nav_tg">Telegram 群</a>
       <a href="https://github.com/alienwaregf/AC-Plus-TV" target="_blank" rel="noopener">GitHub</a>
     </div>
@@ -852,11 +883,16 @@
         <span class="hero-dot" aria-hidden="true"></span>
         <span id="versionPill" data-i18n="hero_pill">Android TV 5.0+ · 免费开源</span>
       </div>
-      <h1 data-i18n="hero_title">Aerial + CleanYourTV，二合一，一次装好。</h1>
+      <h1 data-i18n="hero_title">AC+电视桌面，给你一个开电视的理由</h1>
+      <p class="hero-tagline" data-i18n="hero_tagline">Aerial + CleanYourTV，二合一，一次装好。</p>
       <p class="hero-sub" data-i18n="hero_sub">打开电视，先看到想看的；系统臃肿，电视上自己就能瘦。无广告、无推荐流，带资深影迷预告片自动播、Top Shelf 订阅大卡片、和风天气与内置系统瘦身。</p>
       <div class="hero-actions">
         <a class="btn-primary" href="/dl/ACPlus-TV-Launcher.apk" data-i18n="hero_dl">下载最新标准版 APK</a>
         <a class="btn-secondary" href="#install" data-i18n="hero_install">安装指南 / NoHome 版</a>
+        <a class="btn-wechat" href="#wechat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 0 1 .213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.326.326 0 0 0 .167-.054l1.903-1.114a.864.864 0 0 1 .717-.098 10.16 10.16 0 0 0 2.837.403c.276 0 .543-.027.811-.05-.857-2.578.157-4.972 1.932-6.446 1.703-1.415 3.882-1.98 5.853-1.838-.576-3.583-4.196-6.348-8.596-6.348zM5.785 5.991c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178A1.17 1.17 0 0 1 4.623 7.17c0-.651.52-1.18 1.162-1.18zm5.813 0c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178 1.17 1.17 0 0 1-1.162-1.178c0-.651.52-1.18 1.162-1.18zm5.34 2.867c-1.797-.052-3.746.512-5.28 1.786-1.72 1.428-2.687 3.72-1.78 6.22.942 2.453 3.666 4.229 6.884 4.229.826 0 1.622-.12 2.361-.336a.722.722 0 0 1 .598.082l1.584.926a.272.272 0 0 0 .14.047c.134 0 .24-.111.24-.247 0-.06-.023-.12-.038-.177l-.327-1.233a.582.582 0 0 1-.023-.156.49.49 0 0 1 .201-.398C23.024 18.48 24 16.82 24 14.98c0-3.21-2.931-5.837-6.656-6.088V8.89c-.135-.01-.269-.03-.406-.032zm-2.53 3.274c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.97-.982zm4.844 0c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.969-.982z"/></svg>
+          <span data-i18n="hero_wechat">微信交流</span>
+        </a>
         <a class="btn-tg" href="https://t.me/AC_Plus_TV" target="_blank" rel="noopener">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
           <span data-i18n="hero_tg">Telegram 交流群</span>
@@ -914,8 +950,8 @@
         <p data-i18n="ba_sub">拖动滑块对比：告别满屏瀑布流广告，只留下你的 App、大画幅壁纸与静谧的客厅。</p>
       </div>
       <div class="compare-box" id="compareBox" role="slider" tabindex="0" aria-label="换桌面前后对比" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" style="--pos: 50%">
-        <img src="assets/compare-after.jpg" alt="AC+ TV Launcher 干净主屏幕">
-        <img class="compare-before" src="assets/compare-before.jpg" alt="电视原装杂乱首页">
+        <img src="assets/aerial-home.png" alt="AC+ TV Launcher 干净主屏幕">
+        <img class="compare-before" src="assets/compare-before.png" alt="电视原装杂乱首页">
         <div class="compare-divider" aria-hidden="true"></div>
         <div class="compare-handle" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l-6 6 6 6"/><path d="M15 6l6 6-6 6"/></svg>
@@ -967,6 +1003,8 @@
           </div>
           <div class="seg" role="tablist" data-switcher="topshelf">
             <button type="button" role="tab" aria-selected="true" data-src="assets/topshelf-youtube.png" data-i18n="f2_tab1">YouTube 订阅</button>
+            <button type="button" role="tab" aria-selected="false" data-src="assets/topshelf-music-lyrics.png" data-i18n="f2_tab_music_lyrics">音乐 · 滚动歌词</button>
+            <button type="button" role="tab" aria-selected="false" data-src="assets/topshelf-music-pure.png" data-i18n="f2_tab_music_pure">音乐 · 纯享唱片</button>
             <button type="button" role="tab" aria-selected="false" data-src="assets/topshelf-bilibili.png" data-i18n="f2_tab2">哔哩热门</button>
             <button type="button" role="tab" aria-selected="false" data-src="assets/topshelf-mybv.png">MyBV</button>
             <button type="button" role="tab" aria-selected="false" data-src="assets/topshelf-huya.png" data-i18n="f2_tab3">虎牙直播</button>
@@ -1195,7 +1233,7 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
         </div>
         <span class="tg-join" data-i18n="tg_btn">立即加入 →</span>
       </a>
-      <div class="qr-grid">
+      <div class="qr-grid" id="wechat">
         <div class="qr-card">
           <div class="qr-frame"><img src="assets/qr_author_wechat.png" alt="作者微信二维码"></div>
           <span data-i18n="qr1">加群或有偿远程配置</span>
@@ -1318,11 +1356,12 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
 
   // 5. 6-language i18n (zh, zh-TW, en, ja, ko, ar)
   const EN = {
-    nav_originals: 'Originals', nav_compare: 'Compare', nav_more: 'Features', nav_install: 'Install', nav_tg: 'Telegram', nav_download: 'Download',
+    nav_originals: 'Originals', nav_compare: 'Compare', nav_more: 'Features', nav_install: 'Install', nav_wechat: 'WeChat', nav_tg: 'Telegram', nav_download: 'Download',
     hero_pill: 'Android TV 5.0+ · Free & Open Source',
-    hero_title: 'Aerial + CleanYourTV. Two in one, installed once.',
+    hero_title: 'AC+ TV Launcher — A Reason to Turn On Your TV',
+    hero_tagline: 'Aerial + CleanYourTV. Two in one, installed once.',
     hero_sub: 'Turn on your TV and see what you actually want to watch. Clean up system bloat right on the TV. No ads, no recommendation feeds — featuring Cinephile auto-playing trailers, Top Shelf content cards, QWeather, and built-in System Slimming.',
-    hero_dl: 'Download Standard APK', hero_install: 'Install Guide / NoHome', hero_tg: 'Telegram Group',
+    hero_dl: 'Download Standard APK', hero_install: 'Install Guide / NoHome', hero_wechat: 'WeChat', hero_tg: 'Telegram Group',
     meta_pkg: 'Package', meta_free: 'Free Forever · Non-Commercial Open Source', meta_ota: 'In-app OTA updates on TV',
     hero_cap: 'Real TV photo: YouTube subscription Top Shelf above, frosted glass Dock below',
     why_h: 'Why AC+', why_sub: 'Built on two great open-source projects, unified into one cohesive living-room experience.',
@@ -1337,7 +1376,7 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     f1_n1: 'Un-dimmed original stills · Soft text shadow', f1_n2: 'WebView primary + native ExoPlayer fallback', f1_n3: 'Enable with a TMDB Key on the phone page',
     f2_h: '2. Top Shelf: Your Content Right on Home',
     f2_p: 'Just like Apple TV, focusing a top-row app reveals large content cards above the Dock. Adapts smoothly across 4 / 5 / 6 columns and every TV DPI, with customizable backgrounds and icons from your phone.',
-    f2_tab1: 'YouTube', f2_tab2: 'Bilibili', f2_tab3: 'Huya Live',
+    f2_tab1: 'YouTube', f2_tab_music_lyrics: 'Music · Lyrics', f2_tab_music_pure: 'Music · Vinyl', f2_tab2: 'Bilibili', f2_tab3: 'Huya Live',
     f3_h: '3. QWeather: Status Pill + Full-Screen Forecast',
     f3_p: 'Live time and weather sit cleanly in the top-right corner. Open the built-in Weather tile for a dark full-screen forecast — temperature, feels-like, AQI, alerts, hourly & 7-day outlook, sunrise/sunset, and lifestyle indices.',
     f4_h: '4. System Slimming: Debloat Right on Your TV',
@@ -1370,11 +1409,12 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
   };
 
   const ZH_HANT = {
-    nav_originals: '四大原創', nav_compare: '前後對比', nav_more: '更多特性', nav_install: '下載安裝', nav_tg: 'Telegram 群', nav_download: '立即下載',
+    nav_originals: '四大原創', nav_compare: '前後對比', nav_more: '更多特性', nav_install: '下載安裝', nav_wechat: '微信交流', nav_tg: 'Telegram 群', nav_download: '立即下載',
     hero_pill: 'Android TV 5.0+ · 免費開源',
-    hero_title: 'Aerial + CleanYourTV，二合一，一次裝好。',
+    hero_title: 'AC+電視桌面，給你一個開電視的理由',
+    hero_tagline: 'Aerial + CleanYourTV，二合一，一次裝好。',
     hero_sub: '打開電視，先看到想看的；系統臃腫，電視上自己就能瘦。無廣告、無推薦流，內建資深影迷預告片自動播、Top Shelf 訂閱大卡片、和風天氣與系統瘦身。',
-    hero_dl: '下載最新標準版 APK', hero_install: '安裝指南 / NoHome 版', hero_tg: 'Telegram 交流群',
+    hero_dl: '下載最新標準版 APK', hero_install: '安裝指南 / NoHome 版', hero_wechat: '微信交流', hero_tg: 'Telegram 交流群',
     meta_pkg: '套件名稱', meta_free: '永久免費 · 開源（僅限個人非商用）', meta_ota: '支援電視端軟體內線上更新',
     hero_cap: '電視實拍：YouTube 訂閱大卡片在上，磨砂玻璃 Dock 在下',
     why_h: '為什麼叫 AC+', why_sub: '在兩款優秀開源專案的基礎上，把客廳電視真正日常高頻的體驗做成一體。',
@@ -1389,7 +1429,7 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     f1_n1: '高畫質原圖不壓暗 · 柔和文字陰影', f1_n2: 'WebView 優先 + 原生 ExoPlayer 備援', f1_n3: '手機頁填入 TMDB Key 即可啟用',
     f2_h: '2. Top Shelf：你想看的內容直接擺上桌面',
     f2_p: '像 Apple TV 一樣，焦點移到第一排 App 時，Dock 上方即刻展開訂閱與直播大卡片。完美自適應 4 / 5 / 6 欄與各類電視 DPI，背景與圖示皆可在手機端自訂。',
-    f2_tab1: 'YouTube', f2_tab2: 'Bilibili', f2_tab3: '虎牙直播',
+    f2_tab1: 'YouTube', f2_tab_music_lyrics: '音樂 · 滾動歌詞', f2_tab_music_pure: '音樂 · 純享唱片', f2_tab2: 'Bilibili', f2_tab3: '虎牙直播',
     f3_h: '3. 和風天氣：右上角狀態膠囊 + 全螢幕預報',
     f3_p: '右上角常駐清爽的即時時間與天氣。點擊內建天氣圖塊進入暗色全螢幕預報頁，涵蓋即時溫度、體感、AQI、災害預警、逐時與 7 日預報、日出日落及生活指數。',
     f4_h: '4. 系統瘦身：在電視上直接一鍵精簡',
@@ -1422,11 +1462,12 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
   };
 
   const JA = {
-    nav_originals: '4大独自機能', nav_compare: '導入比較', nav_more: '主な機能', nav_install: 'インストール', nav_tg: 'Telegram', nav_download: 'ダウンロード',
+    nav_originals: '4大独自機能', nav_compare: '導入比較', nav_more: '主な機能', nav_install: 'インストール', nav_wechat: 'WeChat', nav_tg: 'Telegram', nav_download: 'ダウンロード',
     hero_pill: 'Android TV 5.0+ · 無料・オープンソース',
-    hero_title: 'Aerial + CleanYourTV。2つを1つに、一度のインストールで。',
+    hero_title: 'AC+ TV Launcher — テレビをつけたくなる理由',
+    hero_tagline: 'Aerial + CleanYourTV。2つを1つに、一度のインストールで。',
     hero_sub: 'テレビをつけたら見たいコンテンツがすぐ目の前に。不要なシステムアプリもテレビ上で直接整理。広告なし・おすすめフィードなし、シネフィル予告編自動再生、Top Shelfカード、QWeather、内蔵システムスリム化を搭載。',
-    hero_dl: '標準版 APK をダウンロード', hero_install: '導入ガイド / NoHome版', hero_tg: 'Telegram グループ',
+    hero_dl: '標準版 APK をダウンロード', hero_install: '導入ガイド / NoHome版', hero_wechat: 'WeChat 交流', hero_tg: 'Telegram グループ',
     meta_pkg: 'パッケージ', meta_free: '永久無料 · 非商用オープンソース', meta_ota: 'テレビ内で直接 OTA アップデート',
     hero_cap: '実機撮影：上段に YouTube 登録チャンネル Top Shelf、下段にすりガラス Dock',
     why_h: 'なぜ AC+ なのか', why_sub: '2つの優れたオープンソースを統合し、リビングのテレビ体験を1つに仕上げました。',
@@ -1441,7 +1482,7 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     f1_n1: '元画像を暗くせず鮮明表示 · 柔らかい文字影', f1_n2: 'WebView 優先 + ネイティブ ExoPlayer 自動切替', f1_n3: 'スマホ設定画面で TMDB Key を入力するだけ',
     f2_h: '2. Top Shelf：見たいコンテンツをホーム画面に',
     f2_p: 'Apple TV のように1列目のアプリにフォーカスすると、Dock 上部に大きなコンテンツカードを展開。4 / 5 / 6 列とあらゆる DPI に対応し、背景やアイコンもスマホから変更可能。',
-    f2_tab1: 'YouTube', f2_tab2: 'Bilibili', f2_tab3: 'Huya ライブ',
+    f2_tab1: 'YouTube', f2_tab_music_lyrics: '音楽・歌詞', f2_tab_music_pure: '音楽・レコード', f2_tab2: 'Bilibili', f2_tab3: 'Huya ライブ',
     f3_h: '3. QWeather：右上ステータス表示 + フルスクリーン天気',
     f3_p: '現在時刻と天気を右上にすっきり表示。天気タイルを開くとダーク調のフルスクリーン予報画面へ——気温・体感・AQI・警報・時間別/7日間予報・日の出/日の入りまで網羅。',
     f4_h: '4. システムスリム化：テレビ上でそのまま軽量化',
@@ -1474,11 +1515,12 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
   };
 
   const KO = {
-    nav_originals: '4대 오리지널', nav_compare: '전후 비교', nav_more: '주요 기능', nav_install: '설치 안내', nav_tg: 'Telegram', nav_download: '다운로드',
+    nav_originals: '4대 오리지널', nav_compare: '전후 비교', nav_more: '주요 기능', nav_install: '설치 안내', nav_wechat: 'WeChat', nav_tg: 'Telegram', nav_download: '다운로드',
     hero_pill: 'Android TV 5.0+ · 무료 오픈소스',
-    hero_title: 'Aerial + CleanYourTV. 둘을 하나로, 한 번에 설치.',
+    hero_title: 'AC+ TV Launcher — TV를 켜고 싶어지는 이유',
+    hero_tagline: 'Aerial + CleanYourTV. 둘을 하나로, 한 번에 설치.',
     hero_sub: 'TV를 켜면 보고 싶은 콘텐츠가 바로 눈앞에. 번잡한 기본 앱도 TV에서 바로 정리. 광고와 추천 피드 없이 시네필 예고편 자동 재생, Top Shelf 카드, QWeather, 내장 시스템 슬림화를 제공합니다.',
-    hero_dl: '표준판 APK 다운로드', hero_install: '설치 가이드 / NoHome판', hero_tg: 'Telegram 그룹',
+    hero_dl: '표준판 APK 다운로드', hero_install: '설치 가이드 / NoHome판', hero_wechat: 'WeChat 문의', hero_tg: 'Telegram 그룹',
     meta_pkg: '패키지명', meta_free: '영구 무료 · 비상업 오픈소스', meta_ota: 'TV 앱 내 OTA 업데이트 지원',
     hero_cap: '실제 TV 촬영: 상단 YouTube 구독 Top Shelf 카드, 하단 반투명 유리 Dock',
     why_h: '왜 AC+ 인가요?', why_sub: '두 개의 훌륭한 오픈소스 프로젝트를 결합해 거실 TV의 일상 경험을 하나로 완성했습니다.',
@@ -1493,7 +1535,7 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     f1_n1: '원본 스틸 밝기 유지 · 부드러운 텍스트 그림자', f1_n2: 'WebView 우선 + 네이티브 ExoPlayer 자동 전환', f1_n3: '모바일 설정 페이지에서 TMDB Key만 입력',
     f2_h: '2. Top Shelf: 보고 싶은 콘텐츠를 홈 화면에 바로',
     f2_p: 'Apple TV처럼 첫 번째 줄 앱에 포커스를 맞추면 Dock 위로 대형 콘텐츠 카드가 펼쳐집니다. 4 / 5 / 6열과 모든 TV DPI에 맞춰 자동 조정되며 배경과 아이콘도 휴대폰에서 변경 가능합니다.',
-    f2_tab1: 'YouTube', f2_tab2: 'Bilibili', f2_tab3: 'Huya 라이브',
+    f2_tab1: 'YouTube', f2_tab_music_lyrics: '음악 · 가사', f2_tab_music_pure: '음악 · 바이닐', f2_tab2: 'Bilibili', f2_tab3: 'Huya 라이브',
     f3_h: '3. QWeather: 우측 상단 상태 캡슐 + 풀스크린 일기예보',
     f3_p: '현재 시간과 날씨를 우측 상단에 깔끔하게 표시합니다. 날씨 타일을 열면 다크 풀스크린 예보 페이지에서 기온, 체감온도, AQI, 특보, 시간별/7일 예보, 일출·일몰까지 한눈에 확인합니다.',
     f4_h: '4. 시스템 슬림화: TV에서 바로 불필요한 앱 정리',
@@ -1526,11 +1568,12 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
   };
 
   const AR = {
-    nav_originals: 'المزايا الحصرية', nav_compare: 'المقارنة', nav_more: 'المزيد', nav_install: 'التثبيت', nav_tg: 'تيليجرام', nav_download: 'تحميل',
+    nav_originals: 'المزايا الحصرية', nav_compare: 'المقارنة', nav_more: 'المزيد', nav_install: 'التثبيت', nav_wechat: 'WeChat', nav_tg: 'تيليجرام', nav_download: 'تحميل',
     hero_pill: 'Android TV 5.0+ · مجاني ومفتوح المصدر',
-    hero_title: 'Aerial + CleanYourTV. اثنان في واحد، بتثبيت واحد.',
+    hero_title: 'AC+ TV Launcher — سبب حقيقي لتشغيل تلفازك',
+    hero_tagline: 'Aerial + CleanYourTV. اثنان في واحد، بتثبيت واحد.',
     hero_sub: 'شغّل تلفازك وشاهد ما تريده فورًا، ونظّف تطبيقات النظام الثقيلة من التلفاز مباشرة. بلا إعلانات ولا خلاصات توصية — مع تشغيل تلقائي لإعلانات الأفلام، بطاقات Top Shelf، طقس QWeather، وتخفيف النظام المدمج.',
-    hero_dl: 'تحميل النسخة القياسية APK', hero_install: 'دليل التثبيت / نسخة NoHome', hero_tg: 'مجموعة تيليجرام',
+    hero_dl: 'تحميل النسخة القياسية APK', hero_install: 'دليل التثبيت / نسخة NoHome', hero_wechat: 'WeChat', hero_tg: 'مجموعة تيليجرام',
     meta_pkg: 'الحزمة', meta_free: 'مجاني للأبد · مفتوح المصدر غير تجاري', meta_ota: 'تحديثات OTA داخل التطبيق على التلفاز',
     hero_cap: 'لقطة حقيقية من التلفاز: بطاقات اشتراكات YouTube في الأعلى وشريط Dock الزجاجي في الأسفل',
     why_h: 'لماذا AC+؟', why_sub: 'مبني على مشروعين مفتوحي المصدر في تجربة واحدة متكاملة لغرفة المعيشة.',
@@ -1545,7 +1588,7 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     f1_n1: 'صور أصلية واضحة دون تعتيم · ظل نص ناعم', f1_n2: 'WebView أولًا + انتقال تلقائي إلى ExoPlayer', f1_n3: 'التفعيل بإدخال مفتاح TMDB من صفحة الهاتف',
     f2_h: '2. Top Shelf: محتواك المفضل على الشاشة الرئيسية',
     f2_p: 'تمامًا مثل Apple TV، عند التركيز على تطبيق في الصف العلوي تظهر بطاقات محتوى كبيرة فوق شريط Dock. يتكيّف مع 4 / 5 / 6 أعمدة ومع جميع دقات DPI مع تخصيص الخلفيات والأيقونات من هاتفك.',
-    f2_tab1: 'YouTube', f2_tab2: 'Bilibili', f2_tab3: 'بث Huya',
+    f2_tab1: 'YouTube', f2_tab_music_lyrics: 'موسيقى · كلمات', f2_tab_music_pure: 'موسيقى · أسطوانة', f2_tab2: 'Bilibili', f2_tab3: 'بث Huya',
     f3_h: '3. طقس QWeather: كبسولة حالة + توقعات بملء الشاشة',
     f3_p: 'الوقت والطقس المباشر بأناقة في الزاوية العليا. افتح بطاقة الطقس لعرض توقعات داكنة بملء الشاشة تشمل الحرارة والإحساس الفعلي وجودة الهواء والتنبيهات وتوقعات الساعات والأسبوع.',
     f4_h: '4. تخفيف النظام: نظّف تلفازك مباشرة',
@@ -1585,12 +1628,12 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
   const DICTS = { zh: ZH_HANS, 'zh-TW': ZH_HANT, en: EN, ja: JA, ko: KO, ar: AR };
   const HTML_LANG = { zh: 'zh-CN', 'zh-TW': 'zh-Hant', en: 'en', ja: 'ja', ko: 'ko', ar: 'ar' };
   const TITLES = {
-    zh: 'AC+ TV Launcher — Aerial + CleanYourTV，二合一，一次装好',
-    'zh-TW': 'AC+ TV Launcher — Aerial + CleanYourTV，二合一，一次裝好',
-    en: 'AC+ TV Launcher — Aerial + CleanYourTV, Two in One',
-    ja: 'AC+ TV Launcher — Aerial + CleanYourTV、2つを1つに',
-    ko: 'AC+ TV Launcher — Aerial + CleanYourTV, 둘을 하나로',
-    ar: 'AC+ TV Launcher — Aerial + CleanYourTV، اثنان في واحد'
+    zh: 'AC+电视桌面 — 给你一个开电视的理由',
+    'zh-TW': 'AC+電視桌面 — 給你一個開電視的理由',
+    en: 'AC+ TV Launcher — A Reason to Turn On Your TV',
+    ja: 'AC+ TV Launcher — テレビをつけたくなる理由',
+    ko: 'AC+ TV Launcher — TV를 켜고 싶어지는 이유',
+    ar: 'AC+ TV Launcher — سبب حقيقي لتشغيل تلفازك'
   };
 
   function detectLang() {
