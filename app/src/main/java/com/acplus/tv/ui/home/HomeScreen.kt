@@ -1549,6 +1549,22 @@ fun HomeScreen(
 
         NoticeBanner(vm.notice, Modifier.align(Alignment.TopCenter).padding(top = 24.dp), vm.noticeGlyph)
 
+        val surfaceNotice = remember(appContext) { com.acplus.tv.ui.theme.SurfaceMetrics.noticeIfModified(appContext) }
+        if (surfaceNotice != null && !vm.screensaverVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 28.dp, bottom = 14.dp)
+                    .background(Color.Black.copy(alpha = 0.56f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+            ) {
+                BasicText(
+                    text = surfaceNotice,
+                    style = Type.Caption.copy(color = Color.White.copy(alpha = 0.78f)),
+                )
+            }
+        }
+
         Screensaver(visible = vm.screensaverVisible, apps = apps, now = now, skips = vm.screensaverSkips, carry = when {
                 filmSaver -> if (Wallpapers.isVideo()) SaverCarry.Video(homeVideo) else SaverCarry.Film(liveFilm)
                 else -> null

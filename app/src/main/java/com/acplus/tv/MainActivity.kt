@@ -821,6 +821,17 @@ class MainActivity : ComponentActivity() {
             idleHandler.post { startScreensaver(asked = true) }
             return
         }
+        if (intent.action == ACTION_OPEN_APP_SWITCHER) {
+            lastHomeIntentMs = 0L
+            if (vm.overlay is Overlay.AppSwitcher) {
+                Sounds.back()
+                vm.overlay = Overlay.None
+            } else {
+                Sounds.select()
+                vm.openAppSwitcher()
+            }
+            return
+        }
         if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
             val now = SystemClock.elapsedRealtime()
             if (vm.overlay is Overlay.AppSwitcher) {
@@ -1186,6 +1197,8 @@ class MainActivity : ComponentActivity() {
         private const val REOPEN_VOLUME_NUDGE_MS = 4_000L
 
         const val ACTION_PREVIEW_SCREENSAVER = "com.acplus.tv.PREVIEW_SCREENSAVER"
+
+        const val ACTION_OPEN_APP_SWITCHER = "com.acplus.tv.OPEN_APP_SWITCHER"
 
         const val EXTRA_WOKE = "com.acplus.tv.WOKE"
 

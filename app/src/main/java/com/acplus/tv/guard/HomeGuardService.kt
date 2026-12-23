@@ -1710,6 +1710,7 @@ class HomeGuardService : AccessibilityService() {
         handler.removeCallbacks(volumeRepeat)
         handler.removeCallbacks(volumeStepIfUnmoved)
         handler.removeCallbacks(homeHold)
+        handler.removeCallbacks(defaultHomeHold)
         handler.removeCallbacks(cecHomeHold)
         volumeKeyTaken = false
         volumeStepPending = false
@@ -1894,7 +1895,13 @@ class HomeGuardService : AccessibilityService() {
         // launcher whatever Home resolves to, so a Home handed back flashed it (8R39_K5C, Android 8,
         // issue #1462; the reporter built 1.94 with this line and the flash was gone).
         if (isDefaultHome() && !defaultHomeNeedsHomeFilter && !filterHomeAlways()) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) DiagLog.i("guard: Home key left to the system, Aerial being the default Home")
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                DiagLog.i("guard: Home key left to the system, Aerial being the default Home")
+                handler.removeCallbacks(defaultHomeHold)
+                handler.postDelayed(defaultHomeHold, ViewConfiguration.getLongPressTimeout().toLong())
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                handler.removeCallbacks(defaultHomeHold)
+            }
             return false
         }
         // Held, Home is the firmware's task center, which taking the key hid (Xiaomi, issue #185):
@@ -1911,8 +1918,8 @@ class HomeGuardService : AccessibilityService() {
             if (event.eventTime - lastHomeUpAt < DOUBLE_HOME_MS) {
                 homeHeld = true
                 lastHomeUpAt = Long.MIN_VALUE / 2
-                Log.i(TAG, "Home pressed twice; opening recent apps")
-                handler.post { if (!destroyed) openRecents() }
+                Log.i(TAG, "Home pressed twice; opening app switcher")
+                handler.post { if (!destroyed) openAppSwitcher() }
                 return true
             }
             handler.postDelayed(homeHold, ViewConfiguration.getLongPressTimeout().toLong())
@@ -2200,8 +2207,23 @@ class HomeGuardService : AccessibilityService() {
 
     private val homeHold = Runnable {
         homeHeld = true
-        Log.i(TAG, "Home held; opening recent apps")
-        openRecents()
+        Log.i(TAG, "Home held; opening app switcher")
+        openAppSwitcher()
+    }
+
+    private val defaultHomeHold = Runnable {
+        Log.i(TAG, "Home held (default home); opening app switcher")
+        openAppSwitcher()
+    }
+
+    private fun openAppSwitcher() {
+        runCatching {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .setAction(MainActivity.ACTION_OPEN_APP_SWITCHER)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
     }
 
     /**
