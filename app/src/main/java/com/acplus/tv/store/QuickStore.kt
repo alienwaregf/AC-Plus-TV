@@ -154,19 +154,6 @@ object QuickStore {
     }
 
     private suspend fun loadIconAndMeta(app: Context, spec: StoreAppSpec) {
-        val bundledBmp = if (icons[spec.id] == null) {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    app.assets.open("store_icons/${spec.id}.png").use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-            }
-        } else {
-            null
-        }
-        if (bundledBmp != null) {
-            icons[spec.id] = bundledBmp
-        }
-
         val iconFile = File(File(app.cacheDir, "store_icons"), "${spec.id}_v2.png")
         if (icons[spec.id] == null && iconFile.isFile) {
             withContext(Dispatchers.IO) {
