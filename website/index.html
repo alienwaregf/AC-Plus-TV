@@ -1211,20 +1211,14 @@
         </div>
       </div>
 
-      <div class="code-box">
-        <pre id="adbCmd">adb kill-server &amp;&amp; adb start-server &amp;&amp; adb connect &lt;电视IP&gt;:5555
-adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
-        <button type="button" class="copy-btn" id="copyBtn" data-i18n="copy_cmd">复制可选 ADB 命令</button>
-      </div>
-
       <div class="install-steps">
         <div class="step-card">
           <h4 data-i18n="s1_h">1. 任意方式装到设备</h4>
-          <p data-i18n="s1_p">不限安装方式：U 盘拷贝、手机推送、网盘下载或上方 ADB 命令都行，只要把 APK 安装到电视、盒子或投影仪上就可以。</p>
+          <p data-i18n="s1_p">不限安装方式：U 盘拷贝、手机推送、网盘下载或电视浏览器直装都行，只要把 APK 安装到电视、盒子或投影仪上就可以。</p>
         </div>
         <div class="step-card">
-          <h4 data-i18n="s2_h">2. 打开并一键设为主屏幕</h4>
-          <p data-i18n="s2_p">打开 AC+ 后在控制台点「设为主屏幕」，按提示完成权限即可（仅在使用 ADB 安装或系统瘦身时才需要开启电视调试）。</p>
+          <h4 data-i18n="s2_h">2. 开启 ADB 并设为主屏幕</h4>
+          <p data-i18n="s2_p">部分核心功能（一键授权、系统瘦身、0.5x 动画优化等）需要开启设备 ADB 调试。装好后打开 AC+，在控制台点「设为主屏幕」按提示完成即可。</p>
         </div>
         <div class="step-card">
           <h4 data-i18n="s3_h">3. 手机页随心定制（可选）</h4>
@@ -1335,27 +1329,7 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     else if (e.key === 'ArrowRight') { e.preventDefault(); setPos(pos + 5); }
   });
 
-  // 3. Copy ADB command
-  const copyBtn = document.getElementById('copyBtn');
-  const adbCmd = document.getElementById('adbCmd');
-  const COPIED_TEXT = {
-    zh: '已复制 ✓',
-    'zh-TW': '已複製 ✓',
-    en: 'Copied ✓',
-    ja: 'コピー済み ✓',
-    ko: '복사됨 ✓',
-    ar: 'تم النسخ ✓'
-  };
-  copyBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(adbCmd.textContent.trim());
-      const old = copyBtn.textContent;
-      copyBtn.textContent = COPIED_TEXT[currentLang] || COPIED_TEXT.en;
-      setTimeout(() => { copyBtn.textContent = old; }, 1800);
-    } catch (_) {}
-  });
-
-  // 4. Fetch live latest version (static CF CDN) & total download count (D1, 5-min edge cache)
+  // 3. Fetch live latest version (static CF CDN) & total download count (D1, 5-min edge cache)
   fetch('/api/releases/latest.json')
     .then(r => r.ok ? r.json() : null)
     .then(d => {
@@ -1418,9 +1392,8 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     ins_h: 'Download & Install', ins_sub: 'No root and no specific install method required — USB drive, phone push, browser download, or ADB all work on any Android TV, box, or projector.',
     dl1_badge: 'Recommended · Most TVs', dl1_h: 'Standard Edition', dl1_p: 'For Sony, Xiaomi, streaming boxes, and most Android TVs that allow changing the default launcher. Supports ARMv7 / ARMv8 / x64.', dl1_btn: 'Download ACPlus-TV-Launcher.apk',
     dl2_badge: 'Restricted Firmwares', dl2_h: 'NoHome Guard Edition', dl2_p: 'For firmwares that block installing HOME apps (some TCL / Hisense models). Removes CATEGORY_HOME and takes over Home via Accessibility.', dl2_btn: 'Download ACPlus-TV-Launcher-NoHome.apk',
-    copy_cmd: 'Copy Optional ADB Command',
-    s1_h: '1. Install Any Way You Like', s1_p: 'No restriction on install method: USB drive, phone push, cloud drive, browser download, or the optional ADB command above — just get the APK onto your TV, box, or projector.',
-    s2_h: '2. Open & One-Click Home Setup', s2_p: 'Open AC+ and tap "Set as Home" in Control Center to finish setup (TV debugging is only needed if you install via ADB or use System Slimming).',
+    s1_h: '1. Install Any Way You Like', s1_p: 'No restriction on install method: USB drive, phone push, cloud drive, or direct browser download — just get the APK onto your TV, box, or projector.',
+    s2_h: '2. Enable ADB & Set as Home', s2_p: 'Some core features (one-click grants, System Slimming, 0.5x animations) require ADB debugging enabled on your device. Open AC+ and tap "Set as Home" in Control Center to finish setup.',
     s3_h: '3. Customize on Your Phone (Optional)', s3_p: 'Open http://<TV-IP>:8799 in your phone browser to customize backgrounds, subscriptions, or add TMDB / QWeather keys as needed.',
     sup_h: 'Community & Support ☕️', sup_sub: 'Free and open source forever. Join our Telegram group for release updates and TV discussions, or connect on WeChat and buy the author a coffee.',
     tg_title: 'AC+ TV Official Telegram Group', tg_desc: 'Release updates · Device adaptation feedback · Living-room TV chat · t.me/AC_Plus_TV', tg_btn: 'Join Group →',
@@ -1471,9 +1444,8 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     ins_h: '下載與安裝', ins_sub: '無需 Root，不限安裝方式——隨身碟、手機推送、雲端硬碟或 ADB 怎麼裝都行，裝到電視 / 盒子 / 投影機上就能用。',
     dl1_badge: '推薦 · 絕大多數機型', dl1_h: '標準版（Standard）', dl1_p: '適用於 Sony、小米、機上盒與大多數允許更換預設桌面的 Android TV，支援 ARMv7 / ARMv8 / x64。', dl1_btn: '下載 ACPlus-TV-Launcher.apk',
     dl2_badge: '受限韌體專用', dl2_h: 'NoHome 守護版', dl2_p: '適用於系統禁止安裝 HOME 應用的機型（部分 TCL / 海信等），移除 CATEGORY_HOME 並透過無障礙接管主頁鍵。', dl2_btn: '下載 ACPlus-TV-Launcher-NoHome.apk',
-    copy_cmd: '複製選用 ADB 指令',
-    s1_h: '1. 任意方式裝到裝置', s1_p: '不限安裝方式：隨身碟、手機推送、雲端硬碟下載或上方 ADB 指令都行，只要把 APK 安裝到電視、盒子或投影機上就可以。',
-    s2_h: '2. 開啟並一鍵設為主螢幕', s2_p: '開啟 AC+ 後在控制台點「設為主螢幕」，按提示完成權限即可（僅在用 ADB 安裝或系統瘦身時才需要開啟電視除錯）。',
+    s1_h: '1. 任意方式裝到裝置', s1_p: '不限安裝方式：隨身碟、手機推送、雲端硬碟下載或電視瀏覽器直裝都行，只要把 APK 安裝到電視、盒子或投影機上就可以。',
+    s2_h: '2. 開啟 ADB 並設為主螢幕', s2_p: '部分核心功能（一鍵授權、系統瘦身、0.5x 動畫優化等）需要開啟裝置 ADB 除錯。裝好後開啟 AC+，在控制台點「設為主螢幕」按提示完成即可。',
     s3_h: '3. 手機頁隨心客製（選用）', s3_p: '瀏覽器開啟 http://電視IP:8799，可自訂背景、訂閱頻道，或依需求填入 TMDB 與和風天氣 Key。',
     sup_h: '交流群與贊賞 ☕️', sup_sub: '軟體永久免費開源。歡迎加入 Telegram 交流群回報機型與討論玩法，或加微信交流、隨心請作者喝杯咖啡。',
     tg_title: 'AC+ TV 官方 Telegram 交流群', tg_desc: '版本更新通知 · 機型適配回饋 · 客廳折騰交流 · t.me/AC_Plus_TV', tg_btn: '立即加入 →',
@@ -1524,9 +1496,8 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     ins_h: 'ダウンロードとインストール', ins_sub: 'Root 不要・インストール方法は自由。USB メモリ、スマホ転送、ブラウザ取得、ADB いずれでもテレビ／ボックス／プロジェクターに導入できます。',
     dl1_badge: 'おすすめ · ほとんどのテレビ', dl1_h: '標準版（Standard）', dl1_p: 'Sony・Xiaomi・ストリーミングボックスなど、既定ランチャーを変更できる大半の Android TV 向け。ARMv7 / ARMv8 / x64 対応。', dl1_btn: 'ACPlus-TV-Launcher.apk をダウンロード',
     dl2_badge: '制限ファームウェア向け', dl2_h: 'NoHome ガード版', dl2_p: 'HOME アプリの導入をブロックする機種（一部 TCL / Hisense など）向け。CATEGORY_HOME を省きユーザー補助でホームを接管。', dl2_btn: 'ACPlus-TV-Launcher-NoHome.apk をダウンロード',
-    copy_cmd: 'ADB コマンドをコピー（任意）',
-    s1_h: '1. 好きな方法でインストール', s1_p: 'USB メモリ、スマホからの転送、クラウド経由、または上の ADB コマンドなど方法は自由。テレビ・ボックス・プロジェクターに APK を入れれば OK です。',
-    s2_h: '2. 起動してワンクリック設定', s2_p: 'AC+ を開きコントロールセンターの「ホームに設定」で完了（デバッグ有効化は ADB 導入やシステム軽量化を使う場合のみ必要です）。',
+    s1_h: '1. 好きな方法でインストール', s1_p: 'USB メモリ、スマホ転送、クラウド経由、ブラウザ取得など方法は自由。テレビ・ボックス・プロジェクターに APK を入れれば OK です。',
+    s2_h: '2. ADB を有効化してホームに設定', s2_p: '一部機能（一括権限付与、システム軽量化、0.5x アニメーションなど）には端末の ADB デバッグ有効化が必要です。起動後、コントロールセンターの「ホームに設定」から案内どおり進めてください。',
     s3_h: '3. スマホ画面でカスタマイズ（任意）', s3_p: 'スマホのブラウザで http://<テレビIP>:8799 を開き、背景設定やチャンネル登録、必要に応じた API Key 入力ができます。',
     sup_h: 'コミュニティ＆サポート ☕️', sup_sub: '永久無料・オープンソース。更新情報や機種相談は Telegram グループへ。気に入っていただけたらコーヒー1杯のご支援も歓迎です。',
     tg_title: 'AC+ TV 公式 Telegram グループ', tg_desc: '更新通知 · 機種対応フィードバック · テレビ談義 · t.me/AC_Plus_TV', tg_btn: '参加する →',
@@ -1577,9 +1548,8 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     ins_h: '다운로드 및 설치', ins_sub: '루팅 불필요, 설치 방법 제한 없음 — USB, 휴대폰 전송, 클라우드, ADB 어떤 방식으로든 TV / 셋톱박스 / 프로젝터에 설치하면 됩니다.',
     dl1_badge: '추천 · 대부분 TV', dl1_h: '표준판 (Standard)', dl1_p: 'Sony, Xiaomi, 셋톱박스 등 기본 런처 변경이 가능한 대부분의 Android TV용. ARMv7 / ARMv8 / x64 지원.', dl1_btn: 'ACPlus-TV-Launcher.apk 다운로드',
     dl2_badge: '제한 펌웨어 전용', dl2_h: 'NoHome 가드판', dl2_p: 'HOME 앱 설치를 차단하는 펌웨어(일부 TCL / Hisense 등)용. CATEGORY_HOME을 제거하고 접근성으로 홈 키를 제어합니다.', dl2_btn: 'ACPlus-TV-Launcher-NoHome.apk 다운로드',
-    copy_cmd: 'ADB 명령어 복사 (선택)',
-    s1_h: '1. 원하는 방식으로 설치', s1_p: 'USB 메모리, 휴대폰 전송, 브라우저 다운로드, 위 ADB 명령어 등 방법 제한 없이 TV·셋톱박스·프로젝터에 APK를 설치하면 됩니다.',
-    s2_h: '2. 실행 후 원클릭 홈 설정', s2_p: 'AC+를 열고 제어 센터에서 "기본 홈으로 설정"을 누르면 완료됩니다(TV 디버깅은 ADB 설치나 시스템 경량화 사용 시에만 필요).',
+    s1_h: '1. 원하는 방식으로 설치', s1_p: 'USB 메모리, 휴대폰 전송, 클라우드, 브라우저 다운로드 등 방법 제한 없이 TV·셋톱박스·프로젝터에 APK를 설치하면 됩니다.',
+    s2_h: '2. ADB 활성화 및 기본 홈 설정', s2_p: '일부 핵심 기능(원클릭 권한 부여, 시스템 경량화, 0.5x 애니메이션 등)은 기기의 ADB 디버깅 활성화가 필요합니다. 실행 후 제어 센터에서 "기본 홈으로 설정"을 눌러 안내에 따라 완료하세요.',
     s3_h: '3. 휴대폰에서 맞춤 설정 (선택)', s3_p: '휴대폰 브라우저로 http://<TV-IP>:8799에 접속해 배경, 구독 채널, 또는 필요 시 TMDB·QWeather 키를 입력하세요.',
     sup_h: '커뮤니티 & 후원 ☕️', sup_sub: '영구 무료 오픈소스입니다. 업데이트 소식과 기기 피드백은 Telegram 그룹에 참여해 주세요. 유용했다면 커피 한 잔 후원도 감사합니다.',
     tg_title: 'AC+ TV 공식 Telegram 그룹', tg_desc: '업데이트 알림 · 기기 최적화 피드백 · 거실 TV 소통 · t.me/AC_Plus_TV', tg_btn: '참여하기 →',
@@ -1630,9 +1600,8 @@ adb -s &lt;电视IP&gt;:5555 install -r ACPlus-TV-Launcher.apk</pre>
     ins_h: 'التحميل والتثبيت', ins_sub: 'لا يتطلب روت ولا طريقة تثبيت محددة — عبر USB أو إرسال من الهاتف أو المتصفح أو ADB، ثبّته بأي طريقة على التلفاز أو الصندوق أو البروجكتر.',
     dl1_badge: 'موصى به · معظم أجهزة التلفاز', dl1_h: 'النسخة القياسية (Standard)', dl1_p: 'لأجهزة Sony وXiaomi وصناديق البث ومعظم أجهزة Android TV التي تسمح بتغيير الواجهة الافتراضية. يدعم ARMv7 / ARMv8 / x64.', dl1_btn: 'تحميل ACPlus-TV-Launcher.apk',
     dl2_badge: 'للأنظمة المقيدة', dl2_h: 'نسخة NoHome Guard', dl2_p: 'للأنظمة التي تمنع تثبيت تطبيقات HOME (بعض أجهزة TCL وHisense). تزيل CATEGORY_HOME وتتولى زر الرئيسية عبر إمكانية الوصول.', dl2_btn: 'تحميل ACPlus-TV-Launcher-NoHome.apk',
-    copy_cmd: 'نسخ أمر ADB (اختياري)',
-    s1_h: '1. ثبّت بأي طريقة تفضلها', s1_p: 'لا قيود على طريقة التثبيت: فلاش USB أو الإرسال من الهاتف أو التحميل المباشر أو أمر ADB أعلاه — فقط ثبّت APK على التلفاز أو الصندوق أو البروجكتر.',
-    s2_h: '2. افتح وعيّن كشاشة رئيسية', s2_p: 'افتح AC+ واضغط "تعيين كشاشة رئيسية" في مركز التحكم (تصحيح التلفاز مطلوب فقط عند التثبيت عبر ADB أو استخدام تخفيف النظام).',
+    s1_h: '1. ثبّت بأي طريقة تفضلها', s1_p: 'لا قيود على طريقة التثبيت: فلاش USB أو الإرسال من الهاتف أو التحميل المباشر — فقط ثبّت APK على التلفاز أو الصندوق أو البروجكتر.',
+    s2_h: '2. فعّل ADB وعيّنه كشاشة رئيسية', s2_p: 'تتطلب بعض الميزات الأساسية (منح الصلاحيات بنقرة واحدة، تخفيف النظام، تسريع الرسوم 0.5x) تفعيل تصحيح ADB على جهازك. افتح AC+ واضغط "تعيين كشاشة رئيسية" في مركز التحكم لإكمال الإعداد.',
     s3_h: '3. التخصيص من هاتفك (اختياري)', s3_p: 'افتح http://<TV-IP>:8799 في متصفح هاتفك لتخصيص الخلفيات والاشتراكات أو إدخال مفاتيح TMDB وQWeather عند الحاجة.',
     sup_h: 'المجتمع والدعم ☕️', sup_sub: 'مجاني ومفتوح المصدر للأبد. انضم لمجموعة تيليجرام لمتابعة التحديثات ومشاركة ملاحظات الأجهزة، أو ادعم المؤلف بفنجان قهوة.',
     tg_title: 'مجموعة تيليجرام الرسمية لـ AC+ TV', tg_desc: 'إشعارات التحديثات · توافق الأجهزة · نقاشات التلفاز · t.me/AC_Plus_TV', tg_btn: 'انضم الآن ←',

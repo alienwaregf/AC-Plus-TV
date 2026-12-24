@@ -164,15 +164,11 @@ Both APKs share the exact same features and differ only in the `CATEGORY_HOME` d
 | 📺 Standard Android TV (Sony, Xiaomi, most TVs, boxes & projectors) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 Restricted Firmwares blocking HOME apps (some TCL / Hisense) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-> **Optional (ADB install)**: If you prefer ADB, enable USB / Wireless Debugging under **Settings → About → tap Build Number 7 times**, then run:
-> ```bash
-> adb kill-server && adb start-server && adb connect <TV-IP>:5555
-> adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
-> ```
-
-### 2. Open & Set as Home
+### 2. Enable ADB & Set as Home
 
 Open AC+ TV Launcher and tap **Set as Home** in Control Center to configure default launcher, Accessibility guard, Notification access, and 0.5x animation scales in one click.
+
+> **Note**: Some core features (one-click grants, System Slimming, 0.5x animations, etc.) require **ADB Debugging** enabled on your device (**Settings → About → tap Build Number 7 times**, then enable USB / Wireless Debugging in Developer Options).
 
 ### 3. Customize on Your Phone (Optional)
 

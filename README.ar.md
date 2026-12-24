@@ -67,11 +67,7 @@
 | 📺 Android TV القياسي (Sony / Xiaomi / معظم التلفازات والصناديق والبروجكترات) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 الأجهزة التي تمنع تثبيت تطبيقات HOME (بعض TCL / Hisense) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-> **اختياري (التثبيت عبر ADB)**:
-> ```bash
-> adb kill-server && adb start-server && adb connect <TV-IP>:5555
-> adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
-> ```
+> **ملاحظة**: تتطلب بعض الميزات الأساسية (منح الصلاحيات بنقرة واحدة، تخفيف النظام، تسريع الرسوم 0.5x) تفعيل **تصحيح ADB** على جهازك (الإعدادات → حول → اضغط رقم الإصدار 7 مرات، ثم فعّل تصحيح USB / التصحيح اللاسلكي في خيارات المطور).
 
 ---
 

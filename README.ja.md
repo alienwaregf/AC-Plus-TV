@@ -137,13 +137,9 @@ Root 不要、**インストール方法は自由**です。USB メモリ、ス�
 | 📺 一般的な Android TV（Sony / Xiaomi / 各種ボックス・プロジェクター） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 HOME アプリのインストールを制限する機種（一部 TCL / Hisense） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-> **任意（ADB で導入する場合）**：端末の「設定 → 端末情報 → ビルド番号を 7 回押す」で USB／ワイヤレスデバッグを有効化し、以下を実行します。
-> ```bash
-> adb kill-server && adb start-server && adb connect <TV-IP>:5555
-> adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
-> ```
-
 アプリを起動し、コントロールセンターの **ホーム画面に設定** を押すと、デフォルトホーム・ユーザー補助・通知権限・0.5x アニメーション速度を一括設定できます。
+
+> **注意**：一部の中核機能（一括権限付与、システム軽量化、0.5x アニメーションなど）は端末の **ADB デバッグ** 有効化が必要です（設定 → 端末情報 → ビルド番号を 7 回押し、開発者向けオプションで USB / ワイヤレスデバッグをオン）。
 
 ---
 

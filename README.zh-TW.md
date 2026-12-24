@@ -164,15 +164,11 @@
 | 📺 支援更換預設桌面（大多數電視 / 盒子 / 投影機，如 Sony） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 禁止安裝桌面類 App（如部分 TCL、海信） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-> **選用（習慣用電腦 ADB 安裝）**：在「設定 → 關於 → 連按版本號碼 7 次」開啟 USB / 無線偵錯後，可透過以下指令推送安裝：
-> ```bash
-> adb kill-server && adb start-server && adb connect <電視IP>:5555
-> adb -s <電視IP>:5555 install -r ACPlus-TV-Launcher.apk
-> ```
-
-### 2. 開啟並設為主畫面
+### 2. 開啟 ADB 並設為主畫面
 
 裝完打開後，在控制台點「設為主畫面」即可一鍵完成預設桌面、無障礙守護、通知權限與 0.5x 動畫優化。
+
+> **提示**：桌面的部分核心功能（如一鍵授權、系統瘦身、0.5x 動畫優化等）需要開啟裝置的 **ADB 偵錯**（設定 → 關於 → 連按「版本號碼」7 次，在開發人員選項中開啟 USB 偵錯 / 無線偵錯）。
 
 ### 3. 手機頁客製（選用）
 

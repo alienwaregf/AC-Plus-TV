@@ -164,15 +164,11 @@ Aerial 那套：航拍片单每天现拉新目录；屏保支持航拍、我的�
 | 📺 支持换桌面（大多数电视 / 盒子 / 投影仪，如索尼、小米） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 不支持换桌面（装不上桌面类 App，如部分 TCL、海信） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-> **可选（习惯用电脑 ADB 安装的用户）**：在「设置 → 关于 → 连按内部版本号 7 次」开启 USB / 无线调试后，可用以下命令推送安装（文件名换成你下的那个）：
-> ```bash
-> adb kill-server && adb start-server && adb connect <电视IP>:5555
-> adb -s <电视IP>:5555 install -r ACPlus-TV-Launcher.apk
-> ```
-
-### 2. 打开并设为主屏幕
+### 2. 开启 ADB 并设为主屏幕
 
 装完打开 AC+ TV Launcher，在控制台点「设为主屏幕」即可；NoHome 版靠无障碍服务接管主页键，开机自动进。
+
+> **提示**：桌面的部分核心功能（如一键授权、系统瘦身、0.5x 动画优化等）需要开启设备的 **ADB 调试**（设置 → 关于 → 连按「内部版本号」7 次，在开发者选项中开启 USB 调试 / 无线调试）。
 
 ### 3. 手机页定制（可选）
 

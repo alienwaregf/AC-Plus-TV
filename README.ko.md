@@ -137,13 +137,9 @@ PC나 터미널 없이 TV 리모컨만으로 불필요한 시스템 앱을 정�
 | 📺 일반 Android TV (Sony, Xiaomi, 대부분의 TV·셋톱박스·프로젝터) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 HOME 앱 설치를 차단하는 펌웨어 (일부 TCL / Hisense) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-> **선택 사항 (ADB 설치 시)**: 설정 → 정보 → 빌드 번호 7회 탭 후 USB/무선 디버깅을 켜고 아래 명령어로 설치할 수 있습니다.
-> ```bash
-> adb kill-server && adb start-server && adb connect <TV-IP>:5555
-> adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
-> ```
-
 앱을 열고 제어 센터에서 **기본 홈으로 설정**을 누르면 기본 런처, 접근성 가드, 알림 권한, 0.5x 애니메이션 속도를 원클릭으로 설정할 수 있습니다.
+
+> **참고**: 일부 핵심 기능(원클릭 권한 부여, 시스템 경량화, 0.5x 애니메이션 등)은 기기의 **ADB 디버깅** 활성화가 필요합니다(설정 → 정보 → 빌드 번호 7회 탭 후 개발자 옵션에서 USB / 무선 디버깅 켜기).
 
 ---
 
