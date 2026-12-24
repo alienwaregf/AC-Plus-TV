@@ -299,38 +299,41 @@ internal fun MusicNowPlayingShelf(
         }
 
         // ── Layer 2: Continuous Spring-Morph Hero Stage above plateTop ──
-        val heroHeight = (plateTop - 12.dp).coerceAtLeast(250.dp)
+        val heroHeight = plateTop.coerceAtLeast(250.dp)
+        val vPad = (heroHeight * 0.06f).coerceIn(14.dp, 26.dp)
 
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(heroHeight)
-                .padding(top = 18.dp, bottom = 8.dp),
+                .padding(top = vPad, bottom = vPad),
         ) {
             val stageW = maxWidth
             val stageH = maxHeight
 
-            // Pure Music Mode (morph = 0f) geometry
-            val vinylSize0 = (stageH * 0.72f).coerceIn(186.dp, 240.dp)
-            val infoW0 = 388.dp
-            val gap0 = 60.dp
+            // Pure Music Mode (morph = 0f) geometry — optically centered across 4/5/6-column Docks
+            val vinylSize0 = (stageH * 0.72f).coerceIn(176.dp, 236.dp)
+            val infoW0 = 344.dp
+            val gap0 = 56.dp
             val blockW0 = vinylSize0 + gap0 + infoW0
-            val vinylX0 = ((stageW - blockW0) / 2f).coerceAtLeast(48.dp)
-            val vinylY0 = ((stageH - vinylSize0) / 2f).coerceAtLeast(6.dp)
+            val maxVinylX0 = (stageW - blockW0 - 40.dp).coerceAtLeast(48.dp)
+            val vinylX0 = ((stageW - blockW0) / 2f + 18.dp).coerceIn(48.dp, maxVinylX0)
+            val vinylY0 = ((stageH - vinylSize0) / 2f).coerceAtLeast(0.dp)
             val infoX0 = vinylX0 + vinylSize0 + gap0
-            val infoH0 = 204.dp
-            val infoY0 = ((stageH - infoH0) / 2f).coerceAtLeast(10.dp)
+            val infoH0 = 182.dp
+            val infoY0 = ((stageH - infoH0) / 2f).coerceAtLeast(0.dp)
 
-            // Lyrics Split Mode (morph = 1f) geometry
-            val vinylSize1 = (stageH * 0.48f).coerceIn(136.dp, 178.dp)
+            // Lyrics Split Mode (morph = 1f) geometry — optically centered across 4/5/6-column Docks
+            val vinylSize1 = (stageH * 0.48f).coerceIn(128.dp, 174.dp)
             val infoW1 = 296.dp
             val gap1 = 56.dp
             val lyricsW = 444.dp
             val blockW1 = infoW1 + gap1 + lyricsW
-            val leftColX1 = ((stageW - blockW1) / 2f).coerceAtLeast(48.dp)
-            val leftStackH = vinylSize1 + 10.dp + 150.dp
+            val maxLeftColX1 = (stageW - blockW1 - 36.dp).coerceAtLeast(48.dp)
+            val leftColX1 = ((stageW - blockW1) / 2f + 28.dp).coerceIn(48.dp, maxLeftColX1)
+            val leftStackH = vinylSize1 + 10.dp + 122.dp
             val vinylX1 = leftColX1 + (infoW1 - vinylSize1) / 2f
-            val vinylY1 = ((stageH - leftStackH) / 2f).coerceAtLeast(4.dp)
+            val vinylY1 = ((stageH - leftStackH) / 2f).coerceAtLeast(0.dp)
             val infoX1 = leftColX1
             val infoY1 = vinylY1 + vinylSize1 + 10.dp
             val lyricsX = leftColX1 + infoW1 + gap1
