@@ -499,12 +499,6 @@ object MusicNowPlaying {
         if (pkg == appContext?.packageName) return true
         // Ignore TV tuner / HDMI input / system dummy sessions (e.g. com.sony.dtv.tvx "PC HDMI 4")
         if (pkg.startsWith("com.sony.dtv.") || pkg.contains(".tvinput") || pkg == "com.android.tv") return true
-        val pb = ctrl.playbackState
-        val meta = ctrl.metadata
-        val dur = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
-        if (pb != null && pb.position < 0L && dur <= 0L && artist.isNullOrBlank()) return true
         return false
     }
 
