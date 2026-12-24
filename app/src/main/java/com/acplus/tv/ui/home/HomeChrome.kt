@@ -36,6 +36,7 @@ import com.acplus.tv.ui.components.smoothBorder
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -273,13 +274,16 @@ private fun Pictures(
             if (own != null && g > 0.01f) drawImage(own, dstSize = full, filterQuality = FilterQuality.Low, alpha = g)
         }
     }
+    // An updated still of the live aerial is already the cover for the returning film.
+    // Keep one state per live session so Dissolve never fades from a stale frame (#2102).
+    val livePicture = if (wallpaper == com.acplus.tv.wallpaper.Wallpapers.LIVE) rememberUpdatedState(backdrop) else null
     Dissolve(
-        targetState = backdrop,
+        targetState = (if (livePicture == null) backdrop else null) to livePicture,
         durationMs = 450,
         easing = Motion.EaseOut,
         modifier = Modifier.fillMaxSize(),
         label = "ambient",
-    ) { bmp -> ambient(bmp) }
+    ) { (picture, live) -> ambient(live?.value ?: picture) }
     AnimatedContent(
         targetState = held,
         contentKey = { it.second },

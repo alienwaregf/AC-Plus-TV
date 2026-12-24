@@ -3,8 +3,6 @@ package com.acplus.tv.system
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 
 /**
@@ -74,19 +72,37 @@ internal object DroidlogicTvControl {
         if (intent.component != HAIER_ROOT) return false
         val hw = intent.getIntExtra("sourceid", -1).takeIf { it >= 0 } ?: return false
         if (!present()) return false
+        context.startActivity(intent)
+        val pick = ++picks
         Thread({
-            switchToHardware(hw)
-            Handler(Looper.getMainLooper()).post { runCatching { context.startActivity(intent) } }
+            Thread.sleep(PAGE_TUNES_MS)
+            // A slower page than the reporter's tunes after the first switch: look once more.
+            if (pick == picks) switchToHardware(hw)
+            Thread.sleep(LOOK_AGAIN_MS)
+            if (pick == picks) switchToHardware(hw)
         }, "AerialDroidlogic").start()
         return true
     }
+
+    /** Counts the inputs opened: a later choice, or Home, ends the switching of an earlier one. */
+    @Volatile private var picks = 0
+
+    /** Home is in front again: nothing more is switched beneath it. */
+    fun homeInFront() { picks++ }
+
+    /** From starting the page to its own tune: 0.51 s, picture at 0.92 s, in the reporter's log. */
+    private const val PAGE_TUNES_MS = 1_200L
+    private const val LOOK_AGAIN_MS = 1_500L
 
     private fun switchToHardware(hw: Int): String = runCatching {
         val type = Class.forName(CLASS)
         val input = sourceType(type).enumConstants?.getOrNull(hw)?.takeIf { "$it".startsWith("HDMI") }
             ?: return "no HDMI SourceInput at $hw".also { DiagLog.i("droidlogic: $it") }
+        val manager = type.getMethod("getInstance").invoke(null)
+        val current = runCatching { type.getMethod("GetCurrentSourceInput").invoke(manager) }.getOrNull()
+        if (current == hw) return "already on $input".also { DiagLog.i("droidlogic: $it") }
         switchTo("$input")
-    }.getOrElse { "SetSourceInput at $hw: ${cause(it)}" }
+    }.getOrElse { "SetSourceInput at $hw: ${cause(it)}".also { why -> DiagLog.i("droidlogic: $why") } }
 
     private val HAIER_ROOT = ComponentName("com.haier.tv.menusetting", "com.haier.tv.menusetting.RootActivity")
 

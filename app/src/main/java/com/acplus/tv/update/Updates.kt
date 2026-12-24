@@ -304,6 +304,7 @@ object Updates {
     private fun finishSessionCommit(app: Context, file: File, id: Int, dmSize: Int?) {
         Log.i(TAG, "install session $id committed for ${file.length()} bytes, dex metadata ${dmSize ?: "none"}")
         DiagLog.i("update: session $id, dex metadata ${dmSize ?: "none"}")
+        if (answeredEarly.remove(id)) return
         val timeout = if (mayInstallSilently(app)) SILENT_INSTALL_TIMEOUT_MS else ANSWER_TIMEOUT_MS
         awaitSession(app, id, timeout, "no answer from session $id")
     }
@@ -390,6 +391,8 @@ object Updates {
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     private val abandoned = mutableSetOf<Int>()
+    /** Sessions answered before [finishSessionCommit] ran on the main thread (#2095). */
+    private val answeredEarly = mutableSetOf<Int>()
 
 
     private const val ANSWER_TIMEOUT_MS = 8_000L
@@ -459,6 +462,7 @@ object Updates {
             Log.i(TAG, "session $id answered ($status) after it was given up")
             return
         }
+        if (awaiting?.id != id) answeredEarly += id
         stopAwaiting(id)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {

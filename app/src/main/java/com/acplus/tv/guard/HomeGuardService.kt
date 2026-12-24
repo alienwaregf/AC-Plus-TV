@@ -3479,6 +3479,24 @@ class HomeGuardService : AccessibilityService() {
             }, HOME_REMOVED_MS)
         }
 
+        /**
+         * Three presses in a row reached Home about 500 ms late: a service that filters keys no
+         * longer answers Android (LatePress, #2091). Rebind once per Home if this guard asks for
+         * keys but no longer receives them.
+         */
+        fun keysComeLate(context: Context) {
+            val s = instance
+            val filtering = s?.serviceInfo?.flags?.and(AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS).let { it != null && it != 0 }
+            val seen = s != null && s.keySeen && SystemClock.elapsedRealtime() - s.keyAtElapsed < LATE_KEYS_SEEN_MS
+            DiagLog.i("guard: keys reach Home 500 ms late; bound=${s != null} filtering=$filtering, the guard gets them=$seen")
+            if (filtering && !seen) {
+                DiagLog.i("guard: asked for keys and gets none; binding it anew")
+                GuardSetup.restartAccessibility(context)
+            }
+        }
+
+        private const val LATE_KEYS_SEEN_MS = 2_000L
+
         private const val HOME_REMOVED_MS = 800L
         private val TASK_CENTRE_PACKAGES = setOf("com.xiaomi.mitv.systemui", "com.android.systemui")
 

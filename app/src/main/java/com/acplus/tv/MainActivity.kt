@@ -27,6 +27,7 @@ import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.provider.Settings
@@ -41,6 +42,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.core.content.ContextCompat
@@ -97,9 +99,12 @@ import com.acplus.tv.system.HisiliconTpvSources
 import com.acplus.tv.system.KonkaSources
 import com.acplus.tv.system.WhaleyBoot
 import com.acplus.tv.system.WhaleyCecSwitch
+import com.acplus.tv.system.EXTRA_FROM_HOME_KEY
 import com.acplus.tv.system.HomeReopen
+import com.acplus.tv.system.LatePress
 import com.acplus.tv.system.LaunchFallback
 import com.acplus.tv.system.MissingClipboard
+import com.acplus.tv.system.returnsFromRecents
 import com.acplus.tv.system.settingsLaunchIntent
 import com.acplus.tv.ratings.Ratings
 import com.acplus.tv.tmdb.TmdbTrending
@@ -284,6 +289,8 @@ class MainActivity : ComponentActivity() {
         logWindow()
 
         val home: @Composable () -> Unit = {
+            // Read again whenever the window changes size: DisplayMetrics alone are not Compose state.
+            LocalConfiguration.current
             val canvas = Density(
                 density = canvasDensity(resources.displayMetrics),
                 fontScale = LocalDensity.current.fontScale,
@@ -415,6 +422,7 @@ class MainActivity : ComponentActivity() {
     private val screenOnReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                screenOffAt = SystemClock.uptimeMillis()
                 BootOpen.noteScreenOff(context)
                 if (realStarted) vm.screenOff = true
                 return
@@ -744,6 +752,11 @@ class MainActivity : ComponentActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    private val latePress = LatePress(ViewConfiguration.getLongPressTimeout().toLong())
+
+    /** The late keys were looked into, once per Home; see HomeGuardService.keysComeLate. */
+    private var lateKeysLooked = false
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (locked) return super.dispatchKeyEvent(event)
         if (event.keyCode == dreamWokeKey) {
@@ -758,6 +771,13 @@ class MainActivity : ComponentActivity() {
             volumeAtLift = volumeNow()
         }
         if (keysLogged++ < 200) DiagLog.i("key ${KeyEvent.keyCodeToString(event.keyCode)} ${if (event.action == KeyEvent.ACTION_DOWN) "down" else "up"} #${event.repeatCount} at ${event.eventTime}, view focused ${currentFocus != null}")
+        if (latePress.drops(event.action, event.keyCode, event.repeatCount, event.eventTime, SystemClock.uptimeMillis())) return true
+        if (latePress.inARow >= LATE_PRESSES && !lateKeysLooked &&
+            event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN && event.keyCode != KeyEvent.KEYCODE_VOLUME_MUTE
+        ) {
+            lateKeysLooked = true
+            HomeGuardService.keysComeLate(this)
+        }
         restartIdleTimer()
         // A press after Back asked for the screensaver, before it came up, cancels it. Otherwise
         // Back pressed twice queued a second start, which brought the screensaver back 150 ms
@@ -835,6 +855,11 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
+            if (broughtBackByRecents(intent)) {
+                DiagLog.i("Home started from the recent apps; it stays as it was left")
+                openedAppSinceHome = false
+                return
+            }
             val now = SystemClock.elapsedRealtime()
             if (vm.overlay is Overlay.AppSwitcher) {
                 lastHomeIntentMs = 0L
@@ -857,6 +882,17 @@ class MainActivity : ComponentActivity() {
             openedAppSinceHome = false
         }
     }
+
+    /**
+     * Back in the recent apps opened over Home starts Home via SystemUI without FROM_HOME_KEY.
+     * Keep focus and open folder intact instead of resetting (#2098).
+     */
+    private fun broughtBackByRecents(intent: Intent): Boolean = Build.VERSION.SDK_INT >= 22 &&
+        intent.hasCategory(Intent.CATEGORY_HOME) && !intent.hasExtra(EXTRA_FROM_HOME_KEY) &&
+        returnsFromRecents(referrer?.host, SystemClock.uptimeMillis(), awayFrom = pausedAt, screenOffAt = screenOffAt)
+
+    private var pausedAt = Long.MIN_VALUE / 2
+    private var screenOffAt = Long.MIN_VALUE / 2
 
     override fun onStart() {
         super.onStart()
@@ -917,6 +953,7 @@ class MainActivity : ComponentActivity() {
             pausedWhileAwake = false
         }
         CecSwitch.register(this)
+        DroidlogicTvControl.homeInFront()
         idleHandler.removeCallbacks(endHomeBounce)
         vm.homeBounce = false
         DiagLog.i("onResume; screensaver after ${idleBeforeScreensaver() / 1000} s")
@@ -963,6 +1000,7 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         if (locked) return
         vm.resumed = false
+        pausedAt = SystemClock.uptimeMillis()
         DiagLog.i("onPause")
         pausedWhileAwake = !vm.screenOff && getSystemService<PowerManager>()?.isInteractive != false
         leftForAnApp = openedAppSinceHome
@@ -1210,6 +1248,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_WOKE = "com.acplus.tv.WOKE"
 
         const val EXTRA_REOPEN_BOOT = "com.acplus.tv.REOPEN_BOOT"
+
+        /** Presses in a row 450 ms late before Home Guard looks at why; see LatePress. */
+        private const val LATE_PRESSES = 3
 
         const val WAKE_QUIET_MS = 400L
 

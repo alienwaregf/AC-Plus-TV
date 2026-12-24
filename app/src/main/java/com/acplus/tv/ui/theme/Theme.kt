@@ -15,7 +15,13 @@ import androidx.compose.ui.unit.sp
 import com.acplus.tv.R
 
 fun canvasDensity(metrics: android.util.DisplayMetrics): Float =
-    minOf(metrics.widthPixels, metrics.heightPixels * 16 / 9) / 960f
+    canvasDensity(metrics.widthPixels, metrics.heightPixels)
+
+/**
+ * Keeps landscape text/control sizing even when a TV box rotates to portrait (#2093).
+ */
+fun canvasDensity(width: Int, height: Int): Float =
+    minOf(maxOf(width, height), minOf(width, height) * 16 / 9) / 960f
 
 object Palette {
     val Label = Color(0xFFFFFFFF)
