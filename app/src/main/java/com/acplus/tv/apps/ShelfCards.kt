@@ -24,6 +24,7 @@ import android.widget.Toast
 import com.acplus.tv.R
 import com.acplus.tv.system.Sounds
 import com.acplus.tv.tmdb.TmdbAfuseArt
+import com.acplus.tv.tmdb.TmdbTrending
 import java.util.concurrent.Executors
 import kotlin.math.ceil
 
@@ -51,7 +52,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         // keeps the uniform layout above. The poster and the still come from
         // the two image fields the system preview channel already provides
         // (poster art and thumbnail); when one is missing the other is used.
-        private const val AFUSE_PKG = "com.attempt.afusektv"
+        private val MORPH_PKGS = setOf("com.attempt.afusektv", "com.cattv.tv")
         private const val MORPH_POSTER_W = 147f // 2:3 at 220dp tall (real poster ratio)
         private const val MORPH_POSTER_H = 220f
         private const val MORPH_FOCUS_W = 391f // Large width, 16:9 at 220dp tall
@@ -205,7 +206,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     }
 
     private fun isMorphList(list: List<ShelfCard>): Boolean =
-        list.firstOrNull()?.pkg == AFUSE_PKG
+        TmdbTrending.tmdbApiKey().isNotBlank() && list.firstOrNull()?.pkg in MORPH_PKGS
 
     // Live width of card i in dp (animated during a morph, settled otherwise).
     private fun wAt(i: Int): Float {
@@ -399,7 +400,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     private fun picture(show: ShelfCard): String? =
         if (layout == POSTERS && show.backdropUri != null) show.backdropUri else show.imageUri
 
-    fun layoutChanged(): Boolean = layout != ShelfCards.layout(context)
+    fun layoutChanged(): Boolean = layout != ShelfCards.layout(context) || morphRow != isMorphList(shows)
 
     fun contentChanged(list: List<ShelfCard>): Boolean {
         if (shows.size != list.size) return true

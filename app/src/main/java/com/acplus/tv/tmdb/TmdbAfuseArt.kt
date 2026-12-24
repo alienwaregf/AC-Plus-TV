@@ -310,14 +310,6 @@ object TmdbAfuseArt {
         if (TmdbTrending.tmdbBlocked()) return null
         val apiKey = TmdbTrending.tmdbApiKey()
         if (apiKey.isBlank()) return null
-        // Episode record: "Series-S1:第1集". The full title never
-        // matches a TMDB title, so resolve the series first and fetch
-        // the season poster + the episode still instead.
-        parseEpisodeTitle(title)?.let { (series, season, episode) ->
-            val art = fetchEpisodeArt(apiKey, series, season, episode, releaseYear)
-            if (art == null && isAmbiguous(series)) ambiguous.add(key(title))
-            return art
-        }
         if (tmdbId > 0) {
             // The id is known: one details call, no search. Prefer mediaType
             // when known, otherwise try movie first, then TV.
@@ -327,6 +319,14 @@ object TmdbAfuseArt {
             if (hit != null) return hit
             if (TmdbTrending.tmdbBlocked()) return null
             return fetchImages(apiKey, tmdbId, second)
+        }
+        // Episode record: "Series-S1:第1集". The full title never
+        // matches a TMDB title, so resolve the series first and fetch
+        // the season poster + the episode still instead.
+        parseEpisodeTitle(title)?.let { (series, season, episode) ->
+            val art = fetchEpisodeArt(apiKey, series, season, episode, releaseYear)
+            if (art == null && isAmbiguous(series)) ambiguous.add(key(title))
+            return art
         }
         // Hand-pinned id removed (2026-12-01): a manual title->id table
         // does not scale, and it misidentified 寄人皮下 as movie 97370

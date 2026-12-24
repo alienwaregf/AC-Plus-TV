@@ -220,42 +220,63 @@ object TopShelfContent {
 
 
     // TMDB id from the preview program, when the provider stores one.
-    // AfuseKtV does NOT put a TMDB id here: internal_provider_id holds
-    // its own channel address (afusektv://channel/local/movie/179), and
-    // content_id the same, so this normally returns 0 and the title is
-    // resolved by exact-name search instead. Only a plain integer counts;
-    // an Emby/Jellyfin item GUID or any other non-numeric id is not a
-    // TMDB id and is ignored.
+    // Supports plain integer IDs (e.g. "550") as well as explicit TMDB/media
+    // prefixed IDs/URIs (e.g. "tmdb:550", "tmdb://movie/550", "movie:550",
+    // "tv:1399", "cattv://movie/550"), while ignoring AfuseKtV's local DB URIs
+    // (afusektv://channel/local/...) and non-numeric Emby/Jellyfin GUIDs.
     private fun tmdbIdColumn(cursor: android.database.Cursor): Int {
         for (name in arrayOf("internal_provider_id", "content_id")) {
             val raw = column(cursor, name)?.trim() ?: continue
-            if (raw.isEmpty() || !raw.all { it.isDigit() }) continue
-            val id = raw.toIntOrNull() ?: continue
-            if (id > 0) return id
+            if (raw.isEmpty()) continue
+            if (raw.startsWith("afusektv://", ignoreCase = true)) continue
+            if (raw.all { it.isDigit() }) {
+                val id = raw.toIntOrNull() ?: continue
+                if (id > 0) return id
+            }
+            val match = TMDB_ID_PATTERN.find(raw)
+            val parsed = match?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (parsed != null && parsed > 0) return parsed
         }
         return 0
     }
 
-    // Movie or TV, from the AfuseKtV channel URI in internal_provider_id
-    // (afusektv://channel/local/movie/179 or .../local/tv/3954). Only the
-    // /local/ segment counts; anything else is unknown.
+    private val TMDB_ID_PATTERN = Regex(
+        """(?:tmdb(?:_?id)?[:/=]+(?:(?:movie|tv)[:/]+)?|(?:movie|tv)[:/]+)(\d+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // Movie or TV: first check Android TV's standard PreviewPrograms "type" column
+    // (0 = TYPE_MOVIE, 1 = TYPE_TV_SERIES, 2 = TYPE_TV_SEASON, 3 = TYPE_TV_EPISODE),
+    // then fall back to URI/prefix hints in internal_provider_id / content_id
+    // (e.g. AfuseKtV's "/local/movie/" / "/local/tv/" or "movie:" / "tv:").
     private fun mediaTypeColumn(cursor: android.database.Cursor): String? {
-        val raw = column(cursor, "internal_provider_id") ?: return null
-        return when {
-            "/local/movie/" in raw -> "movie"
-            "/local/tv/" in raw -> "tv"
-            else -> null
+        val typeIdx = cursor.getColumnIndex("type")
+        if (typeIdx >= 0 && !cursor.isNull(typeIdx)) {
+            when (cursor.getInt(typeIdx)) {
+                0 -> return "movie"
+                1, 2, 3 -> return "tv"
+            }
         }
+        for (name in arrayOf("internal_provider_id", "content_id")) {
+            val raw = column(cursor, name)?.lowercase() ?: continue
+            when {
+                "/local/movie/" in raw || "/movie/" in raw || raw.startsWith("movie:") || "tmdb:movie:" in raw -> return "movie"
+                "/local/tv/" in raw || "/tv/" in raw || raw.startsWith("tv:") || "tmdb:tv:" in raw -> return "tv"
+            }
+        }
+        return null
     }
 
     // Release year from the preview program's release_date column
-    // ("2025-11-15" -> 2025). AfuseKtV fills it; 0 when absent or
-    // unparseable. Used to tell same-name works apart.
+    // ("2025-11-15" -> 2025, "2025" -> 2025). 0 when absent or unparseable.
     private fun releaseYearColumn(cursor: android.database.Cursor): Int {
         val raw = column(cursor, "release_date")?.trim() ?: return 0
         if (raw.length < 4) return 0
-        return raw.substring(0, 4).toIntOrNull() ?: 0
+        raw.substring(0, 4).toIntOrNull()?.takeIf { it in 1888..2100 }?.let { return it }
+        return YEAR_PATTERN.find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
     }
+
+    private val YEAR_PATTERN = Regex("""\b((?:19|20)\d{2})\b""")
 
     private fun longColumn(cursor: android.database.Cursor, name: String, default: Long): Long {
         val i = cursor.getColumnIndex(name)
