@@ -65,19 +65,20 @@ object TmdbUtil {
         val baseLang = tag.substringBefore('-').lowercase()
         val orig = normalizeLang(originalLanguage)
         val list = LinkedHashSet<String>()
+        list += tag
         if (preferred == TmdbLanguage.ZhHans || preferred == TmdbLanguage.ZhHant) {
-            if (preferred == TmdbLanguage.ZhHans) list += "zh-CN"
+            list += "zh-CN"
+            list += "zh-HK"
+            list += "zh-TW"
             list += "zh"
-            if (orig.isNotEmpty()) list += orig
-            list += "en-US"
-            list += "en"
         } else {
-            list += tag
             list += baseLang
-            if (orig.isNotEmpty()) list += orig
-            list += "en"
         }
-        return list.take(5).joinToString(",")
+        if (orig.isNotEmpty()) list += orig
+        list += "en-US"
+        list += "en"
+        list += "null"
+        return list.joinToString(",")
     }
 
     /**

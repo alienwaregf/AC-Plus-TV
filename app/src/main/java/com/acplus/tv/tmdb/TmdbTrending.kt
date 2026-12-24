@@ -123,7 +123,8 @@ object TmdbTrending {
     // 3 = include_video_language + zh-CN -> zh-HK -> zh-TW -> en-US priority.
     // Bumped when the pick rule changes: cached trailer keys picked
     // under an older rule are cleared on load and re-picked once.
-    private const val TRAILER_PICK_VERSION = 3
+    // 4 = restore zh-HK/zh-TW in include_video_language (TMDB does not expand bare "zh" to zh-TW/zh-HK).
+    private const val TRAILER_PICK_VERSION = 4
 
     private fun currentCacheFileName(): String =
         if (AerialSettings.isChinaMode) DOUBAN_CACHE_FILE else CACHE_FILE
