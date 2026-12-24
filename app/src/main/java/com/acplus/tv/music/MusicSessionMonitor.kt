@@ -174,8 +174,6 @@ object MusicNowPlaying {
     private var cachedInstrumental: Boolean = false
     private var cachedLyricsLoading: Boolean = false
     private var cachedLyricsFromSession: Boolean = false
-    private var cachedSessionLrcSig: String = ""
-    private var ignoredStaleSessionLrcSig: String = ""
 
     private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         mainHandler.post { handleSessionsChanged(controllers ?: emptyList()) }
@@ -191,7 +189,11 @@ object MusicNowPlaying {
         }
 
         override fun onExtrasChanged(extras: android.os.Bundle?) {
-            mainHandler.post { syncFromActiveController() }
+            mainHandler.post {
+                val ctrl = activeController ?: return@post
+                applySessionExtras(ctrl, extras)
+                syncFromActiveController()
+            }
         }
 
         override fun onSessionDestroyed() {
@@ -581,6 +583,12 @@ object MusicNowPlaying {
             detachController()
             activeController = chosen
             runCatching { chosen.registerCallback(controllerCallback, mainHandler) }
+            val initialExtras = runCatching { chosen.extras }.getOrNull()
+            if (hasLyricExtraKey(initialExtras)) lyricCapableTokens.add(chosen.sessionToken)
+            syncFromActiveController()
+            applySessionExtras(chosen, initialExtras)
+            syncFromActiveController()
+            return
         }
         syncFromActiveController()
     }
@@ -592,22 +600,42 @@ object MusicNowPlaying {
         activeController = null
     }
 
-    private fun extractSessionLyrics(ctrl: MediaController): Pair<String, String>? {
-        val extras = runCatching { ctrl.extras }.getOrNull() ?: return null
-        val hasLyricKey = extras.containsKey("com.mytv.mymusic.extra.LYRIC_LRC") ||
+    private fun hasLyricExtraKey(extras: android.os.Bundle?): Boolean = extras != null && (
+        extras.containsKey("com.mytv.mymusic.extra.LYRIC_LRC") ||
             extras.containsKey("lyric_lrc") ||
             extras.containsKey("lyrics_lrc")
-        if (!hasLyricKey) return null
+        )
+
+    private fun applySessionExtras(ctrl: MediaController, extras: android.os.Bundle?) {
+        if (!hasLyricExtraKey(extras)) {
+            if (cachedLyricsFromSession) {
+                cachedLyrics = emptyList()
+                cachedInstrumental = false
+                cachedLyricsLoading = false
+                cachedLyricsFromSession = false
+            }
+            return
+        }
         lyricCapableTokens.add(ctrl.sessionToken)
-        val raw = extras.getString("com.mytv.mymusic.extra.LYRIC_LRC")
+        val raw = extras!!.getString("com.mytv.mymusic.extra.LYRIC_LRC")
             ?: extras.getString("lyric_lrc")
             ?: extras.getString("lyrics_lrc")
-        if (raw.isNullOrBlank()) return null
+        if (raw.isNullOrBlank()) {
+            cachedLyrics = emptyList()
+            cachedInstrumental = false
+            cachedLyricsLoading = false
+            cachedLyricsFromSession = false
+            return
+        }
         val trans = extras.getString("com.mytv.mymusic.extra.LYRIC_TRANSLATION")
             ?: extras.getString("lyric_tlyric")
             ?: extras.getString("lyrics_translation")
             ?: ""
-        return raw to trans
+        val parsed = LyricsRepository.parseLrc(raw, trans)
+        cachedLyrics = parsed
+        cachedInstrumental = false
+        cachedLyricsLoading = false
+        cachedLyricsFromSession = parsed.isNotEmpty()
     }
 
     private fun syncFromActiveController() {
@@ -682,7 +710,6 @@ object MusicNowPlaying {
 
         val trackKey = "$pkg|$title|$artist"
         val isNewTrack = trackKey != fetchedTrackKey
-        val sessionLrc = extractSessionLyrics(ctrl)
         val playerProvidesLyrics = ctrl.sessionToken in lyricCapableTokens
 
         // Extract inline bitmap if MediaMetadata already includes one, or title-matched Notification largeIcon
@@ -698,27 +725,12 @@ object MusicNowPlaying {
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
 
         if (isNewTrack) {
-            val prevSessionLrcSig = cachedSessionLrcSig
             fetchedTrackKey = trackKey
             cachedLyricsFromSession = false
-            cachedSessionLrcSig = ""
 
-            val incomingSig = sessionLrc?.let { "${it.first}\u0000${it.second}" }.orEmpty()
-            // Ignore stale session extras identical to the previous track's LRC (players update
-            // MediaMetadata slightly before clearing/replacing MediaSession extras on track skip).
-            val isStaleCarryover = incomingSig.isNotEmpty() && incomingSig == prevSessionLrcSig
-            ignoredStaleSessionLrcSig = if (isStaleCarryover) prevSessionLrcSig else ""
-            val freshSessionLrc = if (!isStaleCarryover) sessionLrc else null
-            val sessionParsed = freshSessionLrc?.let { LyricsRepository.parseLrc(it.first, it.second) }.orEmpty()
-            if (sessionParsed.isNotEmpty()) {
-                cachedLyrics = sessionParsed
-                cachedInstrumental = false
-                cachedLyricsLoading = false
-                cachedLyricsFromSession = true
-                cachedSessionLrcSig = incomingSig
-            } else if (playerProvidesLyrics) {
-                // Player exposes its own lyrics interface: do not run third-party online matching.
-                // If this track has synced lyrics, onExtrasChanged will deliver them natively.
+            if (playerProvidesLyrics) {
+                // Player exposes its own lyrics interface via onExtrasChanged: do not run
+                // third-party online matching; wait cleanly for the player's next extras push.
                 cachedLyrics = emptyList()
                 cachedInstrumental = false
                 cachedLyricsLoading = false
@@ -747,38 +759,13 @@ object MusicNowPlaying {
                 artist = artist,
                 durationMs = duration,
                 needArtwork = cachedArtwork == null,
-                needLyrics = !cachedLyricsFromSession && !playerProvidesLyrics,
+                needLyrics = !playerProvidesLyrics,
                 artUri = artUri,
             )
-        } else {
-            if (cachedArtwork == null && inlineArt != null && !inlineArt.isRecycled) {
-                cachedArtwork = inlineArt
-                cachedPalette = extractPalette(inlineArt)
-                frostedBackdrop = buildFrostedPaletteBitmap(cachedPalette)
-            }
-            if (sessionLrc != null) {
-                val sig = "${sessionLrc.first}\u0000${sessionLrc.second}"
-                if (sig != cachedSessionLrcSig && sig != ignoredStaleSessionLrcSig) {
-                    val parsed = LyricsRepository.parseLrc(sessionLrc.first, sessionLrc.second)
-                    if (parsed.isNotEmpty()) {
-                        cachedLyrics = parsed
-                        cachedInstrumental = false
-                        cachedLyricsLoading = false
-                        cachedLyricsFromSession = true
-                        cachedSessionLrcSig = sig
-                        ignoredStaleSessionLrcSig = ""
-                    }
-                }
-            } else {
-                ignoredStaleSessionLrcSig = ""
-                if (cachedLyricsFromSession) {
-                    cachedLyrics = emptyList()
-                    cachedInstrumental = false
-                    cachedLyricsLoading = false
-                    cachedLyricsFromSession = false
-                    cachedSessionLrcSig = ""
-                }
-            }
+        } else if (cachedArtwork == null && inlineArt != null && !inlineArt.isRecycled) {
+            cachedArtwork = inlineArt
+            cachedPalette = extractPalette(inlineArt)
+            frostedBackdrop = buildFrostedPaletteBitmap(cachedPalette)
         }
 
         if (frostedBackdrop == null) {
