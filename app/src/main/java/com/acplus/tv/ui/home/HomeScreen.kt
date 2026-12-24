@@ -927,12 +927,7 @@ fun HomeScreen(
                 middle = if (Wallpapers.moves()) { {} } else { {
                     val shelfPlateTop = if (AerialSettings.homePlate) metrics.topRowY - PlatePadV else metrics.topRowY - 8.dp
                     LaunchedEffect(shelfPlateTop) { shelfHost.shelf.setPlateTop(shelfPlateTop.value) }
-                    LaunchedEffect(gridEnabled) {
-                        (shelfHost.shelf.view() as? android.view.ViewGroup)?.descendantFocusability =
-                            if (gridEnabled) android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
-                            else android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                    }
-                    ShelfHostView(shelfHost)
+                    ShelfHostView(shelfHost, enabled = gridEnabled)
                     if (weatherShelfVisible) {
                         // WeatherShelf reads Weather.pageData itself (user
                         // 2026-12-06 narrow recomposition); HomeScreen
@@ -1318,6 +1313,8 @@ fun HomeScreen(
                     }
                 },
                 onClick = {
+                    (shelfHost.shelf.view() as? android.view.ViewGroup)?.descendantFocusability =
+                        android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                     pillFocused = true
                     vm.overlay = Overlay.ControlCenter()
                 },

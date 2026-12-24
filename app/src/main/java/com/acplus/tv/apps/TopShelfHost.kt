@@ -49,10 +49,21 @@ fun rememberShelfHost(
 }
 
 @Composable
-fun ShelfHostView(state: ShelfHostState, modifier: Modifier = Modifier) {
+fun ShelfHostView(state: ShelfHostState, enabled: Boolean = true, modifier: Modifier = Modifier) {
     key(state.shelf) {
         AndroidView(
-            factory = { state.shelf.view() },
+            factory = {
+                state.shelf.view().apply {
+                    (this as? android.view.ViewGroup)?.descendantFocusability =
+                        if (enabled) android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+                        else android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                }
+            },
+            update = { view ->
+                (view as? android.view.ViewGroup)?.descendantFocusability =
+                    if (enabled) android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+                    else android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            },
             modifier = modifier.fillMaxSize(),
         )
     }
