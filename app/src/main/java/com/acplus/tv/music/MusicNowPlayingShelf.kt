@@ -41,8 +41,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +105,8 @@ private val kStageProfile = byteArrayOf(
     122, 5, -97, -68,
 )
 
+private val LocalMusicControlsEnabled = compositionLocalOf { true }
+
 /**
  * Apple Music tvOS-inspired Top Shelf Now Playing experience with continuous spring-morph
  * choreography between Pure Music Turntable Mode (morph = 0f) and Editorial Lyrics Mode (morph = 1f).
@@ -118,6 +122,7 @@ internal fun MusicNowPlayingShelf(
     seekRequester: FocusRequester,
     onExitUp: () -> Unit,
     onExitDown: () -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val state = MusicNowPlaying.nowPlaying ?: return
@@ -216,6 +221,7 @@ internal fun MusicNowPlayingShelf(
         runCatching { playPauseRequester.requestFocus() }
     }
 
+    CompositionLocalProvider(LocalMusicControlsEnabled provides enabled) {
     Box(modifier = modifier.fillMaxSize()) {
         // ── Layer 1: Full-bleed Apple Music living album-color ambient mesh ──
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -499,6 +505,7 @@ internal fun MusicNowPlayingShelf(
             }
         }
     }
+    }
 }
 
 private fun buildSubtitle(state: NowPlayingState): String = buildString {
@@ -574,7 +581,7 @@ private fun InteractiveProgressSection(
                             } else false
                         }
                     }
-                    .focusable(),
+                    .focusable(LocalMusicControlsEnabled.current),
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -994,7 +1001,7 @@ private fun TransportGlassButton(
                     } else false
                 }
             }
-            .focusable(),
+            .focusable(LocalMusicControlsEnabled.current),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(if (primary) 18.dp else 15.dp)) {

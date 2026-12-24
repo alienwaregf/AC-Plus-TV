@@ -927,6 +927,11 @@ fun HomeScreen(
                 middle = if (Wallpapers.moves()) { {} } else { {
                     val shelfPlateTop = if (AerialSettings.homePlate) metrics.topRowY - PlatePadV else metrics.topRowY - 8.dp
                     LaunchedEffect(shelfPlateTop) { shelfHost.shelf.setPlateTop(shelfPlateTop.value) }
+                    LaunchedEffect(gridEnabled) {
+                        (shelfHost.shelf.view() as? android.view.ViewGroup)?.descendantFocusability =
+                            if (gridEnabled) android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+                            else android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    }
                     ShelfHostView(shelfHost)
                     if (weatherShelfVisible) {
                         // WeatherShelf reads Weather.pageData itself (user
@@ -958,6 +963,7 @@ fun HomeScreen(
                             seekRequester = musicSeekRequester,
                             onExitUp = { pillRequester.requestFocus() },
                             onExitDown = { focusedKey?.let { requester(it).requestFocus() } },
+                            enabled = gridEnabled,
                         )
                     }
                 } },
@@ -1264,6 +1270,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .diagLayer("pill")
                     .focusProperties {
+                        if (!gridEnabled) return@focusProperties
                         val key = focusedKey
                         if (musicShelfVisible) {
                             down = if (MusicNowPlaying.hasDuration) musicSeekRequester else musicPlayPauseRequester
