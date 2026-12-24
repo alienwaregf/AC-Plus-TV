@@ -928,6 +928,7 @@ class MainActivity : ComponentActivity() {
         HomeGuardService.onAerialResumed()
         LocalAdbGrants.reapplyDefaultHomeOncePerBootIfNeeded(this)
         Updates.onHomeResumed()
+        com.acplus.tv.music.MusicNowPlaying.onHomeResumed()
         Weather.refreshOnResume()
         TmdbTrending.refreshIfStale()
         vm.refreshSystem()
@@ -967,6 +968,7 @@ class MainActivity : ComponentActivity() {
         leftForAnApp = openedAppSinceHome
         GuardSetup.setHomeInFront(this, false)
         Updates.onHomePaused()
+        com.acplus.tv.music.MusicNowPlaying.onHomePaused()
         if (HomeGuardService.onAerialPaused()) {
             vm.homeBounce = true
             idleHandler.removeCallbacks(endHomeBounce)

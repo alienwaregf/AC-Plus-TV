@@ -96,6 +96,37 @@ object MusicNowPlaying {
     private var preferredFocusPkg: String? = null
     private var controllersByPkg: Map<String, MediaController> = emptyMap()
 
+    /**
+     * Packages verified to actually keep playing in the background while AC+ Home is in front.
+     * Video players that do not support background playback (e.g. CatTV, AfuseKtV, Netflix)
+     * pause/stop as soon as Home resumes and are never promoted here, so they never hijack
+     * the Music Stage. Once promoted, pausing or skipping tracks from AC+ keeps the stage alive
+     * until the app's MediaSession is destroyed.
+     */
+    private val confirmedBackgroundPkgs = HashSet<String>()
+    private var homeResumed = false
+    private var homeResumedAt = 0L
+    private const val HOME_SETTLE_MS = 500L
+
+    private val settleRefreshRunnable = Runnable {
+        if (started && homeResumed) refreshSessions()
+    }
+
+    fun onHomeResumed() {
+        homeResumed = true
+        homeResumedAt = SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(settleRefreshRunnable)
+        if (started) {
+            refreshSessions()
+            mainHandler.postDelayed(settleRefreshRunnable, HOME_SETTLE_MS + 30L)
+        }
+    }
+
+    fun onHomePaused() {
+        homeResumed = false
+        mainHandler.removeCallbacks(settleRefreshRunnable)
+    }
+
     /** True when the active track reports a valid duration (enables focusable seek bar). */
     var hasDuration by mutableStateOf(false)
         private set
@@ -472,8 +503,34 @@ object MusicNowPlaying {
 
     private fun handleSessionsChanged(controllers: List<MediaController>) {
         val filtered = controllers.filterNot { isIgnoredSystemSession(it) }
+        val livePkgs = filtered.mapNotNull { it.packageName }.toSet()
+        confirmedBackgroundPkgs.retainAll(livePkgs)
+
+        val now = SystemClock.elapsedRealtime()
+        val elapsedSinceResume = now - homeResumedAt
+        val settled = homeResumed && elapsedSinceResume >= HOME_SETTLE_MS
+        if (settled) {
+            for (c in filtered) {
+                val pkg = c.packageName ?: continue
+                if (isPlayingState(c.playbackState)) {
+                    confirmedBackgroundPkgs.add(pkg)
+                }
+            }
+        } else if (homeResumed) {
+            val hasUnconfirmedPlaying = filtered.any { c ->
+                val pkg = c.packageName
+                pkg != null && pkg !in confirmedBackgroundPkgs && isPlayingState(c.playbackState)
+            }
+            if (hasUnconfirmedPlaying) {
+                val waitMs = (HOME_SETTLE_MS - elapsedSinceResume + 30L).coerceAtLeast(50L)
+                mainHandler.removeCallbacks(settleRefreshRunnable)
+                mainHandler.postDelayed(settleRefreshRunnable, waitMs)
+            }
+        }
+
+        val eligible = filtered.filter { it.packageName in confirmedBackgroundPkgs }
         val byPkg = LinkedHashMap<String, MediaController>()
-        for (c in filtered) {
+        for (c in eligible) {
             val pkg = c.packageName ?: continue
             // Keep the first (highest-priority) controller per package
             if (pkg !in byPkg) byPkg[pkg] = c
@@ -481,15 +538,15 @@ object MusicNowPlaying {
         controllersByPkg = byPkg
         activePackages = byPkg.keys.toSet()
 
-        // Prefer the currently focused Dock app if it has an active session, so a paused
-        // background app (e.g. NetEase) can NEVER steal the stage from myMusic during track switches.
+        // Prefer the currently focused Dock app if it has a verified background-playing session,
+        // so a paused background app (e.g. NetEase) can NEVER steal the stage from myMusic.
         val focusedMatch = preferredFocusPkg?.let { byPkg[it] }
         val chosen = focusedMatch
-            ?: filtered.firstOrNull { isPlayingState(it.playbackState) && isMusicSession(it) && hasTrackTitle(it.metadata) }
-            ?: filtered.firstOrNull { isPlayingState(it.playbackState) && hasTrackTitle(it.metadata) }
-            ?: filtered.firstOrNull { isPlayingState(it.playbackState) && isMusicSession(it) }
-            ?: filtered.firstOrNull { isPausedState(it.playbackState) && isMusicSession(it) && hasTrackTitle(it.metadata) }
-            ?: filtered.firstOrNull { isPausedState(it.playbackState) && hasTrackTitle(it.metadata) }
+            ?: eligible.firstOrNull { isPlayingState(it.playbackState) && isMusicSession(it) && hasTrackTitle(it.metadata) }
+            ?: eligible.firstOrNull { isPlayingState(it.playbackState) && hasTrackTitle(it.metadata) }
+            ?: eligible.firstOrNull { isPlayingState(it.playbackState) && isMusicSession(it) }
+            ?: eligible.firstOrNull { isPausedState(it.playbackState) && isMusicSession(it) && hasTrackTitle(it.metadata) }
+            ?: eligible.firstOrNull { isPausedState(it.playbackState) && hasTrackTitle(it.metadata) }
 
         bindController(chosen)
     }
