@@ -165,6 +165,8 @@ object MusicNowPlaying {
     private var cachedLyrics: List<LyricLine> = emptyList()
     private var cachedInstrumental: Boolean = false
     private var cachedLyricsLoading: Boolean = false
+    private var cachedLyricsFromSession: Boolean = false
+    private var cachedSessionLrcSig: String = ""
 
     private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         mainHandler.post { handleSessionsChanged(controllers ?: emptyList()) }
@@ -176,6 +178,10 @@ object MusicNowPlaying {
         }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
+            mainHandler.post { syncFromActiveController() }
+        }
+
+        override fun onExtrasChanged(extras: android.os.Bundle?) {
             mainHandler.post { syncFromActiveController() }
         }
 
@@ -576,6 +582,19 @@ object MusicNowPlaying {
         activeController = null
     }
 
+    private fun extractSessionLyrics(ctrl: MediaController): Pair<String, String>? {
+        val extras = runCatching { ctrl.extras }.getOrNull() ?: return null
+        val raw = extras.getString("com.mytv.mymusic.extra.LYRIC_LRC")
+            ?: extras.getString("lyric_lrc")
+            ?: extras.getString("lyrics_lrc")
+        if (raw.isNullOrBlank()) return null
+        val trans = extras.getString("com.mytv.mymusic.extra.LYRIC_TRANSLATION")
+            ?: extras.getString("lyric_tlyric")
+            ?: extras.getString("lyrics_translation")
+            ?: ""
+        return raw to trans
+    }
+
     private fun syncFromActiveController() {
         val ctrl = activeController ?: return
         val pb = ctrl.playbackState
@@ -648,6 +667,7 @@ object MusicNowPlaying {
 
         val trackKey = "$pkg|$title|$artist"
         val isNewTrack = trackKey != fetchedTrackKey
+        val sessionLrc = extractSessionLyrics(ctrl)
 
         // Extract inline bitmap if MediaMetadata already includes one, or title-matched Notification largeIcon
         val matchedNotifArt = notifArtworkByPkg[pkg]
@@ -663,10 +683,22 @@ object MusicNowPlaying {
 
         if (isNewTrack) {
             fetchedTrackKey = trackKey
-            val peeked = LyricsRepository.peek(title, artist)
-            cachedLyrics = peeked?.lines ?: emptyList()
-            cachedInstrumental = peeked?.isInstrumental ?: false
-            cachedLyricsLoading = cachedLyrics.isEmpty() && !cachedInstrumental
+            cachedLyricsFromSession = false
+            cachedSessionLrcSig = ""
+
+            val sessionParsed = sessionLrc?.let { LyricsRepository.parseLrc(it.first, it.second) }.orEmpty()
+            if (sessionParsed.isNotEmpty()) {
+                cachedLyrics = sessionParsed
+                cachedInstrumental = false
+                cachedLyricsLoading = false
+                cachedLyricsFromSession = true
+                cachedSessionLrcSig = "${sessionLrc!!.first}\u0000${sessionLrc.second}"
+            } else {
+                val peeked = LyricsRepository.peek(title, artist)
+                cachedLyrics = peeked?.lines ?: emptyList()
+                cachedInstrumental = peeked?.isInstrumental ?: false
+                cachedLyricsLoading = cachedLyrics.isEmpty() && !cachedInstrumental
+            }
 
             if (inlineArt != null && !inlineArt.isRecycled) {
                 cachedArtwork = inlineArt
@@ -686,12 +718,28 @@ object MusicNowPlaying {
                 artist = artist,
                 durationMs = duration,
                 needArtwork = cachedArtwork == null,
+                needLyrics = !cachedLyricsFromSession,
                 artUri = artUri,
             )
-        } else if (cachedArtwork == null && inlineArt != null && !inlineArt.isRecycled) {
-            cachedArtwork = inlineArt
-            cachedPalette = extractPalette(inlineArt)
-            frostedBackdrop = buildFrostedPaletteBitmap(cachedPalette)
+        } else {
+            if (cachedArtwork == null && inlineArt != null && !inlineArt.isRecycled) {
+                cachedArtwork = inlineArt
+                cachedPalette = extractPalette(inlineArt)
+                frostedBackdrop = buildFrostedPaletteBitmap(cachedPalette)
+            }
+            if (sessionLrc != null) {
+                val sig = "${sessionLrc.first}\u0000${sessionLrc.second}"
+                if (sig != cachedSessionLrcSig) {
+                    val parsed = LyricsRepository.parseLrc(sessionLrc.first, sessionLrc.second)
+                    if (parsed.isNotEmpty()) {
+                        cachedLyrics = parsed
+                        cachedInstrumental = false
+                        cachedLyricsLoading = false
+                        cachedLyricsFromSession = true
+                        cachedSessionLrcSig = sig
+                    }
+                }
+            }
         }
 
         if (frostedBackdrop == null) {
@@ -744,8 +792,10 @@ object MusicNowPlaying {
         artist: String,
         durationMs: Long,
         needArtwork: Boolean,
+        needLyrics: Boolean,
         artUri: String?,
     ) {
+        if (!needArtwork && !needLyrics) return
         val ctx = appContext ?: return
         ioExecutor.execute {
             try {
@@ -767,15 +817,20 @@ object MusicNowPlaying {
                 }
 
                 // 2) Parallel strict-scored synced lyrics (+ HD cover fallback only when player sent none)
-                val result = LyricsRepository.fetchSync(
-                    context = ctx,
-                    title = title,
-                    artist = artist,
-                    durationMs = durationMs,
-                    needCover = needArtwork && fetchedBmp == null,
-                )
-                if (fetchedBmp == null && needArtwork && !result.fallbackCoverUrl.isNullOrBlank()) {
-                    fetchedBmp = loadBitmapFromUri(ctx, result.fallbackCoverUrl)
+                val needFallbackCover = needArtwork && fetchedBmp == null
+                val result = if (needLyrics || needFallbackCover) {
+                    LyricsRepository.fetchSync(
+                        context = ctx,
+                        title = title,
+                        artist = artist,
+                        durationMs = durationMs,
+                        needCover = needFallbackCover,
+                    )
+                } else {
+                    null
+                }
+                if (needFallbackCover && !result?.fallbackCoverUrl.isNullOrBlank()) {
+                    fetchedBmp = loadBitmapFromUri(ctx, result!!.fallbackCoverUrl!!)
                 }
                 val finalBmp = fetchedBmp
                 val finalPal = finalBmp?.let { extractPalette(it) }
@@ -783,9 +838,11 @@ object MusicNowPlaying {
 
                 mainHandler.post {
                     if (fetchedTrackKey != trackKey) return@post
-                    cachedLyrics = result.lines
-                    cachedInstrumental = result.isInstrumental
-                    cachedLyricsLoading = false
+                    if (needLyrics && !cachedLyricsFromSession && result != null) {
+                        cachedLyrics = result.lines
+                        cachedInstrumental = result.isInstrumental
+                        cachedLyricsLoading = false
+                    }
                     if (finalBmp != null && cachedArtwork == null) {
                         cachedArtwork = finalBmp
                         if (finalPal != null) {
@@ -798,7 +855,7 @@ object MusicNowPlaying {
                         palette = cachedPalette,
                         lyrics = cachedLyrics,
                         isInstrumental = cachedInstrumental,
-                        lyricsLoading = false,
+                        lyricsLoading = cachedLyricsLoading,
                     )
                 }
             } catch (e: Exception) {
