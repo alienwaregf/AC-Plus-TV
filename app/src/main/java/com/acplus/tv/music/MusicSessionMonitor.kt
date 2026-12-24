@@ -144,6 +144,28 @@ object MusicNowPlaying {
         Thread(r, "ACPlusMusicIO").apply { isDaemon = true }
     }
 
+    private const val PREFS_MUSIC = "acplus_music"
+    private const val KEY_LYRIC_CAPABLE_PKGS = "session_lyric_capable_pkgs"
+
+    /**
+     * Packages observed exposing a native MediaSession lyrics interface (e.g. LYRIC_LRC).
+     * Once a player is known to expose its own lyrics interface, AC+ never runs third-party
+     * online lyric matching for it: tracks with lyrics render natively via onExtrasChanged,
+     * and tracks without lyrics stay cleanly in Pure Music Turntable mode.
+     */
+    private val sessionLyricCapablePkgs = HashSet<String>()
+
+    private fun markSessionLyricCapable(pkg: String) {
+        if (sessionLyricCapablePkgs.add(pkg)) {
+            runCatching {
+                appContext?.getSharedPreferences(PREFS_MUSIC, Context.MODE_PRIVATE)
+                    ?.edit()
+                    ?.putStringSet(KEY_LYRIC_CAPABLE_PKGS, HashSet(sessionLyricCapablePkgs))
+                    ?.apply()
+            }
+        }
+    }
+
     private var appContext: Context? = null
     private var mediaSessionManager: MediaSessionManager? = null
     private var activeController: MediaController? = null
@@ -360,6 +382,11 @@ object MusicNowPlaying {
         }
         started = true
         appContext = context.applicationContext
+        runCatching {
+            appContext?.getSharedPreferences(PREFS_MUSIC, Context.MODE_PRIVATE)
+                ?.getStringSet(KEY_LYRIC_CAPABLE_PKGS, null)
+                ?.let { sessionLyricCapablePkgs.addAll(it) }
+        }
         mediaSessionManager = appContext?.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         registerSessionListener()
         refreshSessions()
@@ -584,6 +611,11 @@ object MusicNowPlaying {
 
     private fun extractSessionLyrics(ctrl: MediaController): Pair<String, String>? {
         val extras = runCatching { ctrl.extras }.getOrNull() ?: return null
+        val hasLyricKey = extras.containsKey("com.mytv.mymusic.extra.LYRIC_LRC") ||
+            extras.containsKey("lyric_lrc") ||
+            extras.containsKey("lyrics_lrc")
+        if (!hasLyricKey) return null
+        ctrl.packageName?.let { markSessionLyricCapable(it) }
         val raw = extras.getString("com.mytv.mymusic.extra.LYRIC_LRC")
             ?: extras.getString("lyric_lrc")
             ?: extras.getString("lyrics_lrc")
@@ -668,6 +700,7 @@ object MusicNowPlaying {
         val trackKey = "$pkg|$title|$artist"
         val isNewTrack = trackKey != fetchedTrackKey
         val sessionLrc = extractSessionLyrics(ctrl)
+        val playerProvidesLyrics = pkg in sessionLyricCapablePkgs
 
         // Extract inline bitmap if MediaMetadata already includes one, or title-matched Notification largeIcon
         val matchedNotifArt = notifArtworkByPkg[pkg]
@@ -693,6 +726,12 @@ object MusicNowPlaying {
                 cachedLyricsLoading = false
                 cachedLyricsFromSession = true
                 cachedSessionLrcSig = "${sessionLrc!!.first}\u0000${sessionLrc.second}"
+            } else if (playerProvidesLyrics) {
+                // Player exposes its own lyrics interface: do not run third-party online matching.
+                // If this track has synced lyrics, onExtrasChanged will deliver them natively.
+                cachedLyrics = emptyList()
+                cachedInstrumental = false
+                cachedLyricsLoading = false
             } else {
                 val peeked = LyricsRepository.peek(title, artist)
                 cachedLyrics = peeked?.lines ?: emptyList()
@@ -718,7 +757,7 @@ object MusicNowPlaying {
                 artist = artist,
                 durationMs = duration,
                 needArtwork = cachedArtwork == null,
-                needLyrics = !cachedLyricsFromSession,
+                needLyrics = !cachedLyricsFromSession && !playerProvidesLyrics,
                 artUri = artUri,
             )
         } else {
