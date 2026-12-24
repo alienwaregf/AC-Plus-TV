@@ -4,35 +4,86 @@ import com.acplus.tv.settings.AerialSettings
 import com.acplus.tv.settings.TmdbLanguage
 
 /**
- * Small shared TMDB helpers: the poster/logo language chain and the
- * v3/v4 key check.
+ * Shared TMDB helpers: single source of truth for poster/logo/trailer language
+ * ranking, query language lists, proxy URLs, and v3/v4 key detection.
  */
 object TmdbUtil {
+
+    private fun normalizeLang(lang: String): String =
+        lang.trim().substringBefore('-').lowercase().takeUnless { it.isEmpty() || it == "null" }.orEmpty()
 
     /**
      * Exact include_image_language query value (within TMDB's 5-language cap,
      * including "null" for language-less backdrops).
      */
-    fun includeImageLanguages(preferred: TmdbLanguage = AerialSettings.tmdbLanguage): String = when (preferred) {
-        TmdbLanguage.ZhHans, TmdbLanguage.ZhHant -> "zh,en,null"
-        TmdbLanguage.En -> "en,null"
-        TmdbLanguage.Ja -> "ja,en,null"
-        TmdbLanguage.Ko -> "ko,en,null"
-        TmdbLanguage.Ar -> "ar,en,null"
+    fun includeImageLanguages(
+        originalLanguage: String = "",
+        preferred: TmdbLanguage = AerialSettings.tmdbLanguage,
+    ): String {
+        val list = LinkedHashSet<String>()
+        val orig = normalizeLang(originalLanguage)
+        when (preferred) {
+            TmdbLanguage.ZhHans, TmdbLanguage.ZhHant -> {
+                list += "zh"
+                if (orig.isNotEmpty()) list += orig
+                list += "en"
+            }
+            TmdbLanguage.En -> list += "en"
+            TmdbLanguage.Ja -> { list += "ja"; list += "en" }
+            TmdbLanguage.Ko -> { list += "ko"; list += "en" }
+            TmdbLanguage.Ar -> { list += "ar"; list += "en" }
+        }
+        list += "null"
+        return list.take(5).joinToString(",")
     }
 
-    fun includePosterLanguages(preferred: TmdbLanguage = AerialSettings.tmdbLanguage): String = when (preferred) {
-        TmdbLanguage.ZhHans, TmdbLanguage.ZhHant -> "zh,en"
-        TmdbLanguage.En -> "en"
-        TmdbLanguage.Ja -> "ja,en"
-        TmdbLanguage.Ko -> "ko,en"
-        TmdbLanguage.Ar -> "ar,en"
+    fun includePosterLanguages(
+        originalLanguage: String = "",
+        preferred: TmdbLanguage = AerialSettings.tmdbLanguage,
+    ): String {
+        val list = LinkedHashSet<String>()
+        val orig = normalizeLang(originalLanguage)
+        when (preferred) {
+            TmdbLanguage.ZhHans, TmdbLanguage.ZhHant -> {
+                list += "zh"
+                if (orig.isNotEmpty()) list += orig
+                list += "en"
+            }
+            TmdbLanguage.En -> list += "en"
+            TmdbLanguage.Ja -> { list += "ja"; list += "en" }
+            TmdbLanguage.Ko -> { list += "ko"; list += "en" }
+            TmdbLanguage.Ar -> { list += "ar"; list += "en" }
+        }
+        return list.take(5).joinToString(",")
+    }
+
+    fun includeVideoLanguages(
+        originalLanguage: String = "",
+        preferred: TmdbLanguage = AerialSettings.tmdbLanguage,
+    ): String {
+        val tag = preferred.tmdbTag
+        val baseLang = tag.substringBefore('-').lowercase()
+        val orig = normalizeLang(originalLanguage)
+        val list = LinkedHashSet<String>()
+        if (preferred == TmdbLanguage.ZhHans || preferred == TmdbLanguage.ZhHant) {
+            if (preferred == TmdbLanguage.ZhHans) list += "zh-CN"
+            list += "zh"
+            if (orig.isNotEmpty()) list += orig
+            list += "en-US"
+            list += "en"
+        } else {
+            list += tag
+            list += baseLang
+            if (orig.isNotEmpty()) list += orig
+            list += "en"
+        }
+        return list.take(5).joinToString(",")
     }
 
     /**
-     * Strict exact poster/logo language preference driven by the TV's system language:
-     * - ZhHans: zh-CN -> zh-SG -> zh-HK -> zh-TW -> en-US
-     * - ZhHant: zh-HK -> zh-TW -> zh-CN -> zh-SG -> en-US
+     * Unified TMDB poster / logo language priority driven by the TV's system language:
+     * - ZhHans: zh-CN -> zh -> originalLanguage -> en-US
+     * - ZhHant: zh -> originalLanguage -> en-US
      * - En:     en-US -> en
      * - Ja:     ja-JP -> ja -> en-US -> en
      * - Ko:     ko-KR -> ko -> en-US -> en
@@ -41,22 +92,86 @@ object TmdbUtil {
     fun posterRank(
         lang: String,
         region: String,
+        originalLanguage: String = "",
         preferred: TmdbLanguage = AerialSettings.tmdbLanguage,
     ): Int? {
         val l = lang.trim().lowercase()
         if (l.isEmpty() || l == "null") return null
         val r = region.trim().uppercase().takeUnless { it.isEmpty() || it == "NULL" }
-        val tag = if (r != null) "$l-$r" else l
-        val chain = when (preferred) {
-            TmdbLanguage.ZhHans -> listOf("zh-CN", "zh-SG", "zh-HK", "zh-TW", "en-US")
-            TmdbLanguage.ZhHant -> listOf("zh-HK", "zh-TW", "zh-CN", "zh-SG", "en-US")
-            TmdbLanguage.En -> listOf("en-US", "en")
-            TmdbLanguage.Ja -> listOf("ja-JP", "ja", "en-US", "en")
-            TmdbLanguage.Ko -> listOf("ko-KR", "ko", "en-US", "en")
-            TmdbLanguage.Ar -> listOf("ar-SA", "ar", "en-US", "en")
+        val orig = normalizeLang(originalLanguage)
+        return when (preferred) {
+            TmdbLanguage.ZhHans -> when {
+                l == "zh" && r == "CN" -> 0
+                l == "zh" -> 1
+                orig.isNotEmpty() && l == orig -> 2
+                l == "en" && r == "US" -> 3
+                else -> null
+            }
+            TmdbLanguage.ZhHant -> when {
+                l == "zh" -> 0
+                orig.isNotEmpty() && l == orig -> 1
+                l == "en" && r == "US" -> 2
+                else -> null
+            }
+            TmdbLanguage.En -> when {
+                l == "en" && r == "US" -> 0
+                l == "en" -> 1
+                else -> null
+            }
+            TmdbLanguage.Ja -> when {
+                l == "ja" && r == "JP" -> 0
+                l == "ja" -> 1
+                l == "en" && r == "US" -> 2
+                l == "en" -> 3
+                else -> null
+            }
+            TmdbLanguage.Ko -> when {
+                l == "ko" && r == "KR" -> 0
+                l == "ko" -> 1
+                l == "en" && r == "US" -> 2
+                l == "en" -> 3
+                else -> null
+            }
+            TmdbLanguage.Ar -> when {
+                l == "ar" && r == "SA" -> 0
+                l == "ar" -> 1
+                l == "en" && r == "US" -> 2
+                l == "en" -> 3
+                else -> null
+            }
         }
-        val idx = chain.indexOf(tag)
-        return if (idx >= 0) idx else null
+    }
+
+    /**
+     * Unified TMDB trailer language priority:
+     * - ZhHans: zh-CN -> zh -> originalLanguage -> en-US -> en -> any
+     * - ZhHant: zh -> originalLanguage -> en-US -> en -> any
+     * - Other:  sysExact -> sysLang -> originalLanguage -> en-US -> en -> any
+     */
+    fun trailerRank(
+        lang: String,
+        region: String,
+        originalLanguage: String = "",
+        preferred: TmdbLanguage = AerialSettings.tmdbLanguage,
+    ): Int {
+        if (preferred == TmdbLanguage.ZhHans || preferred == TmdbLanguage.ZhHant) {
+            posterRank(lang, region, originalLanguage, preferred)?.let { return it }
+            val l = lang.trim().lowercase()
+            return if (l == "en") 4 else 5
+        }
+        val l = lang.trim().lowercase()
+        val r = region.trim().uppercase().takeUnless { it.isEmpty() || it == "NULL" }
+        val sysLang = preferred.tmdbTag.substringBefore('-').lowercase()
+        val sysRegion = preferred.tmdbTag.substringAfter('-', "").uppercase()
+        val orig = normalizeLang(originalLanguage)
+        return when {
+            l == sysLang && sysRegion.isNotEmpty() && r == sysRegion -> 0
+            l == sysLang -> 1
+            orig.isNotEmpty() && l == orig -> 2
+            l == "en" && r == "US" -> 3
+            l == "en" -> 4
+            else -> 5
+        }
     }
 
     /**

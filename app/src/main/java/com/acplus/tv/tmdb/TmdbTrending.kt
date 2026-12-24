@@ -648,28 +648,6 @@ object TmdbTrending {
         val fetched: Boolean = false,
     )
 
-    private fun includeVideoLanguages(originalLang: String): String {
-        val tmdbLang = AerialSettings.tmdbLanguage
-        val tag = tmdbLang.tmdbTag
-        val baseLang = tag.substringBefore('-').lowercase()
-        val list = LinkedHashSet<String>()
-        list += tag
-        if (baseLang == "zh") {
-            list += "zh-CN"
-            list += "zh-HK"
-            list += "zh-TW"
-            list += "zh"
-        } else {
-            list += baseLang
-        }
-        val orig = originalLang.trim().lowercase()
-        if (orig.isNotBlank()) list += orig
-        list += "en-US"
-        list += "en"
-        list += "null"
-        return list.joinToString(",")
-    }
-
     private fun fetchDetails(key: String, item: TmdbItem): ItemDetails {
         if (tmdbBlocked()) return ItemDetails()
         return runCatching {
@@ -679,7 +657,7 @@ object TmdbTrending {
             } else {
                 "${TmdbUtil.apiBase()}/movie/${item.id}"
             }
-            val url = "$base?language=${AerialSettings.tmdbLanguage.tmdbTag}&append_to_response=images,watch/providers,videos&include_image_language=${TmdbUtil.includeImageLanguages()}&include_video_language=${includeVideoLanguages(item.originalLanguage)}" +
+            val url = "$base?language=${AerialSettings.tmdbLanguage.tmdbTag}&append_to_response=images,watch/providers,videos&include_image_language=${TmdbUtil.includeImageLanguages(item.originalLanguage)}&include_video_language=${TmdbUtil.includeVideoLanguages(item.originalLanguage)}" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(key, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 5_000
@@ -705,13 +683,14 @@ object TmdbTrending {
                         .take(3)
                         .joinToString("/")
                 }.orEmpty()
+                val origLang = root.optString("original_language", "").ifBlank { item.originalLanguage }
                 ItemDetails(
-                    logo = pickLogo(images?.optJSONArray("logos")) ?: "",
+                    logo = pickLogo(images?.optJSONArray("logos"), origLang) ?: "",
                     backdrop = pickBackdrop(images?.optJSONArray("backdrops")) ?: "",
                     providers = parseProviders(root.optJSONObject("watch/providers")),
                     trailerKey = pickTrailer(
                         root.optJSONObject("videos")?.optJSONArray("results"),
-                        root.optString("original_language", ""),
+                        origLang,
                     ) ?: "",
                     genres = genres,
                     fetched = true,
@@ -735,19 +714,7 @@ object TmdbTrending {
     // older than TRAILER_PICK_VERSION.
     private fun pickTrailer(videos: JSONArray?, originalLang: String): String? {
         if (videos == null) return null
-        val tmdbLang = AerialSettings.tmdbLanguage
-        val sysLang = tmdbLang.tmdbTag.substringBefore('-').lowercase()
-        val sysRegion = tmdbLang.tmdbTag.substringAfter('-', "").uppercase()
-
-        val sysExactTiers = Array(3) { ArrayList<String>() }
-        val sysOtherTiers = Array(3) { ArrayList<String>() }
-        val zhCnTiers = Array(3) { ArrayList<String>() }
-        val zhNonCnTiers = Array(3) { ArrayList<String>() }
-        val origTiers = Array(3) { ArrayList<String>() }
-        val enUsTiers = Array(3) { ArrayList<String>() }
-        val enOtherTiers = Array(3) { ArrayList<String>() }
-        val allTiers = Array(3) { ArrayList<String>() }
-
+        val buckets = Array(6) { Array(3) { ArrayList<String>() } }
         for (i in 0 until videos.length()) {
             val obj = videos.optJSONObject(i) ?: continue
             if (obj.optString("site", "") != "YouTube") continue
@@ -758,35 +725,14 @@ object TmdbTrending {
                 "Teaser" -> 2
                 else -> continue
             }
-            allTiers[tier].add(key)
-            val lang = obj.optString("iso_639_1", "").lowercase()
-            val region = obj.optString("iso_3166_1", "").uppercase()
-            if (lang == "zh") {
-                if (region == "CN") zhCnTiers[tier].add(key) else zhNonCnTiers[tier].add(key)
-            }
-            if (lang == sysLang) {
-                if (sysRegion.isNotEmpty() && region == sysRegion) {
-                    sysExactTiers[tier].add(key)
-                } else {
-                    sysOtherTiers[tier].add(key)
-                }
-            }
-            if (originalLang.isNotBlank() && lang.equals(originalLang, ignoreCase = true)) {
-                origTiers[tier].add(key)
-            }
-            if (lang == "en") {
-                if (region == "US") enUsTiers[tier].add(key) else enOtherTiers[tier].add(key)
-            }
+            val rank = TmdbUtil.trailerRank(
+                obj.optString("iso_639_1", ""),
+                obj.optString("iso_3166_1", ""),
+                originalLang,
+            )
+            buckets[rank][tier].add(key)
         }
-        val order = when (tmdbLang) {
-            com.acplus.tv.settings.TmdbLanguage.ZhHans ->
-                listOf(zhCnTiers, zhNonCnTiers, origTiers, enUsTiers, enOtherTiers, allTiers)
-            com.acplus.tv.settings.TmdbLanguage.ZhHant ->
-                listOf(zhNonCnTiers, zhCnTiers, origTiers, enUsTiers, enOtherTiers, allTiers)
-            else ->
-                listOf(sysExactTiers, sysOtherTiers, origTiers, enUsTiers, enOtherTiers, allTiers)
-        }
-        for (bucket in order) {
+        for (bucket in buckets) {
             for (t in 0..2) bucket[t].randomOrNull()?.let { return it }
         }
         return null
@@ -832,7 +778,7 @@ object TmdbTrending {
         return IMAGE_BASE + pool.random()
     }
 
-    private fun pickLogo(logos: JSONArray?): String? {
+    private fun pickLogo(logos: JSONArray?, originalLang: String): String? {
         if (logos == null) return null
         var bestPath: String? = null
         var bestRank = Int.MAX_VALUE
@@ -842,8 +788,7 @@ object TmdbTrending {
             if (path.isBlank()) continue
             val lang = obj.optString("iso_639_1", "")
             val region = obj.optString("iso_3166_1", "")
-            // Logo language preference: same chain as posters (TmdbUtil.posterRank).
-            val rank = TmdbUtil.posterRank(lang, region) ?: continue
+            val rank = TmdbUtil.posterRank(lang, region, originalLang) ?: continue
             if (rank < bestRank) {
                 bestRank = rank
                 bestPath = path

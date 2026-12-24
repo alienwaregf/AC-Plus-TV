@@ -337,7 +337,7 @@ object TmdbAfuseArt {
         // Space the details call a second after the search.
         delay(1000)
         if (TmdbTrending.tmdbBlocked()) return null
-        val art = fetchImages(apiKey, found.id, found.type)
+        val art = fetchImages(apiKey, found.id, found.type, found.originalLanguage)
         if (art != null && art.posterUrl != null && art.backdropUrl != null) return art
         // Fallback (user, 2026-12-01): the search result's own
         // poster/backdrop fill any side the details call could not
@@ -390,11 +390,11 @@ object TmdbAfuseArt {
         // (same language ranking, random inside the best tier) and the
         // still is that episode's single still_path. Only the still
         // loses its random pick; every other random pick is unchanged.
-        val (seasonPoster, still) = fetchSeasonDetails(apiKey, id, season, episode)
+        val (seasonPoster, still) = fetchSeasonDetails(apiKey, id, season, episode, hit.originalLanguage)
         if (seasonPoster == null || still == null) {
             delay(1000)
             if (TmdbTrending.tmdbBlocked()) return null
-            val seriesArt = fetchImages(apiKey, id, "tv")
+            val seriesArt = fetchImages(apiKey, id, "tv", hit.originalLanguage)
             val poster = seasonPoster ?: seriesArt?.posterUrl ?: seriesPosterFallback
             val backdrop = still ?: seriesArt?.backdropUrl ?: seriesBackdropFallback
             if (poster == null && backdrop == null) return null
@@ -452,7 +452,14 @@ object TmdbAfuseArt {
     // image fills it instead of leaving the card to AfuseKtV's still.
     // The search was requested with language=zh-CN, so the poster is
     // the Chinese one when TMDB has it.
-    private data class SearchHit(val id: Int, val type: String, val year: Int, val posterPath: String?, val backdropPath: String?)
+    private data class SearchHit(
+        val id: Int,
+        val type: String,
+        val year: Int,
+        val posterPath: String?,
+        val backdropPath: String?,
+        val originalLanguage: String = "",
+    )
 
     private object Ambiguous
 
@@ -509,7 +516,8 @@ object TmdbAfuseArt {
                         val year = date.take(4).toIntOrNull() ?: 0
                         val posterPath = if (obj.isNull("poster_path")) null else obj.optString("poster_path", "").takeIf { it.isNotBlank() }
                         val backdropPath = if (obj.isNull("backdrop_path")) null else obj.optString("backdrop_path", "").takeIf { it.isNotBlank() }
-                        exact.putIfAbsent("$type:$id", SearchHit(id, type, year, posterPath, backdropPath))
+                        val originalLanguage = if (obj.isNull("original_language")) "" else obj.optString("original_language", "").trim()
+                        exact.putIfAbsent("$type:$id", SearchHit(id, type, year, posterPath, backdropPath, originalLanguage))
                     }
                 }
                 if (exact.size == 1) {
@@ -542,7 +550,7 @@ object TmdbAfuseArt {
     // One details call with append_to_response=images; pick a poster by the
     // zh-CN -> zh-SG -> zh-HK -> zh-TW ranking (random inside the best tier)
     // and a language-less backdrop at random.
-    private fun fetchImages(apiKey: String, id: Int, mediaType: String): AfuseArt? {
+    private fun fetchImages(apiKey: String, id: Int, mediaType: String, originalLanguage: String = ""): AfuseArt? {
         return runCatching {
             val isV4 = TmdbUtil.isV4Key(apiKey)
             val base = if (mediaType == "tv") {
@@ -550,7 +558,12 @@ object TmdbAfuseArt {
             } else {
                 "${TmdbUtil.apiBase()}/movie/$id"
             }
-            val url = "$base?append_to_response=images&include_image_language=${TmdbUtil.includeImageLanguages()}" +
+            val langFilter = if (originalLanguage.isNotBlank()) {
+                "&include_image_language=${TmdbUtil.includeImageLanguages(originalLanguage)}"
+            } else {
+                ""
+            }
+            val url = "$base?append_to_response=images$langFilter" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8_000
@@ -567,7 +580,8 @@ object TmdbAfuseArt {
                 val body = c.inputStream.use { it.readBytes().decodeToString() }
                 val root = JSONObject(body)
                 val images = root.optJSONObject("images") ?: return null
-                val poster = pickPoster(images.optJSONArray("posters"))
+                val origLang = root.optString("original_language", "").ifBlank { originalLanguage }
+                val poster = pickPoster(images.optJSONArray("posters"), origLang)
                 val backdrop = pickBackdrop(images.optJSONArray("backdrops"))
                 // Both empty: treat as a miss so the caller can try the
                 // other media type (movie -> tv) instead of caching an
@@ -588,10 +602,10 @@ object TmdbAfuseArt {
     // random pick among several; everything else still randomizes.
     // A failed call returns (null, null) and the caller falls back to
     // the series art.
-    private fun fetchSeasonDetails(apiKey: String, seriesId: Int, season: Int, episode: Int): Pair<String?, String?> {
+    private fun fetchSeasonDetails(apiKey: String, seriesId: Int, season: Int, episode: Int, originalLanguage: String = ""): Pair<String?, String?> {
         return runCatching {
             val isV4 = TmdbUtil.isV4Key(apiKey)
-            val url = "${TmdbUtil.apiBase()}/tv/$seriesId/season/$season?append_to_response=images&include_image_language=${TmdbUtil.includePosterLanguages()}" +
+            val url = "${TmdbUtil.apiBase()}/tv/$seriesId/season/$season?append_to_response=images&include_image_language=${TmdbUtil.includePosterLanguages(originalLanguage)}" +
                 if (isV4) "" else "&api_key=${URLEncoder.encode(apiKey, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8_000
@@ -607,7 +621,7 @@ object TmdbAfuseArt {
                 if (code !in 200..299) return null to null
                 val body = c.inputStream.use { it.readBytes().decodeToString() }
                 val root = JSONObject(body)
-                val poster = pickPoster(root.optJSONObject("images")?.optJSONArray("posters"))
+                val poster = pickPoster(root.optJSONObject("images")?.optJSONArray("posters"), originalLanguage)
                 var still: String? = null
                 val episodes = root.optJSONArray("episodes")
                 if (episodes != null) {
@@ -627,7 +641,7 @@ object TmdbAfuseArt {
     }
 
 
-    private fun pickPoster(posters: JSONArray?): String? {
+    private fun pickPoster(posters: JSONArray?, originalLanguage: String = ""): String? {
         if (posters == null) return null
         var bestRank = Int.MAX_VALUE
         val pool = ArrayList<String>()
@@ -635,7 +649,7 @@ object TmdbAfuseArt {
             val obj = posters.optJSONObject(i) ?: continue
             val path = obj.optString("file_path", "")
             if (path.isBlank()) continue
-            val rank = TmdbUtil.posterRank(obj.optString("iso_639_1", ""), obj.optString("iso_3166_1", "")) ?: continue
+            val rank = TmdbUtil.posterRank(obj.optString("iso_639_1", ""), obj.optString("iso_3166_1", ""), originalLanguage) ?: continue
             if (rank < bestRank) {
                 bestRank = rank
                 pool.clear()
