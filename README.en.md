@@ -153,33 +153,30 @@ Before and after switching your TV launcher:
 
 ## Install
 
-Connect your computer and TV to the same network. No root required.
+No root and **no specific installation method required** — USB drive, phone push, cloud drive, direct browser download, or ADB all work. Just install the APK onto your **TV, TV box, or projector**.
 
-### 1. Enable ADB Debugging on Your TV
-
-Go to **Settings → Device Preferences → About**, press **Build Number** 7 times, then enable **USB Debugging** (and **Wireless Debugging** if available) in Developer Options. Find your TV's IP under **Settings → Network**. Choose **Always allow** when prompted on the TV.
-
-### 2. Pick an APK
+### 1. Pick an APK & Install Any Way You Like
 
 Both APKs share the exact same features and differ only in the `CATEGORY_HOME` declaration (links always point to the latest release):
 
-| TV Type | Download |
+| Device Type | Download |
 |---|---|
-| 📺 Standard Android TV (Sony, Xiaomi, most TVs & boxes) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
+| 📺 Standard Android TV (Sony, Xiaomi, most TVs, boxes & projectors) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 Restricted Firmwares blocking HOME apps (some TCL / Hisense) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-Install via ADB (replace the filename if using NoHome):
+> **Optional (ADB install)**: If you prefer ADB, enable USB / Wireless Debugging under **Settings → About → tap Build Number 7 times**, then run:
+> ```bash
+> adb kill-server && adb start-server && adb connect <TV-IP>:5555
+> adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
+> ```
 
-```bash
-adb kill-server && adb start-server && adb connect <TV-IP>:5555
-adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
-```
+### 2. Open & Set as Home
 
 Open AC+ TV Launcher and tap **Set as Home** in Control Center to configure default launcher, Accessibility guard, Notification access, and 0.5x animation scales in one click.
 
-### 3. Add API Keys
+### 3. Customize on Your Phone (Optional)
 
-Open `http://<TV-IP>:8799` on your phone to enter your TMDB and QWeather keys (official signup links are built into the page).
+Open `http://<TV-IP>:8799` on your phone to customize backgrounds, subscriptions, or enter TMDB and QWeather keys as needed.
 
 ---
 

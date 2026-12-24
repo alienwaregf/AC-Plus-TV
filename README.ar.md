@@ -60,15 +60,18 @@
 
 ## التثبيت
 
-| نوع التلفاز | التنزيل |
+لا يتطلب روت ولا توجد طريقة تثبيت محددة — عبر فلاش USB أو الإرسال من الهاتف أو المتصفح أو ADB، فقط ثبّت ملف APK بأي طريقة على **التلفاز أو الصندوق أو البروجكتر**.
+
+| نوع الجهاز | التنزيل |
 |---|---|
-| 📺 Android TV القياسي (Sony / Xiaomi / معظم الأجهزة) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
+| 📺 Android TV القياسي (Sony / Xiaomi / معظم التلفازات والصناديق والبروجكترات) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 الأجهزة التي تمنع تثبيت تطبيقات HOME (بعض TCL / Hisense) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-```bash
-adb kill-server && adb start-server && adb connect <TV-IP>:5555
-adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
-```
+> **اختياري (التثبيت عبر ADB)**:
+> ```bash
+> adb kill-server && adb start-server && adb connect <TV-IP>:5555
+> adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
+> ```
 
 ---
 

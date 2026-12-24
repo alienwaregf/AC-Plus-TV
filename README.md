@@ -153,33 +153,30 @@ Aerial 那套：航拍片单每天现拉新目录；屏保支持航拍、我的�
 
 ## 安装
 
-电脑和电视连同一个网络。不用 root。
+不用 root，**不限制安装方式**——U 盘拷贝、手机推送、网盘下载、电视浏览器直接下载或电脑 ADB 怎么装都行，只要把 APK 安装到**电视 / 电视盒子 / 投影仪**上就可以。
 
-### 1. 打开电视的 ADB 调试
+### 1. 选一个 APK 安装
 
-设置 → 设备偏好设置 → 关于 → 连按「内部版本号」7 次，再在开发者选项里打开「USB 调试」（有无线调试的也打开）。电视的 IP 在「设置 → 网络 → 已连接的网络」里。第一次连接时电视会问是否允许调试，选「始终允许」。
+两个包是同一个软件，只差桌面声明，按设备选一个（链接永远指向最新版）：
 
-### 2. 选一个 APK
-
-两个包是同一个软件，只差桌面声明，按电视选一个（链接永远指向最新版）：
-
-| 电视 | 下载 |
+| 设备 | 下载 |
 |---|---|
-| 📺 支持换桌面（大多数电视，如索尼） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
+| 📺 支持换桌面（大多数电视 / 盒子 / 投影仪，如索尼、小米） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 不支持换桌面（装不上桌面类 App，如部分 TCL、海信） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-然后装到电视上（文件名换成你下的那个）：
+> **可选（习惯用电脑 ADB 安装的用户）**：在「设置 → 关于 → 连按内部版本号 7 次」开启 USB / 无线调试后，可用以下命令推送安装（文件名换成你下的那个）：
+> ```bash
+> adb kill-server && adb start-server && adb connect <电视IP>:5555
+> adb -s <电视IP>:5555 install -r ACPlus-TV-Launcher.apk
+> ```
 
-```bash
-adb kill-server && adb start-server && adb connect <电视IP>:5555
-adb -s <电视IP>:5555 install -r ACPlus-TV-Launcher.apk
-```
+### 2. 打开并设为主屏幕
 
-装完按主页键，进的就是 AC+ TV Launcher。NoHome 版靠无障碍服务接管主页键，开机自动进。
+装完打开 AC+ TV Launcher，在控制台点「设为主屏幕」即可；NoHome 版靠无障碍服务接管主页键，开机自动进。
 
-### 3. 装完先填两个 Key
+### 3. 手机页定制（可选）
 
-手机页（`http://<电视 IP>:8799`）填 TMDB Key 和和风 Key，不然资深影迷和和风天气拉不到数据。
+手机浏览器打开 `http://<电视 IP>:8799` 可自定义背景、订阅频道，或按需填入 TMDB Key 和和风 Key（国内直连模式无需 Key）。
 
 ---
 

@@ -128,23 +128,20 @@ PC やターミナル不要。テレビのリモコンだけで不要なシス�
 
 ## インストール
 
-PC とテレビを同じネットワークに接続してください（Root 不要）。
+Root 不要、**インストール方法は自由**です。USB メモリ、スマホからの転送、クラウド経由、ブラウザ取得、PC の ADB など、どの方法でも**テレビ・TV ボックス・プロジェクター**に APK をインストールすればそのまま使えます。
 
-### 1. テレビで ADB デバッグを有効化
+### 1. APK を選んでインストール
 
-**設定 → デバイス設定 → 端末情報**で**ビルド番号**を 7 回押し、開発者向けオプションから **USB デバッグ**（あれば**ワイヤレスデバッグ**も）をオンにします。テレビに許可ダイアログが出たら**常に許可**を選んでください。
-
-### 2. APK を選んでインストール
-
-| テレビの種類 | ダウンロード |
+| デバイスの種類 | ダウンロード |
 |---|---|
-| 📺 一般的な Android TV（Sony / Xiaomi / 各種ボックス） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
+| 📺 一般的な Android TV（Sony / Xiaomi / 各種ボックス・プロジェクター） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 HOME アプリのインストールを制限する機種（一部 TCL / Hisense） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-```bash
-adb kill-server && adb start-server && adb connect <TV-IP>:5555
-adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
-```
+> **任意（ADB で導入する場合）**：端末の「設定 → 端末情報 → ビルド番号を 7 回押す」で USB／ワイヤレスデバッグを有効化し、以下を実行します。
+> ```bash
+> adb kill-server && adb start-server && adb connect <TV-IP>:5555
+> adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
+> ```
 
 アプリを起動し、コントロールセンターの **ホーム画面に設定** を押すと、デフォルトホーム・ユーザー補助・通知権限・0.5x アニメーション速度を一括設定できます。
 

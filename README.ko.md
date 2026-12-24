@@ -128,23 +128,20 @@ PC나 터미널 없이 TV 리모컨만으로 불필요한 시스템 앱을 정�
 
 ## 설치
 
-PC와 TV를 같은 네트워크에 연결하세요(루팅 불필요).
+루팅 불필요, **설치 방법 제한 없음** — USB 메모리, 휴대폰 전송, 클라우드, 브라우저 다운로드, PC ADB 등 어떤 방식으로든 **TV / 셋톱박스 / 프로젝터**에 APK를 설치하면 됩니다.
 
-### 1. TV에서 ADB 디버깅 켜기
+### 1. APK 선택 및 설치
 
-**설정 → 기기 환경설정 → 정보**에서 **빌드 번호**를 7번 누른 뒤, 개발자 옵션에서 **USB 디버깅**(가능하면 **무선 디버깅** 포함)을 켜세요. TV에 권한 창이 뜨면 **항상 허용**을 선택하세요.
-
-### 2. APK 선택 및 설치
-
-| TV 유형 | 다운로드 |
+| 기기 유형 | 다운로드 |
 |---|---|
-| 📺 일반 Android TV (Sony, Xiaomi, 대부분의 TV 및 셋톱박스) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
+| 📺 일반 Android TV (Sony, Xiaomi, 대부분의 TV·셋톱박스·프로젝터) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 HOME 앱 설치를 차단하는 펌웨어 (일부 TCL / Hisense) | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-```bash
-adb kill-server && adb start-server && adb connect <TV-IP>:5555
-adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
-```
+> **선택 사항 (ADB 설치 시)**: 설정 → 정보 → 빌드 번호 7회 탭 후 USB/무선 디버깅을 켜고 아래 명령어로 설치할 수 있습니다.
+> ```bash
+> adb kill-server && adb start-server && adb connect <TV-IP>:5555
+> adb -s <TV-IP>:5555 install -r ACPlus-TV-Launcher.apk
+> ```
 
 앱을 열고 제어 센터에서 **기본 홈으로 설정**을 누르면 기본 런처, 접근성 가드, 알림 권한, 0.5x 애니메이션 속도를 원클릭으로 설정할 수 있습니다.
 

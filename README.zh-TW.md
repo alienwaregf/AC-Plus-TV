@@ -153,33 +153,30 @@
 
 ## 安裝
 
-電腦與電視連同一個區域網路，免 root。
+免 root，**不限制安裝方式**——隨身碟、手機推送、雲端硬碟、瀏覽器下載或電腦 ADB 怎麼裝都行，只要把 APK 安裝到**電視 / 電視盒 / 投影機**上就可以。
 
-### 1. 開啟電視的 ADB 偵錯
+### 1. 選擇對應的 APK 安裝
 
-設定 → 裝置偏好設定 → 關於 → 連按「版本號碼」7 次，再到開發人員選項中開啟「USB 偵錯」（有「無線偵錯」也一併開啟）。電視 IP 可在「設定 → 網路 → 已連線的網路」查看。首次連線時電視會詢問是否允許偵錯，請選擇「一律允許」。
+兩個套件功能完全相同，僅差別在於是否宣告主畫面（HOME），依裝置擇一下載（連結永遠指向最新版）：
 
-### 2. 選擇對應的 APK
-
-兩個套件功能完全相同，僅差別在於是否宣告主畫面（HOME），依電視機型擇一下載（連結永遠指向最新版）：
-
-| 電視機型 | 下載 |
+| 裝置機型 | 下載 |
 |---|---|
-| 📺 支援更換預設桌面（大多數電視，如 Sony） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
+| 📺 支援更換預設桌面（大多數電視 / 盒子 / 投影機，如 Sony） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher.apk) |
 | 📺 禁止安裝桌面類 App（如部分 TCL、海信） | [![APK](https://img.shields.io/badge/APK-ARMv7%20%7C%20ARMv8-green?logo=android)](https://github.com/alienwaregf/AC-Plus-TV/releases/latest/download/ACPlus-TV-Launcher-NoHome.apk) |
 
-透過 ADB 安裝到電視（檔名請換成你下載的那個）：
+> **選用（習慣用電腦 ADB 安裝）**：在「設定 → 關於 → 連按版本號碼 7 次」開啟 USB / 無線偵錯後，可透過以下指令推送安裝：
+> ```bash
+> adb kill-server && adb start-server && adb connect <電視IP>:5555
+> adb -s <電視IP>:5555 install -r ACPlus-TV-Launcher.apk
+> ```
 
-```bash
-adb kill-server && adb start-server && adb connect <電視IP>:5555
-adb -s <電視IP>:5555 install -r ACPlus-TV-Launcher.apk
-```
+### 2. 開啟並設為主畫面
 
-裝完打開後，在控制中心點「設為主畫面」即可一鍵完成預設桌面、無障礙守護、通知權限與 0.5x 動畫優化。
+裝完打開後，在控制台點「設為主畫面」即可一鍵完成預設桌面、無障礙守護、通知權限與 0.5x 動畫優化。
 
-### 3. 裝完先填兩個 Key
+### 3. 手機頁客製（選用）
 
-在手機瀏覽器開啟 `http://<電視 IP>:8799`，填入 TMDB Key 與和風天氣 Key（頁面內建官方申請直達連結），資深影迷與和風天氣即可生效。
+在手機瀏覽器開啟 `http://<電視 IP>:8799`，可自訂背景、訂閱頻道或依需求填入 TMDB Key 與和風天氣 Key。
 
 ---
 
