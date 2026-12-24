@@ -175,6 +175,7 @@ object MusicNowPlaying {
     private var cachedLyricsLoading: Boolean = false
     private var cachedLyricsFromSession: Boolean = false
     private var cachedSessionLrcSig: String = ""
+    private var ignoredStaleSessionLrcSig: String = ""
 
     private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         mainHandler.post { handleSessionsChanged(controllers ?: emptyList()) }
@@ -697,17 +698,24 @@ object MusicNowPlaying {
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
 
         if (isNewTrack) {
+            val prevSessionLrcSig = cachedSessionLrcSig
             fetchedTrackKey = trackKey
             cachedLyricsFromSession = false
             cachedSessionLrcSig = ""
 
-            val sessionParsed = sessionLrc?.let { LyricsRepository.parseLrc(it.first, it.second) }.orEmpty()
+            val incomingSig = sessionLrc?.let { "${it.first}\u0000${it.second}" }.orEmpty()
+            // Ignore stale session extras identical to the previous track's LRC (players update
+            // MediaMetadata slightly before clearing/replacing MediaSession extras on track skip).
+            val isStaleCarryover = incomingSig.isNotEmpty() && incomingSig == prevSessionLrcSig
+            ignoredStaleSessionLrcSig = if (isStaleCarryover) prevSessionLrcSig else ""
+            val freshSessionLrc = if (!isStaleCarryover) sessionLrc else null
+            val sessionParsed = freshSessionLrc?.let { LyricsRepository.parseLrc(it.first, it.second) }.orEmpty()
             if (sessionParsed.isNotEmpty()) {
                 cachedLyrics = sessionParsed
                 cachedInstrumental = false
                 cachedLyricsLoading = false
                 cachedLyricsFromSession = true
-                cachedSessionLrcSig = "${sessionLrc!!.first}\u0000${sessionLrc.second}"
+                cachedSessionLrcSig = incomingSig
             } else if (playerProvidesLyrics) {
                 // Player exposes its own lyrics interface: do not run third-party online matching.
                 // If this track has synced lyrics, onExtrasChanged will deliver them natively.
@@ -750,7 +758,7 @@ object MusicNowPlaying {
             }
             if (sessionLrc != null) {
                 val sig = "${sessionLrc.first}\u0000${sessionLrc.second}"
-                if (sig != cachedSessionLrcSig) {
+                if (sig != cachedSessionLrcSig && sig != ignoredStaleSessionLrcSig) {
                     val parsed = LyricsRepository.parseLrc(sessionLrc.first, sessionLrc.second)
                     if (parsed.isNotEmpty()) {
                         cachedLyrics = parsed
@@ -758,7 +766,17 @@ object MusicNowPlaying {
                         cachedLyricsLoading = false
                         cachedLyricsFromSession = true
                         cachedSessionLrcSig = sig
+                        ignoredStaleSessionLrcSig = ""
                     }
+                }
+            } else {
+                ignoredStaleSessionLrcSig = ""
+                if (cachedLyricsFromSession) {
+                    cachedLyrics = emptyList()
+                    cachedInstrumental = false
+                    cachedLyricsLoading = false
+                    cachedLyricsFromSession = false
+                    cachedSessionLrcSig = ""
                 }
             }
         }
