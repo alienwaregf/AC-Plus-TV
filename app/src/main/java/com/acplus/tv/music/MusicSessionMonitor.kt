@@ -442,15 +442,19 @@ object MusicNowPlaying {
         }
     }
 
+    private fun listenerCandidates(context: Context): List<ComponentName> = buildList {
+        add(ComponentName(context, RevivalListener::class.java))
+        val voiceCls = "com.acplus.tv.voice.VoiceNotificationListener"
+        if (runCatching { Class.forName(voiceCls, false, context.classLoader) }.isSuccess) {
+            add(ComponentName(context.packageName, voiceCls))
+        }
+    }
+
     fun hasSessionAccess(context: Context): Boolean {
         val msm = mediaSessionManager
             ?: (context.applicationContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
             ?: return false
-        val candidates = listOf(
-            ComponentName(context, RevivalListener::class.java),
-            ComponentName(context.packageName, "com.acplus.tv.voice.VoiceNotificationListener"),
-        )
-        return candidates.any { comp ->
+        return listenerCandidates(context).any { comp ->
             runCatching {
                 msm.getActiveSessions(comp)
                 true
@@ -459,12 +463,8 @@ object MusicNowPlaying {
     }
 
     private fun resolveListenerComponent(ctx: Context): ComponentName? {
-        val candidates = listOf(
-            ComponentName(ctx, RevivalListener::class.java),
-            ComponentName(ctx.packageName, "com.acplus.tv.voice.VoiceNotificationListener"),
-        )
         val msm = mediaSessionManager ?: return null
-        for (comp in candidates) {
+        for (comp in listenerCandidates(ctx)) {
             val ok = runCatching {
                 msm.getActiveSessions(comp)
                 true

@@ -101,6 +101,12 @@
       "models": ["KONKA Android TV V810"],
       "note": "Konka (Hi3751V810, Android 8): the slider from 1 to 100 left the panel as it was (#1338, the owner watched the TV; #1327 the same model).",
       "ignoresScreenBrightness": true
+    },
+    {
+      "models": ["tcl_mt5879_cn"],
+      "incrementalAtLeast": 2026100921,
+      "note": "TCL / FFALCON MT5879, Android 11, firmware V8-T653T11-LF1V751: the first power key after standby is dropped as injected while Home Guard filters keys, so it took two presses; without the filter one wakes it (#1839).",
+      "neverFilterKeys": true
     }
   ]
 }

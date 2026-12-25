@@ -103,7 +103,7 @@ class DeviceProfile(
         /** This model's entry in devices.json, ignoring the TV's own profile. */
         fun builtIn(context: Context): DeviceProfile? = runCatching {
             val json = context.assets.open("devices.json").bufferedReader().use { it.readText() }
-            match(json, Build.MODEL, buildMajor(), buildMinor())
+            match(json, Build.MODEL, buildMajor(), buildMinor(), Build.VERSION.INCREMENTAL.orEmpty())
         }.getOrNull()
 
         /** The TV's own profile as stored, or null when it uses the built-in one. */
@@ -125,7 +125,7 @@ class DeviceProfile(
         }
 
         /** The first entry of [json] (devices.json) for [model] whose firmware condition holds. */
-        fun match(json: String, model: String, buildMajor: Int, buildMinor: Int = 0): DeviceProfile? {
+        fun match(json: String, model: String, buildMajor: Int, buildMinor: Int = 0, incremental: String = ""): DeviceProfile? {
             val entries = JSONObject(json).getJSONArray("profiles")
             for (i in 0 until entries.length()) {
                 val entry = entries.getJSONObject(i)
@@ -137,6 +137,7 @@ class DeviceProfile(
                     val (major, minor) = entry.getString("buildAtLeast").split('.').map { it.toInt() } + listOf(0)
                     if (buildMajor < major || buildMajor == major && buildMinor < minor) continue
                 }
+                if (entry.has("incrementalAtLeast") && (incremental.toLongOrNull() ?: 0L) < entry.getLong("incrementalAtLeast")) continue
                 return parse(entry)
             }
             return null
