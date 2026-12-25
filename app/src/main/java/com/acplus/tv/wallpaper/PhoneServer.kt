@@ -368,7 +368,9 @@ class PhoneServer private constructor(private val context: Context, private val 
                 })
                 put("custom", CustomIcons.has(WEATHER_TILE_KEY))
                 put("stamp", CustomIcons.stamp(WEATHER_TILE_KEY) + IconLibrary.stamp(WEATHER_TILE_KEY))
+                put("backgroundUrl", AppBackgrounds.url(WEATHER_TILE_KEY))
             })
+            .put("storeBackgroundUrl", AppBackgrounds.url(STORE_TILE_KEY))
             .put("tmdb", JSONObject().apply {
                 val tmdbKey = Config.prefs(context).getString(TmdbTrending.KEY_TMDB_KEY, "").orEmpty()
                 put("keyMasked", if (tmdbKey.isEmpty()) "" else if (tmdbKey.length <= 4) "••••" else "••••" + tmdbKey.takeLast(4))
@@ -580,7 +582,7 @@ class PhoneServer private constructor(private val context: Context, private val 
         val f = form(session)
         val pkg = f["app"].orEmpty()
         val url = f["url"].orEmpty().trim()
-        if (!installed(pkg)) return json(state().put("saved", false))
+        if (!iconTarget(pkg)) return json(state().put("saved", false))
         val saved = AppBackgrounds.setUrl(context, pkg, url)
         if (saved) onMain { AppBackgrounds.changed() }
         return json(state().put("saved", saved))

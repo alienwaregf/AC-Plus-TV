@@ -2439,6 +2439,9 @@ function tileSheet(e, inFolder, hidden) {
   if (a.key === 'com.acplus.tv.weather' && state.weather) {
     const w = state.weather;
     a.library = w.library; a.choices = w.choices; a.icon = w.icon; a.custom = w.custom; a.stamp = w.stamp;
+    a.backgroundUrl = w.backgroundUrl || '';
+  } else if (a.key === 'com.acplus.tv.store') {
+    a.backgroundUrl = state.storeBackgroundUrl || '';
   }
   const L = state.layout || {};
   const folders = (L.home || []).filter(x => x.kind === 'folder' && (!inFolder || x.id !== inFolder.id));

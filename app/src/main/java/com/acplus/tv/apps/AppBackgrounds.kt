@@ -18,6 +18,18 @@ object AppBackgrounds {
     private const val MAX_W = 3840
     private const val MAX_H = 2160
     private const val MAX_BYTES = 16L * 1024 * 1024
+    private const val PAGES_TOPSHELF = "https://acplus-tv.pages.dev/topshelf"
+
+    private val DEFAULT_URLS: Map<String, String> = mapOf(
+        "com.cattv.tv" to "$PAGES_TOPSHELF/cattv.png",
+        "app.panda.tv" to "$PAGES_TOPSHELF/pandatv.png",
+        "app.panda.mobile" to "$PAGES_TOPSHELF/pandatv.png",
+        "com.pilipala.marcomovie" to "$PAGES_TOPSHELF/marcomovie.png",
+        "dev.margbug.mydouyin.tv" to "$PAGES_TOPSHELF/mydouyin.png",
+        "dev.margbug.mydouyin.tv.legacy" to "$PAGES_TOPSHELF/mydouyin.png",
+        "com.acplus.tv.store" to "$PAGES_TOPSHELF/store.png",
+        "com.acplus.tv.weather" to "$PAGES_TOPSHELF/weather.png",
+    )
 
     var version by mutableIntStateOf(0); private set
 
@@ -42,7 +54,20 @@ object AppBackgrounds {
 
     private fun fileFor(pkg: String) = File(dir, "$pkg.jpg")
 
-    fun url(pkg: String): String = if (::prefs.isInitialized) prefs.getString("app_bg_url_$pkg", "") ?: "" else ""
+    fun url(pkg: String): String {
+        if (!::prefs.isInitialized) return DEFAULT_URLS[pkg] ?: ""
+        val key = "app_bg_url_$pkg"
+        return if (prefs.contains(key)) prefs.getString(key, "") ?: "" else DEFAULT_URLS[pkg] ?: ""
+    }
+
+    fun hasCustomUrl(pkg: String): Boolean =
+        ::prefs.isInitialized && prefs.getString("app_bg_url_$pkg", "").orEmpty().isNotBlank()
+
+    fun ensureLoaded(pkg: String) {
+        if (!::dir.isInitialized || has(pkg)) return
+        val u = url(pkg)
+        if (u.isNotBlank()) restore(pkg, u)
+    }
 
     fun has(pkg: String): Boolean = ::dir.isInitialized && fileFor(pkg).exists()
 
@@ -98,7 +123,11 @@ object AppBackgrounds {
     fun preloadNeighbors(focusedPkg: String?, neighborPkgs: List<String>, w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
         for (pkg in neighborPkgs) {
-            if (pkg == focusedPkg || !has(pkg)) continue
+            if (pkg == focusedPkg) continue
+            if (!has(pkg)) {
+                ensureLoaded(pkg)
+                continue
+            }
             if (peekCached(pkg) == null) {
                 loadCached(pkg, w, h)
             }
@@ -278,7 +307,11 @@ object AppBackgrounds {
         if (!::dir.isInitialized) return
         fileFor(pkg).delete()
         dropCached(pkg)
-        if (::prefs.isInitialized) prefs.edit().remove("app_bg_url_$pkg").apply()
+        if (::prefs.isInitialized) {
+            val edit = prefs.edit()
+            if (pkg in DEFAULT_URLS) edit.putString("app_bg_url_$pkg", "") else edit.remove("app_bg_url_$pkg")
+            edit.apply()
+        }
     }
 
     fun changed() {

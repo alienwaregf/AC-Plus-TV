@@ -268,9 +268,10 @@ fun HomeScreen(
     var focusBg by remember { mutableStateOf<ImageBitmap?>(null) }
     var focusBgFrosted by remember { mutableStateOf<ImageBitmap?>(null) }
     var focusBgKey by remember { mutableStateOf<String?>(null) }
-    val focusBgHit = remember(focusedKey, inDockRow, AppBackgrounds.version, Wallpapers.selectedId, focusBg, focusBgFrosted, focusBgKey) {
+    val focusBgHit = remember(focusedKey, inDockRow, AppBackgrounds.version, Wallpapers.selectedId, focusBg, focusBgFrosted, focusBgKey, Weather.hasPageData, Weather.pageKeyMissing) {
         val key = focusedKey
-        if (!inDockRow || key == null || Wallpapers.moves() || Wallpapers.isTrending()) null
+        val suppressDefaultWeatherBg = key == WEATHER_TILE_KEY && Weather.hasPageData && !Weather.pageKeyMissing && !AppBackgrounds.hasCustomUrl(key)
+        if (!inDockRow || key == null || Wallpapers.moves() || Wallpapers.isTrending() || suppressDefaultWeatherBg) null
         else AppBackgrounds.peekCached(key)?.let { (bmp, frost) -> Triple(bmp.asImageBitmap(), frost.asImageBitmap(), key) }
             ?: if (AppBackgrounds.has(key) && focusBg != null && focusBgFrosted != null) {
                 Triple(focusBg!!, focusBgFrosted!!, focusBgKey ?: key)
@@ -292,6 +293,7 @@ fun HomeScreen(
             if (focusedIndex + 1 in 0 until minOf(columns, apps.size)) add(apps[focusedIndex + 1].key)
         }
         if (!AppBackgrounds.has(key)) {
+            AppBackgrounds.ensureLoaded(key)
             focusBg = null
             focusBgFrosted = null
             focusBgKey = null

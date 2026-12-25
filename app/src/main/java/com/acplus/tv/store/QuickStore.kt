@@ -94,7 +94,7 @@ object QuickStore {
             id = "dangbei_market",
             name = "当贝市场",
             packageName = "com.dangbeimarket",
-            officialIconUrl = "https://jt.dangbei.net/newdangbei/softwares/dbsc.png",
+            officialIconUrl = "https://jt.dangbei.net/newdangbei/softwares/dbsc-big.png",
         ),
         StoreAppSpec(
             id = "shafa_market",
@@ -106,7 +106,7 @@ object QuickStore {
             id = "xiaocao_helper",
             name = "小草助手",
             packageName = if (isHisenseTv()) "xc.helper" else "app.yecao",
-            officialIconUrl = "https://yecao.app/assets/icon.png",
+            officialIconUrl = "https://yecao.app/assets/logo.png",
         ),
     )
 
@@ -154,7 +154,8 @@ object QuickStore {
     }
 
     private suspend fun loadIconAndMeta(app: Context, spec: StoreAppSpec) {
-        val iconFile = File(File(app.cacheDir, "store_icons"), "${spec.id}_v2.png")
+        val iconDir = File(app.cacheDir, "store_icons")
+        val iconFile = File(iconDir, "${spec.id}_v3.png")
         if (icons[spec.id] == null && iconFile.isFile) {
             withContext(Dispatchers.IO) {
                 runCatching { BitmapFactory.decodeFile(iconFile.path) }.getOrNull()
@@ -377,7 +378,7 @@ object QuickStore {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
-        while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
+        while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
         val bmp = BitmapFactory.decodeByteArray(
             bytes, 0, bytes.size,
             BitmapFactory.Options().apply { inSampleSize = sample },

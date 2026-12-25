@@ -110,6 +110,26 @@ def main():
     shutil.rmtree(tmp_slim)
     print(f"Synced {len(index_list)} slimming device folders")
 
+    # 3.5. Copy built-in default Top Shelf wallpapers into dist/topshelf/
+    topshelf_map = {
+        "CatTV-默认版.png": "cattv.png",
+        "PandaTv-默认版.png": "pandatv.png",
+        "MarcoMovie-默认版.png": "marcomovie.png",
+        "MyDouyin-默认版.png": "mydouyin.png",
+        "应用市场-默认版.png": "store.png",
+        "天气-默认版.png": "weather.png",
+    }
+    ts_src = os.path.join(ROOT, "TopShelf")
+    ts_dst = os.path.join(DIST, "topshelf")
+    os.makedirs(ts_dst, exist_ok=True)
+    ts_count = 0
+    for src_name, dst_name in topshelf_map.items():
+        fp = os.path.join(ts_src, src_name)
+        if os.path.isfile(fp):
+            shutil.copy2(fp, os.path.join(ts_dst, dst_name))
+            ts_count += 1
+    print(f"Copied {ts_count} default Top Shelf wallpapers to dist/topshelf/")
+
     # 4. Verify all files are under Cloudflare Pages 25 MiB limit
     for root, _, files in os.walk(DIST):
         for fn in files:
