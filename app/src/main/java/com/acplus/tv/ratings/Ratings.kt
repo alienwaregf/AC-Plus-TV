@@ -84,25 +84,25 @@ object Ratings {
         }
     }
 
-    suspend fun fetchFor(item: TmdbItem, allowOmdb: Boolean = false) {
+    suspend fun fetchFor(item: TmdbItem, allowOmdb: Boolean = false, force: Boolean = false) {
         if (!Wallpapers.isTrending() && Wallpapers.screensaver != ScreensaverMode.Trending) return
         val now = System.currentTimeMillis()
-        val omdbDue = allowOmdb && now - item.omdbFetchedAt >= OMDB_TTL_MS && OmdbRatings.keySet() && !omdbLimitReachedToday()
-        val traktDue = now - item.traktFetchedAt >= TRAKT_TTL_MS && TraktRatings.clientIdSet()
+        val omdbDue = allowOmdb && (force || now - item.omdbFetchedAt >= OMDB_TTL_MS) && OmdbRatings.keySet() && !omdbLimitReachedToday()
+        val traktDue = (force || now - item.traktFetchedAt >= TRAKT_TTL_MS) && TraktRatings.clientIdSet()
         if (!omdbDue && !traktDue) return
         if (omdbDue) diagOmdbDue++
         if (traktDue) diagTraktDue++
         val idKey = item.mediaType + ":" + item.id
         synchronized(inFlight) { if (!inFlight.add(idKey)) return }
         try {
-            val updated = withContext(Dispatchers.IO) { fetchNow(item, allowOmdb) }
+            val updated = withContext(Dispatchers.IO) { fetchNow(item, allowOmdb, force) }
             if (updated != item) TmdbTrending.updateItem(updated)
         } finally {
             synchronized(inFlight) { inFlight.remove(idKey) }
         }
     }
 
-    suspend fun refreshAll(items: List<TmdbItem>, allowOmdb: Boolean = false) = refreshMutex.withLock {
+    suspend fun refreshAll(items: List<TmdbItem>, allowOmdb: Boolean = false, force: Boolean = false) = refreshMutex.withLock {
         // Drop retry entries too old to matter: recentlyFailed already ignores them.
         val now = System.currentTimeMillis()
         synchronized(failedAt) {
@@ -125,19 +125,19 @@ object Ratings {
         diagTraktNoRating = 0
         diagTraktFailed = 0
         diagTraktNoId = 0
-        Log.i(TAG, "ratings refreshAll: ${items.size} items, omdbKeySet=${OmdbRatings.keySet()}, traktIdSet=${TraktRatings.clientIdSet()}, allowOmdb=$allowOmdb")
+        Log.i(TAG, "ratings refreshAll: ${items.size} items, omdbKeySet=${OmdbRatings.keySet()}, traktIdSet=${TraktRatings.clientIdSet()}, allowOmdb=$allowOmdb, force=$force")
         items.forEachIndexed { index, item ->
             if (index > 0) delay(1000)
-            fetchFor(item, allowOmdb)
+            fetchFor(item, allowOmdb, force)
         }
         Log.i(TAG, "ratings done: omdb due $diagOmdbDue found $diagOmdbFound foundBlank $diagOmdbFoundBlank notFound $diagOmdbNotFound badId $diagOmdbBadId limit $diagOmdbLimit failed $diagOmdbFailed noId $diagOmdbNoId | trakt due $diagTraktDue found $diagTraktFound noRt $diagTraktNoRt noRating $diagTraktNoRating failed $diagTraktFailed noId $diagTraktNoId")
     }
 
-    private fun fetchNow(item: TmdbItem, allowOmdb: Boolean): TmdbItem {
+    private fun fetchNow(item: TmdbItem, allowOmdb: Boolean, force: Boolean = false): TmdbItem {
         var cur = item
         val now = System.currentTimeMillis()
-        val omdbDue = allowOmdb && now - cur.omdbFetchedAt >= OMDB_TTL_MS && OmdbRatings.keySet() && !omdbLimitReachedToday() && !recentlyFailed(cur, "omdb")
-        val traktDue = now - cur.traktFetchedAt >= TRAKT_TTL_MS && TraktRatings.clientIdSet() && !recentlyFailed(cur, "trakt")
+        val omdbDue = allowOmdb && (force || (now - cur.omdbFetchedAt >= OMDB_TTL_MS && !recentlyFailed(cur, "omdb"))) && OmdbRatings.keySet() && !omdbLimitReachedToday()
+        val traktDue = (force || (now - cur.traktFetchedAt >= TRAKT_TTL_MS && !recentlyFailed(cur, "trakt"))) && TraktRatings.clientIdSet()
         if (!omdbDue && !traktDue) return cur
         var imdbId = cur.imdbId
         if (imdbId.isBlank()) {
@@ -158,15 +158,13 @@ object Ratings {
             imdbId = resolved
             cur = cur.copy(imdbId = resolved)
         }
-        if (omdbDue) cur = fetchOmdb(cur, imdbId)
-        if (now - cur.traktFetchedAt >= TRAKT_TTL_MS && TraktRatings.clientIdSet() && !recentlyFailed(cur, "trakt")) {
-            cur = fetchTrakt(cur, imdbId)
-        }
+        if (omdbDue) cur = fetchOmdb(cur, imdbId, force)
+        if (traktDue) cur = fetchTrakt(cur, imdbId, force)
         return cur
     }
 
-    private fun fetchOmdb(item: TmdbItem, imdbId: String): TmdbItem {
-        if (recentlyFailed(item, "omdb")) return item
+    private fun fetchOmdb(item: TmdbItem, imdbId: String, force: Boolean = false): TmdbItem {
+        if (!force && recentlyFailed(item, "omdb")) return item
         if (omdbLimitReachedToday()) return item
         return when (val outcome = OmdbRatings.fetchRatings(imdbId)) {
             is OmdbRatings.OmdbFetch.Found -> {
@@ -194,8 +192,8 @@ object Ratings {
         }
     }
 
-    private fun fetchTrakt(item: TmdbItem, imdbId: String): TmdbItem {
-        if (recentlyFailed(item, "trakt")) return item
+    private fun fetchTrakt(item: TmdbItem, imdbId: String, force: Boolean = false): TmdbItem {
+        if (!force && recentlyFailed(item, "trakt")) return item
         return when (val outcome = TraktRatings.fetchRatings(item, imdbId)) {
             is TraktRatings.TraktFetch.Found -> {
                 val result = outcome.result

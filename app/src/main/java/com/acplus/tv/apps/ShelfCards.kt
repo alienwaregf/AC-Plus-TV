@@ -267,7 +267,7 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
     // image fields the system preview channel already provides.
     private fun pictureFor(show: ShelfCard, focused: Boolean): String? {
         if (!morphRow) return picture(show)
-        val art = TmdbAfuseArt.cached(show.title)
+        val art = TmdbAfuseArt.cached(show.pkg, show.title)
         if (art != null) {
             val tmdb = if (focused) art.backdropUrl else art.posterUrl
             if (tmdb != null) return tmdb
@@ -275,17 +275,12 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
         return if (focused) (show.imageUri ?: show.backdropUri) else (show.backdropUri ?: show.imageUri)
     }
 
-    // Kick off the TMDB fetch for one morph card's title. When the art
-    // arrives the card swaps from its AfuseKtV fallback to the TMDB image.
-    // AfuseKtV stores no TMDB id, so this normally resolves by exact-name
-    // search; a plain integer id is used directly only when a provider
-    // actually carries one (see tmdbIdColumn).
     private fun ensureTmdbArt(index: Int) {
         if (!morphRow) return
         if (index < 0 || index >= shows.size) return
         val show = shows[index]
-        if (TmdbAfuseArt.cached(show.title) != null) return
-        TmdbAfuseArt.artFor(show.title, show.tmdbId, show.mediaType, show.releaseYear) { art ->
+        if (TmdbAfuseArt.cached(show.pkg, show.title) != null) return
+        TmdbAfuseArt.artFor(show.pkg, show.title, show.tmdbId, show.mediaType, show.releaseYear) { art ->
             if (!morphRow) return@artFor
             val atIndex = shows.indexOfFirst { it.title == show.title }
             if (atIndex < 0 || atIndex >= cards.size) return@artFor
@@ -598,18 +593,26 @@ class ShelfCards(context: Context, private val actions: Actions) : FrameLayout(c
             c.imageUri?.let { keepUris.add(it) }
             c.backdropUri?.let { keepUris.add(it) }
             c.logoUri?.let { keepUris.add(it) }
-            TmdbAfuseArt.cached(c.title)?.posterUrl?.let { keepUris.add(it) }
-            TmdbAfuseArt.cached(c.title)?.backdropUrl?.let { keepUris.add(it) }
+            TmdbAfuseArt.cached(c.pkg, c.title)?.posterUrl?.let { keepUris.add(it) }
+            TmdbAfuseArt.cached(c.pkg, c.title)?.backdropUrl?.let { keepUris.add(it) }
         }
         posterFailedAt.keys.retainAll(keepUris)
         warmed.retainAll { it.substringBefore("|") in keepUris }
         morphRow = isMorphList(list)
-        // Prefetch the whole morph row's TMDB art in the background so
-        // cards far from the focus get their posters too, instead of only
-        // the ones near the focus. One title per second; cached and
-        // in-flight titles are skipped.
-        if (morphRow) {
-            TmdbAfuseArt.prefetch(list.map { TmdbAfuseArt.Quad(it.title, it.tmdbId, it.mediaType, it.releaseYear) })
+        // Refresh the whole morph row's TMDB art in the background on every
+        // Top Shelf entry while cached posters display immediately.
+        val rowPkg = list.firstOrNull()?.pkg
+        if (morphRow && !rowPkg.isNullOrBlank()) {
+            TmdbAfuseArt.prefetch(rowPkg, list.map { TmdbAfuseArt.Quad(it.title, it.tmdbId, it.mediaType, it.releaseYear) }) { title, art ->
+                if (!morphRow) return@prefetch
+                val atIndex = shows.indexOfFirst { it.title == title }
+                if (atIndex < 0 || atIndex >= cards.size) return@prefetch
+                if (art == null && TmdbAfuseArt.isAmbiguous(title)) {
+                    markStaticCard(atIndex)
+                } else if (art != null) {
+                    refreshTmdbCard(atIndex)
+                }
+            }
         }
         // Null morphAnim first, like retargetMorph: cancel() runs the old
         // animator's onAnimationEnd synchronously, which must see a null

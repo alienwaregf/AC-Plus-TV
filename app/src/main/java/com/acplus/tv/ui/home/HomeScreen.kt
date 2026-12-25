@@ -342,6 +342,9 @@ fun HomeScreen(
             shelfDataVersion++
         }
     }
+    LaunchedEffect(vm.resumed, Wallpapers.selectedId) {
+        if (vm.resumed && Wallpapers.isTrending()) TmdbTrending.refreshIfStale()
+    }
     LaunchedEffect(vm.resumed, YoutubeSubs.version, BilibiliSubs.version) {
         if (!vm.resumed) return@LaunchedEffect
         MusicNowPlaying.refreshSessions()
@@ -470,8 +473,8 @@ fun HomeScreen(
         runCatching { requester(app.key).requestFocus() }
     }
 
-    LaunchedEffect(vm.loaded, overlay) {
-        if (!vm.loaded || overlay != Overlay.None) return@LaunchedEffect
+    LaunchedEffect(vm.loaded, overlay, vm.screensaverVisible) {
+        if (!vm.loaded || overlay != Overlay.None || vm.screensaverVisible) return@LaunchedEffect
         withFrameNanos { }
         val wanted = focusAfterOverlay
         focusAfterOverlay = null

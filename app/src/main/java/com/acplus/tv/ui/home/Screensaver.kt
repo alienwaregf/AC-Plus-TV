@@ -100,7 +100,7 @@ fun Screensaver(visible: Boolean, apps: List<AppEntry>, now: LocalDateTime, skip
         }
         if (showMusicSaver && hasMusicSession) {
             LaunchedEffect(Unit) { LiveFilm.onHome?.letDecoderGo() }
-            MusicScreensaver(now = now)
+            MusicScreensaver(now = now, active = visible)
             return@AnimatedVisibility
         }
         val held = remember { mutableStateOf(carry) }

@@ -75,6 +75,7 @@ object MusicScreensaverState {
 @Composable
 internal fun MusicScreensaver(
     now: LocalDateTime,
+    active: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val state = MusicNowPlaying.nowPlaying ?: return
@@ -87,12 +88,13 @@ internal fun MusicScreensaver(
     val favRequester = remember { FocusRequester() }
     val seekRequester = remember { FocusRequester() }
 
-    DisposableEffect(Unit) {
-        MusicScreensaverState.active = true
+    DisposableEffect(active) {
+        MusicScreensaverState.active = active
         onDispose { MusicScreensaverState.active = false }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         delay(80L)
         runCatching { playPauseRequester.requestFocus() }
     }

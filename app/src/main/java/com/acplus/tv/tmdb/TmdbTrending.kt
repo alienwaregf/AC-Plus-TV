@@ -89,8 +89,6 @@ object TmdbTrending {
     private const val TAG = "TmdbTrending"
     private const val LAUNCHER_PREFS = "launcher_settings"
     const val KEY_TMDB_KEY = "tmdb_key"
-    private const val TTL_MS = 30 * 60_000L
-    private const val RETRY_MS = 3 * 60 * 1000L
     private const val MAX_ITEMS = 20
     private val IMAGE_BASE: String get() = TmdbUtil.imageBase("original")
     private val PROVIDER_BASE: String get() = TmdbUtil.providerBase()
@@ -163,13 +161,9 @@ object TmdbTrending {
         }
     }
 
-    private fun cachedFetchedAt(): Long =
-        readTrendingCache()?.optLong("fetched_at", 0) ?: 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
     private var loadedLang = ""
-    private var lastAttempt = 0L
-    private var failed = false
     @Volatile
     private var tmdbBlockedUntil = 0L
 
@@ -182,7 +176,6 @@ object TmdbTrending {
         if (started) {
             if (loadedLang.isNotEmpty() && loadedLang != wantLang) {
                 loadedLang = wantLang
-                lastAttempt = 0L
                 refresh(langChanged = true)
             }
             return
@@ -207,27 +200,9 @@ object TmdbTrending {
             }
         }
         val cachedLang = cachedRoot?.optString("tmdb_lang", "") ?: ""
-        val fetchedAt = cachedRoot?.optLong("fetched_at", 0) ?: 0L
         val chinaMode = AerialSettings.isChinaMode
-        val needsRefresh = if (chinaMode) {
-            items.isEmpty() || !isCacheFresh(fetchedAt)
-        } else {
-            cachedLang != wantLang || !isCacheFresh(fetchedAt)
-        }
-        if (keySet() && needsRefresh) {
+        if (keySet()) {
             refresh(langChanged = !chinaMode && cachedLang.isNotEmpty() && cachedLang != wantLang)
-        } else if (!chinaMode && keySet() && items.any { it.logoUrl.isBlank() || !it.providersFetched || !it.trailerChecked }) {
-            scope.launch {
-                val original = items
-                val updated = withContext(Dispatchers.IO) { backfillDetails(original) }
-                if (updated !== original && items == original) {
-                    items = updated
-                    writeTrendingCache(null, itemsToJson(updated))
-                }
-                prefetch(items)
-            }
-        } else if (keySet() && items.isNotEmpty()) {
-            prefetch(items)
         }
     }
 
@@ -258,64 +233,31 @@ object TmdbTrending {
         }
     }
 
-    private fun latestDoubanSlotMs(nowMs: Long = System.currentTimeMillis()): Long {
-        val cal = java.util.Calendar.getInstance()
-        cal.timeInMillis = nowMs
-        cal.set(java.util.Calendar.HOUR_OF_DAY, (cal.get(java.util.Calendar.HOUR_OF_DAY) / 6) * 6)
-        cal.set(java.util.Calendar.MINUTE, 0)
-        cal.set(java.util.Calendar.SECOND, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
-    }
-
-    private fun isCacheFresh(fetchedAt: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
-        if (AerialSettings.isChinaMode) {
-            fetchedAt >= latestDoubanSlotMs(nowMs)
-        } else {
-            nowMs - fetchedAt < TTL_MS
-        }
-
     fun refreshIfStale() {
         if (!started) return
         val wantLang = AerialSettings.tmdbLanguage.tmdbTag
-        if (!AerialSettings.isChinaMode && loadedLang.isNotEmpty() && loadedLang != wantLang) {
-            loadedLang = wantLang
-            lastAttempt = 0L
-            refresh(langChanged = true)
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (items.isNotEmpty() && isCacheFresh(cachedFetchedAt(), now)) {
-            refreshRatingsStale(allowOmdb = false)
-            return
-        }
-        if (failed && now - lastAttempt < RETRY_MS) {
-            refreshRatingsStale(allowOmdb = false)
-            return
-        }
-        refresh()
+        val langChanged = !AerialSettings.isChinaMode && loadedLang.isNotEmpty() && loadedLang != wantLang
+        if (langChanged) loadedLang = wantLang
+        refresh(langChanged = langChanged)
     }
 
-    private fun refreshRatingsStale(allowOmdb: Boolean) {
+    private fun refreshRatingsStale(allowOmdb: Boolean, force: Boolean = false) {
         if (AerialSettings.isChinaMode) return
         if (!trendingGateOpen()) return
         val list = items
         if (list.isEmpty()) return
-        scope.launch { Ratings.refreshAll(list, allowOmdb) }
+        scope.launch { Ratings.refreshAll(list, allowOmdb, force) }
     }
 
     fun refreshClockTick() {
         if (!started) return
-        if (AerialSettings.isChinaMode && items.isNotEmpty() && isCacheFresh(cachedFetchedAt())) return
-        refresh(fromTick = true)
+        refresh()
     }
 
     fun setKey(key: String) {
         if (!::launcherPrefs.isInitialized) return
         val k = key.trim()
         launcherPrefs.edit { if (k.isEmpty()) remove(KEY_TMDB_KEY) else putString(KEY_TMDB_KEY, k) }
-        lastAttempt = 0L
-        failed = false
         if (k.isEmpty()) {
             clearAllCache()
         } else {
@@ -396,8 +338,6 @@ object TmdbTrending {
         com.acplus.tv.ui.home.HeroPosters.trimMemory()
         com.acplus.tv.ui.home.TitleLogos.trimMemory()
         com.acplus.tv.ui.home.ProviderLogos.trimMemory()
-        lastAttempt = 0L
-        failed = false
         currentIndex = 0
         items = emptyList()
         if (forceRefresh) {
@@ -408,8 +348,7 @@ object TmdbTrending {
         val cachedRoot = readTrendingCache()
         val cached = cachedRoot?.optString("items_json", "")?.takeIf { it.isNotEmpty() }
         items = if (!cached.isNullOrEmpty()) parseItemsJson(cached) else emptyList()
-        val fetchedAt = cachedRoot?.optLong("fetched_at", 0) ?: 0L
-        if (keySet() && (items.isEmpty() || !isCacheFresh(fetchedAt))) {
+        if (keySet()) {
             refresh()
         }
     }
@@ -478,14 +417,14 @@ object TmdbTrending {
         return TopShelfContent.launchCard(context, intent)
     }
 
-    private fun refresh(fromTick: Boolean = false, langChanged: Boolean = false) {
+    private fun refresh(langChanged: Boolean = false) {
         if (!::launcherPrefs.isInitialized) return
         if (!trendingGateOpen()) return
         val chinaMode = AerialSettings.isChinaMode
         val key = if (chinaMode) "" else launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().trim()
         if (!chinaMode && key.isEmpty()) return
         if (!chinaMode && tmdbBlocked()) return
-        lastAttempt = System.currentTimeMillis()
+        if (!langChanged && job?.isActive == true) return
         job?.cancel()
         job = scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -525,11 +464,9 @@ object TmdbTrending {
                 }.onFailure { if (it is CancellationException) throw it }
             }
             result.onFailure { e ->
-                failed = true
                 Log.w(TAG, "trending fetch failed", e)
             }
             result.onSuccess { fetched ->
-                failed = false
                 val merged = if (chinaMode) {
                     val freshKeys = fetched.mapTo(HashSet()) { it.mediaType + ":" + it.id }
                     val retainedOld = items.filter { (it.mediaType + ":" + it.id) !in freshKeys }
@@ -562,7 +499,7 @@ object TmdbTrending {
                     writeTrendingCache(System.currentTimeMillis(), itemsToJson(merged))
                     prefetch(merged)
                 }
-                refreshRatingsStale(allowOmdb = fromTick)
+                refreshRatingsStale(allowOmdb = true, force = true)
             }
         }
     }
@@ -829,38 +766,6 @@ object TmdbTrending {
         return best.entries
             .sortedWith(compareBy({ it.value.second }, { it.key }))
             .map { it.value.first }
-    }
-
-    private suspend fun backfillDetails(list: List<TmdbItem>): List<TmdbItem> {
-        if (AerialSettings.isChinaMode) return list
-        if (!trendingGateOpen()) return list
-        val key = launcherPrefs.getString(KEY_TMDB_KEY, "").orEmpty().trim()
-        if (key.isEmpty()) return list
-        var changed = false
-        val out = list.mapIndexed { index, item ->
-            currentCoroutineContext().ensureActive()
-            if (index > 0) delay(1000)
-            var cur = item
-            if (cur.logoUrl.isBlank() || !cur.providersFetched || !cur.trailerChecked || !cur.customBackdrop) {
-                val details = fetchDetails(key, cur)
-                if (details.fetched) {
-                    var next = cur
-                    if (details.backdrop.isNotBlank()) next = next.copy(backdropUrl = details.backdrop, customBackdrop = true)
-                    if (next.logoUrl.isBlank() && details.logo.isNotBlank()) next = next.copy(logoUrl = details.logo)
-                    if (!next.providersFetched && details.providers != null) {
-                        next = next.copy(providerUrls = details.providers, providersFetched = true)
-                    }
-                    if (!next.trailerChecked) next = next.copy(trailerKey = details.trailerKey, trailerChecked = true)
-                    if (next.genres.isBlank() && details.genres.isNotBlank()) next = next.copy(genres = details.genres)
-                    if (next != cur) {
-                        changed = true
-                        cur = next
-                    }
-                }
-            }
-            cur
-        }
-        return if (changed) out else list
     }
 
     private fun parseTrending(root: JSONObject): List<TmdbItem> {

@@ -77,13 +77,10 @@ object TmdbAfuseArt {
     // the API returns language-less backdrops again (pickBackdrop only
     // accepts those). Every entry cached under v5 has backdrop=null and
     // must be dropped and re-fetched.
-    private const val CACHE_VERSION = 6
-    // How long a cached title -> art mapping is trusted: until local
-    // midnight (user, 2026-12-06; was 7 days, user 2026-12-01). After
-    // that the title is re-searched so a poster added to TMDB later is
-    // picked up and the pick is re-rolled. The downloaded image files
-    // have their own 0/6/12/18 freshness rule; this is the address
-    // mapping, not the image.
+    // Cache version 7: per-app LRU cache capped at 30 entries (newest evicts oldest),
+    // no time-based expiry; every Top Shelf visit shows cache immediately and refreshes in background.
+    private const val CACHE_VERSION = 7
+    private const val MAX_ENTRIES_PER_APP = 30
     private val POSTER_BASE: String get() = TmdbUtil.imageBase("w500")
     private val BACKDROP_BASE: String get() = TmdbUtil.imageBase("w780")
 
@@ -93,90 +90,57 @@ object TmdbAfuseArt {
     private lateinit var cacheFile: java.io.File
     private var started = false
 
-    // title (normalized) -> art. In-memory copy of the persisted map.
-    private val cache = HashMap<String, AfuseArt>()
-    // Whether a cached entry is too old to trust: no fetch time (saved
-    // under an older cache version) or fetched on an earlier day. The
-    // cache expires at local midnight (user, 2026-12-06): whatever time
-    // of day an entry was fetched, it is re-fetched once the day rolls
-    // over, so posters and backdrops can change daily.
-    private fun isExpired(art: AfuseArt): Boolean {
-        if (art.at <= 0L) return true
-        val tz = java.util.TimeZone.getDefault()
-        val dayMs = 24L * 60 * 60 * 1000
-        val now = System.currentTimeMillis()
-        val fetchDay = (art.at + tz.getOffset(art.at)) / dayMs
-        val today = (now + tz.getOffset(now)) / dayMs
-        return fetchDay != today
+    // pkg -> ordered (oldest -> newest) map of normalized title -> art, capped at MAX_ENTRIES_PER_APP.
+    private val appCaches = HashMap<String, LinkedHashMap<String, AfuseArt>>()
+
+    private fun putCached(pkg: String, k: String, art: AfuseArt) {
+        val map = appCaches.getOrPut(pkg) { LinkedHashMap(MAX_ENTRIES_PER_APP + 2) }
+        map.remove(k)
+        map[k] = art
+        while (map.size > MAX_ENTRIES_PER_APP) {
+            val it = map.entries.iterator()
+            if (it.hasNext()) {
+                it.next()
+                it.remove()
+            } else break
+        }
     }
-    // The cached art for a key, or null when there is none or it has
-    // expired (expired entries are dropped so the next read re-fetches).
-    private fun fresh(k: String): AfuseArt? {
-        val art = cache[k] ?: return null
-        if (!isExpired(art)) return art
-        cache.remove(k)
-        return null
-    }
-    // Titles with a fetch already in flight, so the same title is not
+
+    // Titles with a fetch already in flight ("pkg|title"), so the same title is not
     // searched twice while the first request is still running.
     private val inFlight = HashSet<String>()
-    // Attempts used this refresh cycle per title (user, 2026-12-01:
-    // retry once, then wait for the next refresh). Cleared when a new
-    // cycle starts (every 30 minutes). A fetch in flight counts once no matter how
-    // many callers wait on it. Empty results are NOT cached, so this
-    // in-memory per-cycle cap is the only thing stopping the retry
-    // storm; it is not a cache and holds nothing past the cycle.
-    private const val MAX_ATTEMPTS_PER_CYCLE = 2
-    // The per-cycle cap resets on a time window, not when the row content
-    // changes: switching back and forth between two rows used to hand
-    // every failed title its attempts back on each switch.
-    private const val CYCLE_WINDOW_MS = 30 * 60_000L
-    private val attemptsThisCycle = HashMap<String, Int>()
-    // When the per-cycle cap was last reset (epoch millis). A row re-set
-    // with the same titles (user switched rows and came back) is not a
-    // new cycle, so it must not reset the cap; only the time window does.
-    private var lastCycleResetAt = 0L
     // Titles whose search found two or more works sharing one exact
     // title with no unique year match: genuinely ambiguous, so no art
-    // is fetched and the card stays on AfuseKtV's own still. In-memory
-    // only (empty results are not cached); cleared each refresh cycle
-    // so the next cycle re-determines it.
+    // is fetched and the card stays on the app's own still. Cleared on
+    // each Top Shelf entry so the next visit re-determines it.
     private val ambiguous: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     fun isAmbiguous(title: String): Boolean = key(title) in ambiguous
     // Callbacks waiting on a title that is currently being fetched.
     private val waiters = HashMap<String, MutableList<(AfuseArt?) -> Unit>>()
-    // The background row prefetch, cancelled when a new row is set.
+    // The background row refresh, cancelled when a new row is set.
     private var prefetchJob: Job? = null
 
-    // Prefetch TMDB art for a whole row in the background, one title per
-    // second, so every card eventually gets its poster/backdrop without
-    // the user having to scroll to it. Titles already cached or already
-    // being fetched are skipped. Each fetch still goes through artFor,
-    // so the normal dedup and cache apply; a card that comes into view
-    // while its art is in flight is picked up by ensureTmdbArt's waiter
-    // and swaps in when the fetch completes.
-    fun prefetch(titles: List<Quad<String, Int, String?, Int>>) {
+    // Refresh TMDB art for a whole row in the background on every Top Shelf entry,
+    // one title per second, while cached art displays immediately.
+    fun prefetch(
+        pkg: String,
+        titles: List<Quad<String, Int, String?, Int>>,
+        onUpdated: (String, AfuseArt?) -> Unit = { _, _ -> },
+    ) {
         prefetchJob?.cancel()
-        if (titles.isEmpty()) return
-        // New refresh cycle on a time window, not on content change: the
-        // same row re-set (user switched rows and came back) must not
-        // hand every failed title its attempts back, or the 2-attempt
-        // cap is reset on every row switch. Ambiguity is re-determined
-        // with the same cycle.
-        val now = System.currentTimeMillis()
-        if (now - lastCycleResetAt > CYCLE_WINDOW_MS) {
-            attemptsThisCycle.clear()
-            ambiguous.clear()
-            lastCycleResetAt = now
-        }
+        if (pkg.isBlank() || titles.isEmpty()) return
+        ambiguous.clear()
         prefetchJob = scope.launch {
-            for ((title, tmdbId, mediaType, releaseYear) in titles) {
+            for ((index, entry) in titles.withIndex()) {
+                val (title, tmdbId, mediaType, releaseYear) = entry
                 val k = key(title)
                 if (k.isBlank()) continue
-                if (fresh(k) != null || inFlight.contains(k)) continue
-                if ((attemptsThisCycle[k] ?: 0) >= MAX_ATTEMPTS_PER_CYCLE) continue
-                artFor(title, tmdbId, mediaType, releaseYear) {}
-                delay(1000)
+                if (TmdbTrending.tmdbBlocked()) break
+                if (index > 0) delay(1000)
+                if (TmdbTrending.tmdbBlocked()) break
+                artFor(pkg, title, tmdbId, mediaType, releaseYear, forceRefresh = true) { art ->
+                    onUpdated(title, art)
+                }
             }
         }
     }
@@ -188,25 +152,29 @@ object TmdbAfuseArt {
         if (started) return
         started = true
         cacheFile = java.io.File(context.applicationContext.cacheDir, CACHE_FILE)
-        // A pick-logic change invalidates art cached under the old rules.
         runCatching {
             val root = JSONObject(cacheFile.readText(Charsets.UTF_8))
             if (root.optInt("version", 0) != CACHE_VERSION) {
                 cacheFile.delete()
                 return
             }
-            val arr = root.optJSONArray("art") ?: return@runCatching
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val title = obj.optString("title", "")
-                if (title.isBlank()) continue
-                val art = AfuseArt(
-                    posterUrl = obj.optString("poster", "").takeIf { it.isNotBlank() },
-                    backdropUrl = obj.optString("backdrop", "").takeIf { it.isNotBlank() },
-                    at = obj.optLong("at", 0L),
-                )
-                if (isExpired(art)) continue
-                cache[title] = art
+            val apps = root.optJSONObject("apps") ?: return@runCatching
+            val pkgIter = apps.keys()
+            while (pkgIter.hasNext()) {
+                val pkg = pkgIter.next()
+                val arr = apps.optJSONArray(pkg) ?: continue
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val title = obj.optString("title", "")
+                    if (title.isBlank()) continue
+                    val art = AfuseArt(
+                        posterUrl = obj.optString("poster", "").takeIf { it.isNotBlank() },
+                        backdropUrl = obj.optString("backdrop", "").takeIf { it.isNotBlank() },
+                        at = obj.optLong("at", 0L),
+                    )
+                    if (art.posterUrl == null && art.backdropUrl == null) continue
+                    putCached(pkg, title, art)
+                }
             }
         }.onFailure { Log.w(TAG, "cached art unreadable", it) }
     }
@@ -219,20 +187,23 @@ object TmdbAfuseArt {
 
     private fun persist() {
         if (!started) return
-        val arr = JSONArray()
-        for ((title, art) in cache) {
-            if (isExpired(art)) continue
-            if (art.posterUrl == null && art.backdropUrl == null) continue
-            arr.put(JSONObject().apply {
-                put("title", title)
-                put("poster", art.posterUrl ?: "")
-                put("backdrop", art.backdropUrl ?: "")
-                put("at", art.at)
-            })
+        val appsJson = JSONObject()
+        for ((pkg, map) in appCaches) {
+            val arr = JSONArray()
+            for ((title, art) in map) {
+                if (art.posterUrl == null && art.backdropUrl == null) continue
+                arr.put(JSONObject().apply {
+                    put("title", title)
+                    put("poster", art.posterUrl ?: "")
+                    put("backdrop", art.backdropUrl ?: "")
+                    put("at", art.at)
+                })
+            }
+            if (arr.length() > 0) appsJson.put(pkg, arr)
         }
         val payload = JSONObject().apply {
             put("version", CACHE_VERSION)
-            put("art", arr)
+            put("apps", appsJson)
         }.toString()
         scope.launch(persistDispatcher) {
             synchronized(persistLock) {
@@ -246,62 +217,55 @@ object TmdbAfuseArt {
         }
     }
 
-    // Synchronous cache read (may be null when nothing was fetched yet,
-    // or when the cached entry is from an earlier day).
-    fun cached(title: String): AfuseArt? {
+    // Synchronous cache read for instant Top Shelf display.
+    fun cached(pkg: String, title: String): AfuseArt? {
         if (TmdbTrending.tmdbApiKey().isBlank()) return null
-        return fresh(key(title))
+        return appCaches[pkg]?.get(key(title))
     }
 
     // Fetch the art for a title. Calls back on the main thread with the art
-    // (null when the title could not be resolved). A cached title answers
-    // immediately; otherwise the search + details run once, spaced 1/sec.
-    // When the preview program already carries a TMDB id (tmdbId > 0) the
-    // search is skipped and the details call goes straight to that id, so
-    // it costs one API call instead of two. mediaType ("movie"/"tv", from
-    // the channel URI) narrows the search to that type when known.
-    fun artFor(title: String, tmdbId: Int = 0, mediaType: String? = null, releaseYear: Int = 0, onResult: (AfuseArt?) -> Unit) {
+    // (null when the title could not be resolved).
+    fun artFor(
+        pkg: String,
+        title: String,
+        tmdbId: Int = 0,
+        mediaType: String? = null,
+        releaseYear: Int = 0,
+        forceRefresh: Boolean = false,
+        onResult: (AfuseArt?) -> Unit,
+    ) {
         val k = key(title)
-        if (k.isBlank()) {
+        if (pkg.isBlank() || k.isBlank()) {
             onResult(null)
             return
         }
-        // The key was cleared (user turned TMDB off): do not serve the
-        // cached mapping either, or the cards keep showing TMDB art for
-        // until the next midnight after the key is gone. The cache file itself is
-        // kept, so re-entering the key restores the cached art.
         if (TmdbTrending.tmdbApiKey().isBlank()) {
             onResult(null)
             return
         }
-        fresh(k)?.let {
-            onResult(it)
-            return
+        if (!forceRefresh) {
+            cached(pkg, k)?.let {
+                onResult(it)
+                return
+            }
         }
-        // No endless retry (user, 2026-12-01): a title that fails gets
-        // one retry, then no more attempts until the next refresh. A 429
-        // backoff does not consume an attempt, because no call was made.
         if (TmdbTrending.tmdbBlocked()) {
             onResult(null)
             return
         }
-        if ((attemptsThisCycle[k] ?: 0) >= MAX_ATTEMPTS_PER_CYCLE) {
-            onResult(null)
-            return
-        }
-        Log.d(TAG, "artFor title=$k tmdbId=$tmdbId mediaType=$mediaType releaseYear=$releaseYear")
-        waiters.getOrPut(k) { ArrayList() }.add(onResult)
-        if (!inFlight.add(k)) return
-        attemptsThisCycle[k] = (attemptsThisCycle[k] ?: 0) + 1
+        val flightKey = "$pkg|$k"
+        Log.d(TAG, "artFor pkg=$pkg title=$k tmdbId=$tmdbId mediaType=$mediaType releaseYear=$releaseYear force=$forceRefresh")
+        waiters.getOrPut(flightKey) { ArrayList() }.add(onResult)
+        if (!inFlight.add(flightKey)) return
         scope.launch {
             val art = withContext(Dispatchers.IO) { fetchArt(k, tmdbId, mediaType, releaseYear) }
-            Log.d(TAG, "artFor done title=$k tmdbId=$tmdbId poster=${art?.posterUrl} backdrop=${art?.backdropUrl}")
+            Log.d(TAG, "artFor done pkg=$pkg title=$k tmdbId=$tmdbId poster=${art?.posterUrl} backdrop=${art?.backdropUrl}")
             if (art != null) {
-                cache[k] = art.copy(at = System.currentTimeMillis())
+                putCached(pkg, k, art.copy(at = System.currentTimeMillis()))
                 persist()
             }
-            inFlight.remove(k)
-            val pending = waiters.remove(k) ?: emptyList()
+            inFlight.remove(flightKey)
+            val pending = waiters.remove(flightKey) ?: emptyList()
             for (cb in pending) cb(art)
         }
     }
