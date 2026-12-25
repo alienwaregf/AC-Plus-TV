@@ -613,6 +613,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         volume = SystemProbe.volume(context)
     }
 
+    fun noteHomeLocked(): Boolean {
+        if (!AerialSettings.homeLocked) return false
+        notify(context.getString(R.string.home_locked_notice), Glyph.Shield)
+        return true
+    }
+
     fun whenUnlocked(action: () -> Unit) {
         if (!AerialSettings.locked) action()
         else overlay = Overlay.Pin(PinMode.Unlock) { overlay = Overlay.None; action() }

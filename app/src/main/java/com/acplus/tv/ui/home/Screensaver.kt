@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.acplus.tv.MainActivity
+import com.acplus.tv.music.MusicNowPlaying
+import com.acplus.tv.music.MusicScreensaver
 import com.acplus.tv.system.SystemScreensaver
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -86,6 +88,21 @@ fun Screensaver(visible: Boolean, apps: List<AppEntry>, now: LocalDateTime, skip
         exit = fadeOut(tween(220, easing = Motion.EaseOut)),
         modifier = Modifier.fillMaxSize(),
     ) {
+        val rawMusicPlaying = MusicNowPlaying.activePackage != null && MusicNowPlaying.nowPlaying?.isPlaying == true
+        val hasMusicSession = MusicNowPlaying.activePackage != null && MusicNowPlaying.nowPlaying != null
+        var showMusicSaver by remember { mutableStateOf(rawMusicPlaying) }
+        LaunchedEffect(rawMusicPlaying, hasMusicSession) {
+            if (rawMusicPlaying) {
+                showMusicSaver = true
+            } else if (!hasMusicSession) {
+                showMusicSaver = false
+            }
+        }
+        if (showMusicSaver && hasMusicSession) {
+            LaunchedEffect(Unit) { LiveFilm.onHome?.letDecoderGo() }
+            MusicScreensaver(now = now)
+            return@AnimatedVisibility
+        }
         val held = remember { mutableStateOf(carry) }
         if (visible) held.value = carry
         when (val carried = held.value) {

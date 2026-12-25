@@ -346,11 +346,11 @@
 <section data-tab="more" hidden>
   <h2>地区模式</h2>
   <div class="list" id="regionMode" role="radiogroup" aria-label="地区模式">
-    <button class="item" role="radio" data-region="global"><span class="txt"><span>🌍 国际版</span><span class="sub">TMDB 资深影迷 + YouTube 预告片 + 海外应用市场</span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
-    <button class="item" role="radio" data-region="china"><span class="txt"><span>🇨🇳 中国大陆版</span><span class="sub">数据来源：豆瓣 + 哔哩哔哩，画质可能略低于国际版</span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+    <button class="item" role="radio" data-region="global"><span class="txt"><span>🌍 标准版</span><span class="sub">部分功能依赖网络</span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+    <button class="item" role="radio" data-region="china"><span class="txt"><span>🇨🇳 遥遥领先版</span><span class="sub">高速实用，遥遥领先！</span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
   </div>
   <div id="chinaModeBox" hidden>
-    <p class="foot">中国大陆版全程国内直连，无需填写 TMDB / OMDb / Trakt Key，应用市场自动切换为当贝市场、沙发管家、小草助手（海信电视自动下载海信版）。</p>
+    <p class="foot">遥遥领先版全程国内直连，无需填写 TMDB / OMDb / Trakt Key，应用市场自动切换为当贝市场、沙发管家、小草助手（海信电视自动下载海信版）。</p>
     <h2>预告片画质增强（可选）</h2>
     <div class="list">
       <div class="item">
@@ -2122,7 +2122,7 @@ function renderWeatherExtra() {
 document.querySelectorAll('#regionMode button').forEach(b => b.onclick = async () => {
   try {
     take(await api('api/region', { mode: b.dataset.region }));
-    toast(b.dataset.region === 'china' ? '已切换至中国大陆版' : '已切换至国际版');
+    toast(b.dataset.region === 'china' ? '已切换至遥遥领先版' : '已切换至标准版');
   } catch (err) { toast(t('toast_set_fail')); }
 });
 let biliPollTimer = null;

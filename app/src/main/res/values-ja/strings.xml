@@ -142,7 +142,6 @@
     <string name="ss_aerial_keeps">直近 %2$d 本の空撮映像を保存（最大 %1$s）。毎日新しい映像が追加されます。再生中に右キーで次へ、左キーで前へ戻ります。</string>
     <string name="st_focus_style">フォーカススタイル</string>
     <string name="st_home_layout">ホーム画面</string>
-    <string name="st_layout">レイアウト</string>
     <string name="st_clock">時計</string>
     <string name="st_clock_left">左上</string>
     <string name="st_clock_right">右上</string>
@@ -162,9 +161,6 @@
     <string name="st_names_hint">Apple TV のように選択中のアプリ名のみ表示するか、すべてのアプリ名を表示します。</string>
     <string name="ss_kind">スタイル</string>
     <string name="wp_weather_city">地域</string>
-    <string name="st_home_standard">2 行</string>
-    <string name="st_home_one_row">1 行</string>
-    <string name="st_home_layout_hint">「1 行」は下部に 1 列だけ配置して壁紙を広く見せます。「2 行」は 2 列目の上部も表示します。</string>
     <string name="st_hero">シネフィル</string>
     <string name="hero_movie">映画</string>
     <string name="hero_tv">ドラマ</string>
@@ -186,6 +182,9 @@
     <string name="st_off">オフ</string>
     <string name="st_hidden_apps">非表示のアプリ</string>
     <string name="st_hidden_apps_hint">ホームから隠したアプリをここから戻せます。ペアレンタル PIN がある場合は入力が必要です。</string>
+    <string name="st_home_lock">ホーム画面をロック</string>
+    <string name="st_home_lock_hint">オンにすると、アプリの長押しやメニューキーで整理メニューが開かず、誤操作による移動・非表示・アンインストールを防ぎます。ペアレンタル PIN 設定時はオフにする際に PIN が必要です。</string>
+    <string name="home_locked_notice">ホーム画面はロックされています。整理するにはパーソナライズで「ホーム画面をロック」をオフにしてください。</string>
     <string name="st_hidden_none">なし</string>
     <string name="st_hidden_count">%d</string>
     <string name="st_focus_high">ハイコントラスト</string>
@@ -334,6 +333,8 @@
     <string name="st_play_always">常に再生</string>
     <string name="st_play_hint">「静止時のみ」は操作しない状態が 10 秒続くと再生します。「常に再生」は最上段で常に動き続けます。</string>
     <string name="st_source_sound">入力音声</string>
+    <string name="st_wallpaper_sound">動画壁紙の音声</string>
+    <string name="st_wallpaper_sound_hint">カスタム動画壁紙や動画スクリーンセーバーの音声を再生します。音楽再生中は自動でミュートになります。</string>
     <string name="ss_show_time">時刻表示</string>
     <string name="ss_show_time_hint">スクリーンセーバー上に時刻を表示します。焼き付き防止のため少しずつ位置が移動します。</string>
 

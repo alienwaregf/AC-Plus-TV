@@ -787,6 +787,17 @@ class MainActivity : ComponentActivity() {
         val loneLift = event.action == KeyEvent.ACTION_UP && !event.isCanceled && event.keyCode !in keysDown
         if (event.action == KeyEvent.ACTION_DOWN) keysDown += event.keyCode else keysDown -= event.keyCode
         if (!vm.screensaverVisible && event.keyCode != swallowKeyUp) Sounds.onKey(event)
+        if (vm.screensaverVisible && com.acplus.tv.music.MusicScreensaverState.active) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER -> return super.dispatchKeyEvent(event)
+            }
+        }
         if (vm.screensaverVisible && vm.screensaverSkips.onKey(event)) return true
         if (vm.screensaverVisible && loneLift) {
             DiagLog.i("key ${KeyEvent.keyCodeToString(event.keyCode)} lifted with no press; ending the screensaver")

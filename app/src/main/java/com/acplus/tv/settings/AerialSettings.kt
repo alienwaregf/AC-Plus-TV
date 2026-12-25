@@ -115,9 +115,13 @@ object AerialSettings {
 
     var sourceSound by mutableStateOf(false); private set
 
+    var wallpaperSound by mutableStateOf(false); private set
+
     var bootApp by mutableStateOf<String?>(null); private set
 
-    var oneRowHome by mutableStateOf(true); private set
+    const val oneRowHome: Boolean = true
+
+    var homeLocked by mutableStateOf(false); private set
 
     private var chosenColumns by mutableIntStateOf(DEFAULT_HOME_COLUMNS)
 
@@ -195,11 +199,12 @@ object AerialSettings {
         bootSource = str("boot_source")
         cecSwitch = bool("cec_switch", false)
         sourceSound = bool("source_sound", false)
+        wallpaperSound = bool("wallpaper_sound", false)
         bootApp = str("boot_app")
         pinHash = str("pin_hash")
         pinSet = pinHash != null
         pinArrows = bool("pin_arrows", false)
-        oneRowHome = bool("one_row_home", true)
+        homeLocked = bool("home_locked", false)
         peekNextRow = bool("peek_next_row", true)
         chosenColumns = int("home_columns", DEFAULT_HOME_COLUMNS).takeIf { it in HOME_COLUMNS } ?: DEFAULT_HOME_COLUMNS
         clockRight = bool("clock_right", false)
@@ -277,6 +282,11 @@ object AerialSettings {
         save { putBoolean("source_sound", on) }
     }
 
+    fun chooseWallpaperSound(on: Boolean) {
+        wallpaperSound = on
+        save { putBoolean("wallpaper_sound", on) }
+    }
+
     fun chooseBootApp(pkg: String?) {
         bootApp = pkg
         bootSource = null
@@ -306,9 +316,9 @@ object AerialSettings {
     private fun hash(pin: String): String =
         MessageDigest.getInstance("SHA-256").digest("aerial:$pin".toByteArray()).joinToString("") { "%02x".format(it) }
 
-    fun chooseOneRowHome(on: Boolean) {
-        oneRowHome = on
-        save { putBoolean("one_row_home", on) }
+    fun chooseHomeLocked(on: Boolean) {
+        homeLocked = on
+        save { putBoolean("home_locked", on) }
     }
 
     fun chooseHomeColumns(columns: Int) {

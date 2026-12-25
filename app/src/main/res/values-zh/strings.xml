@@ -143,7 +143,6 @@
     <string name="ss_aerial_keeps">航拍会在电视上存最近 %2$d 部（最多占 %1$s），壁纸和屏保轮流放这几部，每天换一部新的；在屏保里按右键换新片，左键回到上一部。</string>
     <string name="st_focus_style">焦点样式</string>
     <string name="st_home_layout">主屏幕</string>
-    <string name="st_layout">布局</string>
     <string name="st_clock">时钟</string>
     <string name="st_clock_left">左上</string>
     <string name="st_clock_right">右上</string>
@@ -163,9 +162,6 @@
     <string name="st_names_hint">每个 App 下面都显示名称，或者像 Apple TV 一样只显示选中的。全部显示时，第一排的名称也显示在玻璃底板里。</string>
     <string name="ss_kind">类型</string>
     <string name="wp_weather_city">位置</string>
-    <string name="st_home_standard">双排</string>
-    <string name="st_home_one_row">单排</string>
-    <string name="st_home_layout_hint">单排：只显示第一排，放在屏幕下方，露出更多壁纸，比如家庭合照。双排：下面露出第二排。按下键看其余 App。</string>
     <string name="st_hero">资深影迷</string>
     <string name="hero_movie">电影</string>
     <string name="hero_tv">电视剧</string>
@@ -186,6 +182,9 @@
     <string name="st_off">关</string>
     <string name="st_hidden_apps">隐藏的 App</string>
     <string name="st_hidden_apps_hint">从主屏幕隐藏的 App 在这里，可以放回主屏幕。设了家长密码时要先输入密码。</string>
+    <string name="st_home_lock">锁定主屏幕</string>
+    <string name="st_home_lock_hint">开启后，长按 App 或按菜单键不再弹出整理菜单，App 不会被误移动、隐藏或卸载。设了家长密码时，关闭要输入密码。</string>
+    <string name="home_locked_notice">主屏幕已锁定。要整理 App，在个性化里关闭「锁定主屏幕」。</string>
     <string name="st_hidden_none">没有</string>
     <string name="st_hidden_count">%d 个</string>
     <string name="st_focus_high">高对比度</string>
@@ -335,6 +334,8 @@
     <string name="st_play_always">一直</string>
     <string name="st_play_hint">静止时：在第一排（双排时前两排）停 10 秒后播放，按键停下。一直：按键不停，背景压暗一点；再往下进入其余 App 时停下。</string>
     <string name="st_source_sound">信号源声音</string>
+    <string name="st_wallpaper_sound">动态壁纸声音</string>
+    <string name="st_wallpaper_sound_hint">播放自定义视频壁纸或视频屏保时输出声音，后台播放音乐时自动静音。</string>
     <string name="ss_show_time">时间</string>
     <string name="ss_show_time_hint">航拍屏保上的时间。时间和地名会不时挪一点位置，避免烧屏。</string>
 

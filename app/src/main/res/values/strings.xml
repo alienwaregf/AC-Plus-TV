@@ -143,7 +143,6 @@
     <string name="ss_aerial_keeps">AC+ keeps the last %2$d films on the TV (up to %1$s); wallpaper and screensaver play them in turn, with a new one each day. In the screensaver, right brings a new film, left goes back.</string>
     <string name="st_focus_style">Focus Style</string>
     <string name="st_home_layout">Home Screen</string>
-    <string name="st_layout">Layout</string>
     <string name="st_clock">Clock</string>
     <string name="st_clock_left">Top Left</string>
     <string name="st_clock_right">Top Right</string>
@@ -163,9 +162,6 @@
     <string name="st_names_hint">Names under every app, or only under the selected one, as on Apple TV. With every name shown, the top row\'s names sit on its glass plate too.</string>
     <string name="ss_kind">Style</string>
     <string name="wp_weather_city">Location</string>
-    <string name="st_home_standard">Two Rows</string>
-    <string name="st_home_one_row">One Row</string>
-    <string name="st_home_layout_hint">One Row puts only the top row on screen, low down, so more of the wallpaper shows, a family photo say. Two Rows shows the top of the second row too. Press down for the rest.</string>
     <string name="st_hero">Trending</string>
     <string name="hero_movie">Movie</string>
     <string name="hero_tv">TV Series</string>
@@ -187,6 +183,9 @@
     <string name="st_off">Off</string>
     <string name="st_hidden_apps">Hidden Apps</string>
     <string name="st_hidden_apps_hint">Apps hidden from Home are kept here, to put back. With a parental PIN set, it asks for the PIN first.</string>
+    <string name="st_home_lock">Lock Home</string>
+    <string name="st_home_lock_hint">When on, holding OK or pressing Menu on an app opens no menu, so apps can’t be moved, hidden or uninstalled by accident. With a parental PIN, turning it off asks for the PIN.</string>
+    <string name="home_locked_notice">Home is locked. To arrange apps, turn off Lock Home in Personalize.</string>
     <string name="st_hidden_none">None</string>
     <string name="st_hidden_count">%d</string>
     <string name="st_focus_high">High Contrast</string>
@@ -335,6 +334,8 @@
     <string name="st_play_always">Always</string>
     <string name="st_play_hint">When still: after 10 seconds on the top row (either row in two rows); a key stops it. Always: keys do not stop it, and it is shaded a little; it stops when you go further down to the apps.</string>
     <string name="st_source_sound">Source Sound</string>
+    <string name="st_wallpaper_sound">Live Wallpaper Sound</string>
+    <string name="st_wallpaper_sound_hint">Play audio from custom video wallpapers and video screensavers. Automatically muted during background music.</string>
     <string name="ss_show_time">Time</string>
     <string name="ss_show_time_hint">The time over the aerial screensaver. The time and place name move a little now and then, so nothing stays on the same pixels.</string>
 

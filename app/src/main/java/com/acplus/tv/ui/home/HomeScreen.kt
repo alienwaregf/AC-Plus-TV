@@ -410,9 +410,11 @@ fun HomeScreen(
         HomeVideo.onHome = homeVideo
         onDispose { if (HomeVideo.onHome === homeVideo) HomeVideo.onHome = null }
     }
+    val musicSaverActive = com.acplus.tv.music.MusicNowPlaying.activePackage != null &&
+        com.acplus.tv.music.MusicNowPlaying.nowPlaying?.isPlaying == true
     var filmFailed by remember(vm.screensaverVisible) { mutableStateOf(false) }
-    val filmSaverChosen = remember(vm.screensaverVisible) {
-        vm.screensaverVisible && saverCarriesWallpaper(appContext) &&
+    val filmSaverChosen = remember(vm.screensaverVisible, musicSaverActive) {
+        vm.screensaverVisible && !musicSaverActive && saverCarriesWallpaper(appContext) &&
             (filmCover.value > 0.5f || focusedRow == 0 && overlay == Overlay.None && moving == null)
     }
     val filmSaver = filmSaverChosen && !filmFailed
@@ -1204,7 +1206,7 @@ fun HomeScreen(
                             onLongPress = { bounds ->
                                 // The weather tile gets the same menu as a real app;
                                 // the rows that need a real package are hidden in AppMenu.
-                                if (moving == null) {
+                                if (moving == null && !vm.noteHomeLocked()) {
                                     focusAfterOverlay = app.key
                                     indexAfterOverlay = index
                                     vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero)
@@ -1398,7 +1400,9 @@ fun HomeScreen(
                 else if (app.key == STORE_TILE_KEY) vm.overlay = Overlay.QuickStore
                 else onLaunch(app, bounds)
             },
-            onLongPress = { app, bounds -> vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero, inFolder = openFolder) },
+            onLongPress = { app, bounds ->
+                if (!vm.noteHomeLocked()) vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero, inFolder = openFolder)
+            },
             movingKey = moving,
             onMove = { key, target -> vm.moveInFolder(key, target) },
             onEndMove = { vm.endMove() },
@@ -1500,6 +1504,11 @@ fun HomeScreen(
             onDismiss = { vm.overlay = Overlay.ControlCenter(CcPage.Main, focus = ControlCenterFocus.Personalize) },
             hiddenCount = vm.hiddenApps.size,
             onHiddenApps = { vm.whenUnlocked { vm.overlay = Overlay.HiddenApps } },
+            onHomeLock = { on ->
+                if (on == AerialSettings.homeLocked) Unit
+                else if (on) AerialSettings.chooseHomeLocked(true)
+                else vm.whenUnlocked { AerialSettings.chooseHomeLocked(false); vm.overlay = Overlay.Wallpaper() }
+            },
             onStartScreensaver = {
                 vm.overlay = Overlay.None
                 onStartScreensaver()

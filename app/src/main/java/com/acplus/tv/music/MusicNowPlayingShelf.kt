@@ -511,7 +511,7 @@ internal fun MusicNowPlayingShelf(
     }
 }
 
-private fun buildSubtitle(state: NowPlayingState): String = buildString {
+internal fun buildSubtitle(state: NowPlayingState): String = buildString {
     if (state.artist.isNotBlank()) append(state.artist)
     if (state.album.isNotBlank() && state.album != state.title) {
         if (isNotEmpty()) append(" · ")
@@ -520,7 +520,7 @@ private fun buildSubtitle(state: NowPlayingState): String = buildString {
 }
 
 @Composable
-private fun InteractiveProgressSection(
+internal fun InteractiveProgressSection(
     durationMs: Long,
     livePositionMs: Long,
     bands: FloatArray,
@@ -673,7 +673,7 @@ private fun InteractiveProgressSection(
 }
 
 @Composable
-private fun TransportControlRow(
+internal fun TransportControlRow(
     isPlaying: Boolean,
     supportsFavorite: Boolean,
     isFavorited: Boolean,
@@ -734,7 +734,7 @@ private fun TransportControlRow(
 }
 
 @Composable
-private fun SpinningVinylDisc(
+internal fun SpinningVinylDisc(
     artwork: android.graphics.Bitmap?,
     title: String,
     angleDeg: Float,
@@ -1070,7 +1070,7 @@ private fun TransportGlassButton(
 }
 
 @Composable
-private fun AudioSpectrumBars(
+internal fun AudioSpectrumBars(
     bands: FloatArray,
     frameTick: Int,
     accentColor: Color,
@@ -1104,7 +1104,7 @@ private fun AudioSpectrumBars(
 }
 
 @Composable
-private fun SyncedLyricsStage(
+internal fun SyncedLyricsStage(
     lyrics: List<LyricLine>,
     positionMs: Long,
     reducedMotion: Boolean,
@@ -1231,7 +1231,7 @@ private fun SyncedLyricsStage(
 }
 
 @Composable
-private fun LiveSingleLyricStage(
+internal fun LiveSingleLyricStage(
     line: String,
     modifier: Modifier = Modifier,
 ) {
@@ -1259,7 +1259,7 @@ private fun LiveSingleLyricStage(
     }
 }
 
-private fun formatTrackTime(ms: Long): String {
+internal fun formatTrackTime(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     val min = totalSec / 60L
     val sec = totalSec % 60L

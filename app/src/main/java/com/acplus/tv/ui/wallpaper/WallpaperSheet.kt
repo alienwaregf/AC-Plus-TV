@@ -119,6 +119,7 @@ fun WallpaperSheet(
     onDismiss: () -> Unit,
     hiddenCount: Int,
     onHiddenApps: () -> Unit,
+    onHomeLock: (on: Boolean) -> Unit,
     onStartScreensaver: () -> Unit,
     onPin: (on: Boolean) -> Unit,
     homeStatus: HomeStatus,
@@ -184,11 +185,18 @@ fun WallpaperSheet(
                         AerialSettings.sourceSound, AerialSettings::chooseSourceSound, first = true,
                     )
                 }
-                if (Wallpapers.isVideo()) Group { note ->
+                if (Wallpapers.moves()) Group { note ->
+                    if (Wallpapers.isVideo()) {
+                        Choices(
+                            R.string.st_play, stringResource(R.string.st_play_hint), note,
+                            listOf(false to R.string.st_play_still, true to R.string.st_play_always),
+                            AerialSettings.wallpaperAlwaysMoves, AerialSettings::chooseWallpaperAlwaysMoves, first = true,
+                        )
+                    }
                     Choices(
-                        R.string.st_play, stringResource(R.string.st_play_hint), note,
-                        listOf(false to R.string.st_play_still, true to R.string.st_play_always),
-                        AerialSettings.wallpaperAlwaysMoves, AerialSettings::chooseWallpaperAlwaysMoves, first = true,
+                        R.string.st_wallpaper_sound, stringResource(R.string.st_wallpaper_sound_hint), note,
+                        listOf(false to R.string.st_off, true to R.string.st_on),
+                        AerialSettings.wallpaperSound, AerialSettings::chooseWallpaperSound, first = !Wallpapers.isVideo(),
                     )
                 }
 
@@ -196,14 +204,9 @@ fun WallpaperSheet(
                 SectionTitle(R.string.st_home_layout)
                 Group { note ->
                     Choices(
-                        R.string.st_layout, stringResource(R.string.st_home_layout_hint), note,
-                        listOf(true to R.string.st_home_one_row, false to R.string.st_home_standard),
-                        AerialSettings.oneRowHome, AerialSettings::chooseOneRowHome, first = true,
-                    )
-                    if (AerialSettings.oneRowHome) Choices(
                         R.string.st_peek, stringResource(R.string.st_peek_hint), note,
                         listOf(true to R.string.st_peek_show, false to R.string.st_peek_hide),
-                        AerialSettings.peekNextRow, AerialSettings::choosePeekNextRow,
+                        AerialSettings.peekNextRow, AerialSettings::choosePeekNextRow, first = true,
                     )
                     Choices(
                         R.string.st_columns, stringResource(R.string.st_columns_hint), note,
@@ -228,6 +231,11 @@ fun WallpaperSheet(
                             focusRequester = hiddenAppsFocus,
                         )
                     }
+                    Choices(
+                        R.string.st_home_lock, stringResource(R.string.st_home_lock_hint), note,
+                        listOf(false to R.string.st_off, true to R.string.st_on),
+                        AerialSettings.homeLocked, onHomeLock,
+                    )
                 }
                 Spacer(Modifier.height(10.dp))
                 Group { note ->

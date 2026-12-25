@@ -142,7 +142,6 @@
     <string name="ss_aerial_keeps">최근 항공 영상 %2$d편을 저장합니다(최대 %1$s). 매일 새 영상이 추가되며, 오른쪽 키로 다음 영상, 왼쪽 키로 이전 영상으로 이동합니다.</string>
     <string name="st_focus_style">포커스 스타일</string>
     <string name="st_home_layout">홈 화면</string>
-    <string name="st_layout">레이아웃</string>
     <string name="st_clock">시계</string>
     <string name="st_clock_left">왼쪽 상단</string>
     <string name="st_clock_right">오른쪽 상단</string>
@@ -162,9 +161,6 @@
     <string name="st_names_hint">Apple TV처럼 선택된 앱 이름만 표시하거나 모든 앱 이름을 표시합니다.</string>
     <string name="ss_kind">스타일</string>
     <string name="wp_weather_city">지역</string>
-    <string name="st_home_standard">2줄</string>
-    <string name="st_home_one_row">1줄</string>
-    <string name="st_home_layout_hint">‘1줄’은 하단에 한 줄만 배치해 배경화면을 넓게 보여줍니다. ‘2줄’은 두 번째 줄 상단도 함께 표시합니다.</string>
     <string name="st_hero">시네필</string>
     <string name="hero_movie">영화</string>
     <string name="hero_tv">시리즈</string>
@@ -186,6 +182,9 @@
     <string name="st_off">끄기</string>
     <string name="st_hidden_apps">숨겨진 앱</string>
     <string name="st_hidden_apps_hint">홈에서 숨긴 앱을 여기서 복원할 수 있습니다. 자녀 보호 PIN이 설정되어 있으면 먼저 입력해야 합니다.</string>
+    <string name="st_home_lock">홈 화면 잠금</string>
+    <string name="st_home_lock_hint">켜면 앱을 길게 누르거나 메뉴 키를 눌러도 정리 메뉴가 열리지 않아 실수로 이동·숨기기·삭제되는 것을 방지합니다. 보호자 PIN이 설정된 경우 해제 시 PIN이 필요합니다.</string>
+    <string name="home_locked_notice">홈 화면이 잠겨 있습니다. 앱을 정리하려면 개인화에서 「홈 화면 잠금」을 끄세요.</string>
     <string name="st_hidden_none">없음</string>
     <string name="st_hidden_count">%d</string>
     <string name="st_focus_high">고대비</string>
@@ -334,6 +333,8 @@
     <string name="st_play_always">항상 재생</string>
     <string name="st_play_hint">‘정지 시 재생’은 10초간 조작이 없을 때 재생됩니다. ‘항상 재생’은 상단 행에서 계속 움직입니다.</string>
     <string name="st_source_sound">입력 소리</string>
+    <string name="st_wallpaper_sound">라이브 배경화면 소리</string>
+    <string name="st_wallpaper_sound_hint">사용자 동영상 배경화면 및 화면 보호기의 오디오를 재생합니다. 배경 음악 재생 시 자동으로 음소거됩니다.</string>
     <string name="ss_show_time">시간 표시</string>
     <string name="ss_show_time_hint">화면 보호기 위에 시간을 표시합니다. 번인 방지를 위해 위치가 조금씩 이동합니다.</string>
 

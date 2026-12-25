@@ -142,7 +142,6 @@
     <string name="ss_aerial_keeps">يحتفظ AC+ بآخر %2$d مقطعاً (حتى %1$s) ويضيف مقطعاً جديداً كل يوم. استخدم اليمين واليسار للتبديل.</string>
     <string name="st_focus_style">نمط التحديد</string>
     <string name="st_home_layout">الشاشة الرئيسية</string>
-    <string name="st_layout">التخطيط</string>
     <string name="st_clock">الساعة</string>
     <string name="st_clock_left">أعلى اليسار</string>
     <string name="st_clock_right">أعلى اليمين</string>
@@ -162,9 +161,6 @@
     <string name="st_names_hint">إظهار الاسم أسفل التطبيق المحدد فقط مثل Apple TV أو أسفل جميع التطبيقات.</string>
     <string name="ss_kind">النمط</string>
     <string name="wp_weather_city">الموقع</string>
-    <string name="st_home_standard">صفّان</string>
-    <string name="st_home_one_row">صف واحد</string>
-    <string name="st_home_layout_hint">صف واحد يبرز الخلفية أكثر؛ صفّان يعرضان طرف الصف الثاني أيضاً.</string>
     <string name="st_hero">عشّاق السينما</string>
     <string name="hero_movie">فيلم</string>
     <string name="hero_tv">مسلسل</string>
@@ -186,6 +182,9 @@
     <string name="st_off">معطّل</string>
     <string name="st_hidden_apps">التطبيقات المخفية</string>
     <string name="st_hidden_apps_hint">استعادة التطبيقات المخفية من الرئيسية.</string>
+    <string name="st_home_lock">قفل الشاشة الرئيسية</string>
+    <string name="st_home_lock_hint">عند التفعيل، لا يفتح الضغط المطول أو زر القائمة قائمة الترتيب لمنع نقل التطبيقات أو إخفائها أو إزالتها بالخطأ. عند تعيين رمز PIN، يتطلب إيقافه إدخال الرمز.</string>
+    <string name="home_locked_notice">الشاشة الرئيسية مقفلة. لترتيب التطبيقات، أوقف قفل الشاشة الرئيسية من التخصيص.</string>
     <string name="st_hidden_none">لا يوجد</string>
     <string name="st_hidden_count">%d</string>
     <string name="st_focus_high">تباين عالٍ</string>
@@ -334,6 +333,8 @@
     <string name="st_play_always">دائماً</string>
     <string name="st_play_hint">عند السكون يبدأ بعد 10 ثوانٍ؛ دائماً يستمر بالتشغيل في الصف العلوي.</string>
     <string name="st_source_sound">صوت المدخل</string>
+    <string name="st_wallpaper_sound">صوت الخلفية المتحركة</string>
+    <string name="st_wallpaper_sound_hint">تشغيل صوت خلفيات الفيديو المخصصة وشاشة توقف الفيديو. يُكتم تلقائياً أثناء تشغيل الموسيقى في الخلفية.</string>
     <string name="ss_show_time">الوقت</string>
     <string name="ss_show_time_hint">عرض الوقت فوق شاشة التوقف مع تحريكه لمنع الاحتراق.</string>
 

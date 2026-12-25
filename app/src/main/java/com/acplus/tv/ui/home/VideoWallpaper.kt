@@ -101,7 +101,14 @@ fun VideoWallpaper(
     val behindAppNow by rememberUpdatedState(behindApp)
     val standInNow by rememberUpdatedState(standIn)
     val lastInputNow by rememberUpdatedState(lastInputAt)
+    val soundOn = AerialSettings.wallpaperSound && com.acplus.tv.music.MusicNowPlaying.activePackage == null
+    val soundOnNow by rememberUpdatedState(soundOn)
     val scope = rememberCoroutineScope()
+    LaunchedEffect(player, soundOn) {
+        val p = player ?: return@LaunchedEffect
+        p.volume = if (soundOn) 1f else 0f
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !soundOn).build()
+    }
 
     fun release() {
         val p = player
@@ -128,8 +135,8 @@ fun VideoWallpaper(
             .build()
         var posterJob: kotlinx.coroutines.Job? = null
         return ExoPlayer.Builder(context).setLoadControl(load).build().apply {
-            volume = 0f
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            volume = if (soundOnNow) 1f else 0f
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !soundOnNow).build()
             repeatMode = Player.REPEAT_MODE_ALL
             videoScalingMode = scalingFor(shape)
             videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF

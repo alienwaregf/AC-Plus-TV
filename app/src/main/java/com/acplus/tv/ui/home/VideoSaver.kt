@@ -64,17 +64,22 @@ private fun LocalFilms(
     onEmpty: () -> Unit,
 ) {
     val context = LocalContext.current
+    val soundOn = com.acplus.tv.settings.AerialSettings.wallpaperSound && com.acplus.tv.music.MusicNowPlaying.activePackage == null
     val player = remember {
         LiveFilm.onHome?.letDecoderGo()
         ExoPlayer.Builder(context).setLoadControl(
             DefaultLoadControl.Builder().setTargetBufferBytes(12 * 1024 * 1024)
                 .setBufferDurationsMs(5_000, 15_000, 500, 1_000).build(),
         ).build().apply {
-            volume = 0f
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            volume = if (soundOn) 1f else 0f
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !soundOn).build()
             repeatMode = Player.REPEAT_MODE_ALL
             videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
         }
+    }
+    LaunchedEffect(player, soundOn) {
+        player.volume = if (soundOn) 1f else 0f
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !soundOn).build()
     }
     val leavingNow by rememberUpdatedState(leaving)
     var attempt by remember { mutableIntStateOf(0) }
