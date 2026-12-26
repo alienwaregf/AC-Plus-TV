@@ -387,7 +387,7 @@
     <string name="slimming_disable_failed">فشل التعطيل: %1$s</string>
     <string name="slimming_toast_not_installed">%1$s غير مثبّت، تم التخطّي</string>
     <string name="store_title">متجر التطبيقات</string>
-    <string name="store_subtitle">روابط رسمية مباشرة · فحص التحديثات تلقائياً</string>
+    <string name="store_subtitle">روابط رسمية مباشرة · فحص التحديثات تلقائياً · اختياري حسب الحاجة</string>
     <string name="wp_author_wechat">انضم للمجموعة أو إعداد عن بُعد مدفوع</string>
     <string name="wp_buy_coffee">ادعمني بفنجان قهوة ☕️</string>
     <string name="menu_grant_install">منح إذن التثبيت</string>
