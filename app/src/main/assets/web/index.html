@@ -520,7 +520,7 @@ const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 let state = null, stateJson = '';
 
-const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "g_live", "g_live_sub", "g_auto", "toast_wallpaper", "aria_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_haze", "wx_dust", "wx_sand", "wx_wind", "wx_hail", "wx_sleet", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_pinned", "toast_unpinned", "toast_folder_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "toast_tv_updated", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "ss_videos", "hint_videos", "ss_trending", "ss_system", "hint_trending", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "bg_url_ph", "bg_url_hint", "toast_bg_set", "toast_bg_bad", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "tab_slimming", "slimming_h", "slimming_refresh", "slimming_daily_on", "slimming_daily_off", "slimming_no_list", "slimming_list_line", "wx_source", "wx_source_openmeteo", "slim_cmd_h", "slim_cmd_hint", "slim_cmd_mac", "slim_cmd_win", "slim_cmd_ip", "slim_cmd_mac_sub", "wx_source_qweather", "wx_qw_key_ph", "wx_qw_key_save", "wx_qw_key_saved", "wx_qw_host_ph", "wx_qw_host_save", "wx_qw_host_saved", "wx_qw_credit", "wx_qw_host_link", "tmdb_h", "tmdb_key_ph", "tmdb_key_save", "tmdb_key_saved", "tmdb_key_clear", "tmdb_key_cleared", "confirm_tmdb_key_clear", "tmdb_credit", "omdb_key_ph", "omdb_key_save", "omdb_key_saved", "trakt_key_ph", "trakt_key_save", "trakt_key_saved", "icon_more", "icon_more_hint", "icon_more_fail", "video_err_format", "video_err_room", "video_err_send", "icon_search_ph", "icon_search_none", "yt_subs_ph", "yt_subs_hint", "toast_yt_subs_set", "toast_yt_subs_bad", "yt_mode_subs", "yt_mode_keywords", "yt_kw_ph", "yt_kw_hint", "toast_yt_kw_set", "toast_yt_kw_bad", "toast_yt_subs_bad_input", "toast_yt_kw_bad_input", "api_apply_links", "adb_pair_h", "adb_pair_port_ph", "adb_pair_code_ph", "adb_pair_btn", "adb_pair_hint", "sw_trailer_cc", "sw_trailer_cc_sub"];
+const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "g_live", "g_live_sub", "g_auto", "toast_wallpaper", "aria_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_haze", "wx_dust", "wx_sand", "wx_wind", "wx_hail", "wx_sleet", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_pinned", "toast_unpinned", "toast_folder_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "toast_tv_updated", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "ss_videos", "hint_videos", "ss_trending", "ss_system", "hint_trending", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "bg_url_ph", "bg_url_hint", "toast_bg_set", "toast_bg_bad", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "tab_slimming", "slimming_h", "slimming_refresh", "slimming_daily_on", "slimming_daily_off", "slimming_no_list", "slimming_list_line", "wx_source", "wx_source_openmeteo", "slim_cmd_h", "slim_cmd_hint", "slim_cmd_mac", "slim_cmd_win", "slim_cmd_ip", "slim_cmd_mac_sub", "wx_source_qweather", "wx_qw_key_ph", "wx_qw_key_save", "wx_qw_key_saved", "wx_qw_host_ph", "wx_qw_host_save", "wx_qw_host_saved", "wx_qw_credit", "wx_qw_host_link", "tmdb_h", "tmdb_key_ph", "tmdb_key_save", "tmdb_key_saved", "tmdb_key_clear", "tmdb_key_cleared", "confirm_tmdb_key_clear", "tmdb_credit", "omdb_key_ph", "omdb_key_save", "omdb_key_saved", "trakt_key_ph", "trakt_key_save", "trakt_key_saved", "icon_more", "icon_more_hint", "icon_more_fail", "video_err_format", "video_err_room", "video_err_send", "icon_search_ph", "icon_search_none", "yt_subs_ph", "yt_subs_hint", "toast_yt_subs_set", "toast_yt_subs_bad", "yt_mode_subs", "yt_mode_keywords", "yt_kw_ph", "yt_kw_hint", "toast_yt_kw_set", "toast_yt_kw_bad", "toast_yt_subs_bad_input", "toast_yt_kw_bad_input", "api_apply_links", "adb_pair_h", "adb_pair_port_ph", "adb_pair_code_ph", "adb_pair_btn", "adb_pair_hint", "sw_trailer_cc", "sw_trailer_cc_sub", "wide_bg_url_ph", "wide_bg_url_hint"];
 const TEXTS = {
  "zh": [
   "屏幕保护程序",
@@ -609,7 +609,7 @@ const TEXTS = {
   "给信号源起个名字，留空恢复默认名字。",
   "选一张图片",
   "输入背景图片地址",
-  "类似Apple TV的Top Shelf图，建议16:9；焦点停在这个 App 上时显示",
+  "建议16:9；Top Shelf模式下焦点停在这个 App 上时显示",
   "背景已保存",
   "背景图片下载失败",
   "这台电视",
@@ -723,8 +723,10 @@ const TEXTS = {
   "配对",
   "适用于未开 5555 端口的电视（如 TCL / 雷鸟）：在电视打开「开发者选项 → 无线调试 → 使用配对码配对设备」，保持弹窗不关，在这里填入 6 位配对码即可完成一次永久配对。",
   "预告片字幕",
-  "在资深影迷桌面播放预告片时显示字幕（音轨仍优先原声）。"
-],
+  "在资深影迷桌面播放预告片时显示字幕（音轨仍优先原声）。",
+  "Top Shelf Wide背景图地址",
+  "建议3:1；Top Shelf模式下焦点停在文件夹时显示"
+ ],
  "zh-Hant": [
   "螢幕保護程式",
   "螢幕保護",
@@ -812,7 +814,7 @@ const TEXTS = {
   "給訊號源起個名字，留空恢復預設名字。",
   "選一張圖片",
   "輸入背景圖片網址",
-  "類似 Apple TV 的 Top Shelf 圖，建議 16:9；焦點停在這個 App 上時顯示",
+  "建議16:9；Top Shelf模式下焦點停在這個 App 上時顯示",
   "背景已儲存",
   "背景圖片下載失敗",
   "這台電視",
@@ -926,8 +928,10 @@ const TEXTS = {
   "配對",
   "適用於未開 5555 連接埠的電視（如 TCL / 雷鳥）：在電視開啟「開發者選項 → 無線偵錯 → 使用配對碼配對裝置」，保持彈窗不關，在這裡填入 6 位配對碼即可完成一次永久配對。",
   "預告片字幕",
-  "在資深影迷桌面播放預告片時顯示字幕（音軌仍優先原聲）。"
-],
+  "在資深影迷桌面播放預告片時顯示字幕（音軌仍優先原聲）。",
+  "Top Shelf Wide背景圖地址",
+  "建議3:1；Top Shelf模式下焦點停在資料夾時顯示"
+ ],
  "en": [
   "Screensaver",
   "Screensaver",
@@ -1015,7 +1019,7 @@ const TEXTS = {
   "Name this input; leave it empty to restore the default name.",
   "Choose a Picture",
   "Enter background image URL",
-  "Like an Apple TV Top Shelf image, 16:9 recommended; shown while this app is focused",
+  "Recommended 16:9; shown when focused on this app in Top Shelf mode",
   "Background saved",
   "Background download failed",
   "This TV",
@@ -1129,7 +1133,9 @@ const TEXTS = {
   "Pair",
   "For TVs without TCP port 5555 (e.g. TCL): open Developer Options → Wireless Debugging → Pair device with pairing code on your TV, leave the dialog open, and enter the 6-digit code here once.",
   "Trailer Captions",
-  "Show subtitles when Cinephile trailers play on Home (audio stays original first)."
+  "Show subtitles when Cinephile trailers play on Home (audio stays original first).",
+  "Top Shelf Wide banner URL",
+  "Recommended 3:1; shown when focused on a folder in Top Shelf mode"
  ],
  "ja": [
   "スクリーンセーバー",
@@ -1218,7 +1224,7 @@ const TEXTS = {
   "入力ソースに名前を付けます。空欄にするとデフォルト名に戻ります。",
   "画像を選択",
   "背景画像の URL を入力",
-  "Apple TV の Top Shelf 風（16:9 推奨）。このアプリを選択中に表示されます",
+  "推奨16:9；Top Shelfモードでこのアプリにフォーカスした時に表示",
   "背景を保存しました",
   "背景画像のダウンロードに失敗しました",
   "このテレビ",
@@ -1332,7 +1338,9 @@ const TEXTS = {
   "ペアリング",
   "TCP 5555 がないテレビ（TCL など）向け：テレビの「開発者向けオプション → ワイヤレスデバッグ → ペアリングコードによるデバイスのペアリング」を開いたまま、6 桁のコードを入力してください。",
   "予告編の字幕",
-  "シネフィル壁紙で予告編再生時に字幕を表示します（音声は原語優先）。"
+  "シネフィル壁紙で予告編再生時に字幕を表示します（音声は原語優先）。",
+  "Top Shelf Wide 背景画像URL",
+  "推奨3:1；Top Shelfモードでフォルダにフォーカスした時に表示"
  ],
  "ko": [
   "화면 보호기",
@@ -1421,7 +1429,7 @@ const TEXTS = {
   "외부입력 이름을 지정합니다. 비워 두면 기본 이름으로 돌아갑니다.",
   "사진 선택",
   "배경 이미지 URL 입력",
-  "Apple TV Top Shelf 스타일(16:9 권장). 이 앱에 포커스할 때 표시됩니다",
+  "권장 16:9; Top Shelf 모드에서 이 앱에 포커스할 때 표시",
   "배경이 저장되었습니다",
   "배경 이미지 다운로드 실패",
   "이 TV",
@@ -1535,7 +1543,9 @@ const TEXTS = {
   "페어링",
   "TCP 5555 포트가 없는 TV(TCL 등)용: TV에서 ‘개발자 옵션 → 무선 디버깅 → 페어링 코드로 기기 페어링’ 창을 띄워 둔 채 6자리 코드를 입력하세요.",
   "예고편 자막",
-  "시네필 홈에서 예고편 재생 시 자막을 표시합니다(음성은 원어 우선 유지)."
+  "시네필 홈에서 예고편 재생 시 자막을 표시합니다(음성은 원어 우선 유지).",
+  "Top Shelf Wide 배너 이미지 URL",
+  "권장 3:1; Top Shelf 모드에서 폴더에 포커스할 때 표시"
  ],
  "ar": [
   "شاشة التوقف",
@@ -1624,7 +1634,7 @@ const TEXTS = {
   "سمّ هذا المدخل؛ اتركه فارغاً لاستعادة الاسم الافتراضي.",
   "اختيار صورة",
   "أدخل رابط صورة الخلفية",
-  "مثل Top Shelf في Apple TV (يُنصح بنسبة 16:9)",
+  "يُنصح بنسبة 16:9؛ تُعرض عند التركيز على هذا التطبيق في وضع Top Shelf",
   "تم حفظ الخلفية",
   "فشل تنزيل الخلفية",
   "هذا التلفاز",
@@ -1738,7 +1748,9 @@ const TEXTS = {
   "إقران",
   "للأجهزة بدون منفذ 5555 (مثل TCL): افتح خيارات المطور → التصحيح اللاسلكي → الإقران برمز، وأدخل الرمز المكون من 6 أرقام هنا.",
   "ترجمة الإعلانات",
-  "إظهار الترجمة عند تشغيل إعلانات عشّاق السينما (يبقى الصوت باللغة الأصلية)."
+  "إظهار الترجمة عند تشغيل إعلانات عشّاق السينما (يبقى الصوت باللغة الأصلية).",
+  "رابط صورة Top Shelf Wide",
+  "يُنصح بنسبة 3:1؛ تُعرض عند التركيز على المجلد في وضع Top Shelf"
  ]
 };
 const LANGS = Object.keys(TEXTS);
@@ -2440,8 +2452,10 @@ function tileSheet(e, inFolder, hidden) {
     const w = state.weather;
     a.library = w.library; a.choices = w.choices; a.icon = w.icon; a.custom = w.custom; a.stamp = w.stamp;
     a.backgroundUrl = w.backgroundUrl || '';
+    a.wideBackgroundUrl = w.wideBackgroundUrl || '';
   } else if (a.key === 'com.acplus.tv.store') {
     a.backgroundUrl = state.storeBackgroundUrl || '';
+    a.wideBackgroundUrl = state.storeWideBackgroundUrl || '';
   }
   const L = state.layout || {};
   const folders = (L.home || []).filter(x => x.kind === 'folder' && (!inFolder || x.id !== inFolder.id));
@@ -2519,8 +2533,7 @@ function tileSheet(e, inFolder, hidden) {
       try { take(await api('api/icon/reset', { app: a.key })); toast(t('toast_icon_reset')); } catch (err) { toast(t('toast_set_fail')); }
     });
 
-    const homeIdx = (L.home || []).findIndex(x => x.key === e.key);
-    if (!a.source && homeIdx >= 0 && homeIdx < homeCols()) {
+    if (!a.source) {
       const bl = el('div', 'list'); body.appendChild(bl);
       const bf = el('form', 'item field');
       const binput = el('input'); binput.type = 'url'; binput.value = a.backgroundUrl || '';
@@ -2538,6 +2551,23 @@ function tileSheet(e, inFolder, hidden) {
         } catch (err) { toast(t('toast_bg_bad')); }
       };
       body.appendChild(el('p', 'foot', t('bg_url_hint'))).style.marginBottom = '12px';
+      const wbl = el('div', 'list'); body.appendChild(wbl);
+      const wbf = el('form', 'item field');
+      const wbinput = el('input'); wbinput.type = 'url'; wbinput.value = a.wideBackgroundUrl || '';
+      wbinput.placeholder = t('wide_bg_url_ph'); wbinput.setAttribute('enterkeyhint', 'done'); wbinput.autocomplete = 'off'; wbinput.setAttribute('aria-label', t('wide_bg_url_ph'));
+      const wbsave = el('button', 'link', t('save'));
+      const wbsync = () => wbsave.disabled = wbinput.value.trim() === (a.wideBackgroundUrl || '');
+      wbinput.oninput = wbsync; wbsync();
+      wbf.append(wbinput, wbsave); wbl.appendChild(wbf);
+      wbf.onsubmit = async ev => {
+        ev.preventDefault(); const url = wbinput.value.trim(); closeSheet();
+        try {
+          const next = await api('api/app/wide-background', { app: a.key, url });
+          if (!next.saved) throw new Error('not saved');
+          take(next); toast(t('toast_bg_set'));
+        } catch (err) { toast(t('toast_bg_bad')); }
+      };
+      body.appendChild(el('p', 'foot', t('wide_bg_url_hint'))).style.marginBottom = '12px';
       if (['com.google.android.youtube.tv', 'com.google.android.youtube.tvmusic', 'com.amazon.firetv.youtube', 'org.smarttube.stable', 'org.smarttube.beta', 'org.bolli.youtube', 'io.gh.reisxd.tizentube.cobalt', 'io.gh.reisxd.tizentube'].includes(a.key)) {
         let ytMode = a.ytMode === 'keywords' ? 'keywords' : 'subs';
         const ml = el('div', 'list'); ml.setAttribute('role', 'radiogroup'); ml.setAttribute('aria-label', 'YouTube'); body.appendChild(ml);

@@ -330,6 +330,7 @@ fun HomeScreen(
     )
     val musicPlayPauseRequester = remember { FocusRequester() }
     val musicSeekRequester = remember { FocusRequester() }
+    val folderCarouselRequester = remember { FocusRequester() }
     var shelfDataVersion by remember { mutableStateOf(0) }
     val shelfCardsData = remember(focusedKey, inDockRow, shelfDataVersion) {
         inDockRow && focusedKey?.let { TopShelfContent.cardsFor(it).isNotEmpty() } == true
@@ -366,7 +367,9 @@ fun HomeScreen(
         if (YoutubeSubs.isYoutube(key)) {
             YoutubeSubs.refreshAsync(key)
         }
-        if (Wallpapers.moves() || Wallpapers.isTrending() || MusicNowPlaying.isActiveFor(key)) {
+        if (Wallpapers.moves() || Wallpapers.isTrending() || MusicNowPlaying.isActiveFor(key) ||
+            apps.getOrNull(focusedIndex)?.folder != null
+        ) {
             shelfHost.shelf.focus(null, focusedIndex)
             return@LaunchedEffect
         }
@@ -592,12 +595,12 @@ fun HomeScreen(
         }
 
         val openFolder = (overlay as? Overlay.Folder)?.id ?: (overlay as? Overlay.AppMenu)?.inFolder
-        val folderOpen = overlay is Overlay.HiddenApps || openFolder != null
+        val hiddenOpen = overlay is Overlay.HiddenApps
         val ccOpen = overlay is Overlay.ControlCenter
         var sheetIn by remember { mutableStateOf(false) }
         var sheetWarm by remember { mutableStateOf(false) }
         val backdropFrost by animateFloatAsState(
-            if (folderOpen) 1f else 0f,
+            if (hiddenOpen) 1f else 0f,
             tween(320, easing = Motion.EaseOut), label = "backdrop-frost",
         )
         val backdropVeil by animateFloatAsState(
@@ -660,7 +663,7 @@ fun HomeScreen(
             }
             sourceInput != null -> SourceWallpaper(sourceInput, show = vm.resumed && !vm.screensaverVisible, cover = filmCover)
         }
-        val shelfOverlayHidden = overlay != Overlay.None && overlay !is Overlay.ControlCenter
+        val shelfOverlayHidden = overlay != Overlay.None && overlay !is Overlay.ControlCenter && openFolder == null
         val shelfAway = shelfOverlayHidden || vm.screensaverVisible || moving != null || inGrid
         LaunchedEffect(shelfAway) { shelfHost.shelf.away(shelfAway) }
         val heroVisible = Wallpapers.selectedId == Wallpapers.TRENDING && TmdbTrending.hasContent &&
@@ -715,6 +718,15 @@ fun HomeScreen(
             inDockRow && focusedKey != null && MusicNowPlaying.isActiveFor(focusedKey) &&
             !Wallpapers.moves() && !Wallpapers.isTrending() &&
             !shelfOverlayHidden && !vm.screensaverVisible && moving == null && !inGrid
+        val focusedFolderId = if (inDockRow) apps.getOrNull(focusedIndex)?.folder?.id else null
+        val focusedFolderApps = remember(focusedFolderId, vm.folderApps) {
+            focusedFolderId?.let { vm.folderApps[it] }.orEmpty()
+        }
+        val folderShelfVisible = TopShelfContent.shelfEnabled(appContext) &&
+            focusedFolderId != null && focusedFolderApps.isNotEmpty() &&
+            !Wallpapers.moves() && !Wallpapers.isTrending() &&
+            !shelfOverlayHidden && !vm.screensaverVisible && moving == null && !inGrid &&
+            !musicShelfVisible
         // Focus for the weather shelf (user 2026-12-06: the panel is
         // out of the up/down chain): the shelf is display-only, so
         // there is no panel requester and no onOpen callback — the
@@ -957,6 +969,33 @@ fun HomeScreen(
                             enabled = gridEnabled,
                         )
                     }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = folderShelfVisible,
+                        enter = androidx.compose.animation.fadeIn(tween(300)),
+                        exit = androidx.compose.animation.fadeOut(tween(220)),
+                    ) {
+                        val activeFolderId = focusedFolderId
+                        if (activeFolderId != null) {
+                            FolderTopShelfCarousel(
+                                folderId = activeFolderId,
+                                apps = focusedFolderApps,
+                                plateTop = metrics.topRowY - PlatePadV,
+                                focusRequester = folderCarouselRequester,
+                                enabled = gridEnabled,
+                                autoPlay = vm.resumed && !vm.screensaverVisible && overlay == Overlay.None,
+                                onExitUp = { runCatching { pillRequester.requestFocus() } },
+                                onExitDown = { focusedKey?.let { runCatching { requester(it).requestFocus() } } },
+                                onLaunchApp = { entry ->
+                                    when (entry.key) {
+                                        WEATHER_TILE_KEY -> vm.overlay = Overlay.Weather
+                                        STORE_TILE_KEY -> vm.overlay = Overlay.QuickStore
+                                        VOICE_TILE_KEY -> com.acplus.tv.voice.VoiceAssistant.toggleSession()
+                                        else -> onLaunch(entry, null)
+                                    }
+                                },
+                            )
+                        }
+                    }
                 } },
                 hero = {
                     if (heroComposed) {
@@ -1101,7 +1140,7 @@ fun HomeScreen(
                     .offset { IntOffset(0, (-scroll.value + dockSlide).roundToInt()) },
             ) {
                 val clockRight = AerialSettings.clockRight
-                if (AerialSettings.largeClock && !shelfUp && !weatherShelfVisible && !musicShelfVisible && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
+                if (AerialSettings.largeClock && !shelfUp && !weatherShelfVisible && !musicShelfVisible && !folderShelfVisible && !heroVisible && !Wallpapers.isTrending() && !inGrid && !previewActive) {
                     ShelfClock(
                         now = now,
                         alignEnd = clockRight,
@@ -1118,7 +1157,7 @@ fun HomeScreen(
                         saving = vm.screensaverVisible,
                         away = carrying,
                     )
-                } else if (!clockRight && !shelfUp && !weatherShelfVisible && !musicShelfVisible && !heroVisible && !Wallpapers.isTrending() && Wallpapers.selectedId != Wallpapers.LIVE && !inGrid && !previewActive) {
+                } else if (!clockRight && !shelfUp && !weatherShelfVisible && !musicShelfVisible && !folderShelfVisible && !heroVisible && !Wallpapers.isTrending() && Wallpapers.selectedId != Wallpapers.LIVE && !inGrid && !previewActive) {
                     CornerClock(
                         now = now,
                         modifier = Modifier
@@ -1161,6 +1200,7 @@ fun HomeScreen(
                             upRequester = when {
                                 app.key == WEATHER_TILE_KEY && weatherShelfVisible -> pillRequester
                                 musicShelfVisible && app.key == focusedKey -> musicPlayPauseRequester
+                                folderShelfVisible && app.key == focusedKey -> folderCarouselRequester
                                 else -> null
                             },
                             enabled = gridEnabled,
@@ -1237,7 +1277,7 @@ fun HomeScreen(
                 .graphicsLayer { alpha = if (overlay is Overlay.ControlCenter) 0f else 1f },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!AerialSettings.largeClock && AerialSettings.clockRight && !shelfUp && !weatherShelfVisible && !musicShelfVisible && !heroVisible && !Wallpapers.isTrending() && Wallpapers.selectedId != Wallpapers.LIVE && !inGrid && !previewActive) {
+            if (!AerialSettings.largeClock && AerialSettings.clockRight && !shelfUp && !weatherShelfVisible && !musicShelfVisible && !folderShelfVisible && !heroVisible && !Wallpapers.isTrending() && Wallpapers.selectedId != Wallpapers.LIVE && !inGrid && !previewActive) {
                 CornerClock(
                     now = now,
                     modifier = Modifier
@@ -1255,7 +1295,7 @@ fun HomeScreen(
                 now = now,
                 network = vm.network,
                 // aerial wallpaper (user 2026-12-06): the capsule also shows time + weather
-                showTime = shelfHasCards || heroVisible || previewActive || weatherShelfVisible || musicShelfVisible || (Wallpapers.selectedId == Wallpapers.LIVE && !AerialSettings.largeClock) || (if (dragged) pastShelf else inGrid),
+                showTime = shelfHasCards || heroVisible || previewActive || weatherShelfVisible || musicShelfVisible || folderShelfVisible || (Wallpapers.selectedId == Wallpapers.LIVE && !AerialSettings.largeClock) || (if (dragged) pastShelf else inGrid),
                 enabled = gridEnabled && moving == null,
                 focusRequester = pillRequester,
                 modifier = Modifier
@@ -1265,6 +1305,8 @@ fun HomeScreen(
                         val key = focusedKey
                         if (musicShelfVisible) {
                             down = if (MusicNowPlaying.hasDuration) musicSeekRequester else musicPlayPauseRequester
+                        } else if (folderShelfVisible) {
+                            down = folderCarouselRequester
                         } else if (key != null && apps.indexOfFirst { it.key == key } in 0 until columns) {
                             down = requester(key)
                         }

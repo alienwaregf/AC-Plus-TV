@@ -27,7 +27,7 @@ enum class FocusStyle(val key: String) {
     Standard("standard"), HighContrast("high_contrast");
 
     companion object {
-        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: HighContrast
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Standard
     }
 }
 
@@ -94,7 +94,7 @@ object AerialSettings {
     private var started = false
     private lateinit var app: Context
 
-    private var chosenFocusStyle by mutableStateOf(FocusStyle.HighContrast)
+    private var chosenFocusStyle by mutableStateOf(FocusStyle.Standard)
 
     val focusStyle: FocusStyle get() = chosenFocusStyle
 

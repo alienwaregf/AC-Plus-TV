@@ -2,6 +2,10 @@ package com.acplus.tv.apps
 
 import android.content.Context
 import androidx.core.content.edit
+import com.acplus.tv.R
+import com.acplus.tv.STORE_TILE_KEY
+import com.acplus.tv.WEATHER_TILE_KEY
+import com.acplus.tv.settings.AerialSettings
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,6 +18,7 @@ const val FOLDER_KEY_PREFIX = "folder:"
 class Arrangement(val home: List<AppEntry>, val folders: Map<String, List<AppEntry>>, val hidden: List<AppEntry>)
 
 class LayoutStore(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("layout", Context.MODE_PRIVATE)
 
     private var order: List<String> =
@@ -24,9 +29,42 @@ class LayoutStore(context: Context) {
 
     fun arrange(all: List<AppEntry>, folderTile: (Folder, List<AppEntry>) -> AppEntry): Arrangement {
         val byKey = all.associateBy { it.key }
+        val builtIns = setOf(WEATHER_TILE_KEY, STORE_TILE_KEY, "com.acplus.tv.voice")
+        val hasRealApps = all.any { it.source == null && it.folder == null && it.key !in builtIns }
         if (!initialized) {
-            order = all.sortedWith(Defaults.comparator).map { it.key }
+            if (!hasRealApps) {
+                val quickHome = all.sortedWith(Defaults.comparator)
+                return Arrangement(quickHome, emptyMap(), emptyList())
+            }
+            val sorted = all.sortedWith(Defaults.comparator)
             hidden = Defaults.hidden(byKey.keys)
+            val systemApps = sorted.filter {
+                !it.removable && it.source == null && it.folder == null &&
+                    it.key !in builtIns && it.key !in hidden
+            }
+            val systemKeys = systemApps.mapTo(HashSet()) { it.key }
+            val others = sorted.filter { it.key !in systemKeys }.map { it.key }.toMutableList()
+            if (systemApps.isNotEmpty()) {
+                val folderName = appContext.resources.getStringArray(R.array.folder_names).firstOrNull()
+                    ?: appContext.getString(R.string.folder_default)
+                val sysFolder = Folder("1", folderName, systemApps.map { it.key })
+                folders = mapOf(sysFolder.id to sysFolder)
+                val dockLastSlot = (AerialSettings.homeColumns - 1).coerceAtLeast(0)
+                // Count only visible (non-hidden) leading items so the folder lands on the exact last Dock slot.
+                var visibleCount = 0
+                var insertIdx = others.size
+                for (i in others.indices) {
+                    if (others[i] !in hidden) {
+                        if (visibleCount == dockLastSlot) {
+                            insertIdx = i
+                            break
+                        }
+                        visibleCount++
+                    }
+                }
+                others.add(insertIdx, sysFolder.key)
+            }
+            order = others
             initialized = true
         }
         val known = order.toHashSet().apply { folders.values.forEach { addAll(it.apps) } }

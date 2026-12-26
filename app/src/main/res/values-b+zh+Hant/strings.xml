@@ -63,7 +63,7 @@
     <string name="menu_ungroup">解散資料夾</string>
     <string name="folder_default">資料夾</string>
     <string-array name="folder_names">
-        <item>系統應用</item>
+        <item>系統預裝</item>
         <item>影視</item>
         <item>音樂</item>
         <item>遊戲</item>

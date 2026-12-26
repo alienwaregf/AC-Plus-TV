@@ -54,10 +54,17 @@ object AppBackgrounds {
 
     private fun fileFor(pkg: String) = File(dir, "$pkg.jpg")
 
+    private fun wideFileFor(pkg: String) = File(dir, "wide_$pkg.jpg")
+
     fun url(pkg: String): String {
         if (!::prefs.isInitialized) return DEFAULT_URLS[pkg] ?: ""
         val key = "app_bg_url_$pkg"
         return if (prefs.contains(key)) prefs.getString(key, "") ?: "" else DEFAULT_URLS[pkg] ?: ""
+    }
+
+    fun wideUrl(pkg: String): String {
+        if (!::prefs.isInitialized) return ""
+        return prefs.getString("app_wide_bg_url_$pkg", "") ?: ""
     }
 
     fun hasCustomUrl(pkg: String): Boolean =
@@ -69,7 +76,32 @@ object AppBackgrounds {
         if (u.isNotBlank()) restore(pkg, u)
     }
 
+    fun ensureWideLoaded(pkg: String) {
+        if (!::dir.isInitialized || hasWide(pkg)) return
+        val u = wideUrl(pkg)
+        if (u.isNotBlank()) restoreWide(pkg, u)
+    }
+
     fun has(pkg: String): Boolean = ::dir.isInitialized && fileFor(pkg).exists()
+
+    fun hasWide(pkg: String): Boolean = ::dir.isInitialized && wideFileFor(pkg).exists()
+
+    fun loadWide(pkg: String, maxW: Int, maxH: Int): Bitmap? {
+        if (!hasWide(pkg) || maxW <= 0 || maxH <= 0) return null
+        val file = wideFileFor(pkg)
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxW && bounds.outHeight / (sample * 2) >= maxH) sample *= 2
+        return android.graphics.BitmapFactory.decodeFile(
+            file.path,
+            android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            },
+        )
+    }
 
     fun stamp(pkg: String): Long = if (::dir.isInitialized) fileFor(pkg).lastModified() else 0L
 
@@ -197,17 +229,28 @@ object AppBackgrounds {
             clear(pkg)
             return true
         }
-        if (!downloadToFile(context, pkg, url)) return false
+        if (!downloadToFile(context, fileFor(pkg), url)) return false
         prefs.edit().putString("app_bg_url_$pkg", url).apply()
         dropCached(pkg)
         return true
     }
 
+    fun setWideUrl(context: Context, pkg: String, url: String): Boolean {
+        if (!::dir.isInitialized) return false
+        if (url.isBlank()) {
+            clearWide(pkg)
+            return true
+        }
+        if (!downloadToFile(context, wideFileFor(pkg), url)) return false
+        prefs.edit().putString("app_wide_bg_url_$pkg", url).apply()
+        return true
+    }
+
     /**
-     * Downloads [url] and stores it as [pkg]'s background. Writes no
-     * preference: setUrl does that, restoreMissing relies on it being there.
+     * Downloads [url] and stores it into [target]. Writes no
+     * preference: setUrl/setWideUrl does that, restoreMissing relies on it being there.
      */
-    private fun downloadToFile(context: Context, pkg: String, url: String): Boolean {
+    private fun downloadToFile(context: Context, target: File, url: String): Boolean {
         val u = runCatching { URL(url) }.getOrNull() ?: return false
         if (u.protocol != "http" && u.protocol != "https") return false
         // User-entered http address: try https first, fall back to the address as entered.
@@ -253,7 +296,7 @@ object AppBackgrounds {
                 val outTmp = File.createTempFile("appbg-out", ".jpg", dir)
                 try {
                     outTmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                    if (!outTmp.renameTo(fileFor(pkg))) return false
+                    if (!outTmp.renameTo(target)) return false
                 } finally {
                     outTmp.delete()
                 }
@@ -276,10 +319,19 @@ object AppBackgrounds {
      */
     private fun restoreMissing() {
         if (!::prefs.isInitialized) return
-        prefs.all.keys.filter { it.startsWith("app_bg_url_") }.forEach { key ->
-            val pkg = key.removePrefix("app_bg_url_")
-            val url = prefs.getString(key, "").orEmpty()
-            if (url.isNotBlank() && !fileFor(pkg).exists()) restore(pkg, url)
+        prefs.all.keys.forEach { key ->
+            when {
+                key.startsWith("app_bg_url_") -> {
+                    val pkg = key.removePrefix("app_bg_url_")
+                    val url = prefs.getString(key, "").orEmpty()
+                    if (url.isNotBlank() && !fileFor(pkg).exists()) restore(pkg, url)
+                }
+                key.startsWith("app_wide_bg_url_") -> {
+                    val pkg = key.removePrefix("app_wide_bg_url_")
+                    val url = prefs.getString(key, "").orEmpty()
+                    if (url.isNotBlank() && !wideFileFor(pkg).exists()) restoreWide(pkg, url)
+                }
+            }
         }
     }
 
@@ -290,7 +342,7 @@ object AppBackgrounds {
         if (!fresh) return
         Thread {
             try {
-                if (downloadToFile(appContext, pkg, url)) {
+                if (downloadToFile(appContext, fileFor(pkg), url)) {
                     dropCached(pkg)
                     // The new file redraws Home, on the main thread.
                     Handler(Looper.getMainLooper()).post { changed() }
@@ -301,6 +353,32 @@ object AppBackgrounds {
                 synchronized(restoring) { restoring -= pkg }
             }
         }.apply { isDaemon = true }.start()
+    }
+
+    private fun restoreWide(pkg: String, url: String) {
+        if (!::appContext.isInitialized) return
+        val token = "wide:$pkg"
+        val fresh = synchronized(restoring) { restoring.add(token) }
+        if (!fresh) return
+        Thread {
+            try {
+                if (downloadToFile(appContext, wideFileFor(pkg), url)) {
+                    Handler(Looper.getMainLooper()).post { changed() }
+                } else {
+                    Log.w("AerialAppBg", "could not fetch wide $pkg back from $url")
+                }
+            } finally {
+                synchronized(restoring) { restoring -= token }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    fun clearWide(pkg: String) {
+        if (!::dir.isInitialized) return
+        wideFileFor(pkg).delete()
+        if (::prefs.isInitialized) {
+            prefs.edit().remove("app_wide_bg_url_$pkg").apply()
+        }
     }
 
     fun clear(pkg: String) {

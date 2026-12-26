@@ -64,7 +64,7 @@
     <string name="menu_ungroup">解散文件夹</string>
     <string name="folder_default">文件夹</string>
     <string-array name="folder_names">
-        <item>系统应用</item>
+        <item>系统预装</item>
         <item>影视</item>
         <item>音乐</item>
         <item>游戏</item>
