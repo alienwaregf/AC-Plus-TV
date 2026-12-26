@@ -989,7 +989,6 @@ fun HomeScreen(
                                     when (entry.key) {
                                         WEATHER_TILE_KEY -> vm.overlay = Overlay.Weather
                                         STORE_TILE_KEY -> vm.overlay = Overlay.QuickStore
-                                        VOICE_TILE_KEY -> com.acplus.tv.voice.VoiceAssistant.toggleSession()
                                         else -> onLaunch(entry, null)
                                     }
                                 },
