@@ -131,13 +131,17 @@ object TmdbAfuseArt {
         if (pkg.isBlank() || titles.isEmpty()) return
         ambiguous.clear()
         prefetchJob = scope.launch {
-            for ((index, entry) in titles.withIndex()) {
+            var fetchedAny = false
+            for (entry in titles) {
                 val (title, tmdbId, mediaType, releaseYear) = entry
                 val k = key(title)
                 if (k.isBlank()) continue
+                val existing = appCaches[pkg]?.get(k)
+                if (existing != null && com.acplus.tv.system.RefreshSlots.isFresh(existing.at)) continue
                 if (TmdbTrending.tmdbBlocked()) break
-                if (index > 0) delay(1000)
+                if (fetchedAny) delay(1000)
                 if (TmdbTrending.tmdbBlocked()) break
+                fetchedAny = true
                 artFor(pkg, title, tmdbId, mediaType, releaseYear, forceRefresh = true) { art ->
                     onUpdated(title, art)
                 }

@@ -15,7 +15,7 @@ import android.view.View
 import com.acplus.tv.wallpaper.Images
 import java.io.File
 
-enum class ShelfSource { WATCH_NEXT, PREVIEW, YOUTUBE_SUBS, BILIBILI_POPULAR }
+enum class ShelfSource { WATCH_NEXT, PREVIEW, YOUTUBE_SUBS }
 
 data class ShelfCard(
     val pkg: String,
@@ -284,14 +284,13 @@ object TopShelfContent {
     }
 
     fun cardsFor(pkg: String): List<ShelfCard> {
-        val subs = BilibiliSubs.cards(pkg) + YoutubeSubs.cards(pkg)
+        val subs = YoutubeSubs.cards(pkg)
         val list = synchronized(lock) { showsByPkg[pkg] } ?: return subs
         return subs + list
     }
 
     fun allShows(): Map<String, List<ShelfCard>> {
-        val subs = (YoutubeSubs.YOUTUBE_PKGS.associateWith { YoutubeSubs.cards(it) } +
-            BilibiliSubs.BILI_PKGS.associateWith { BilibiliSubs.cards(it) }).filterValues { it.isNotEmpty() }
+        val subs = YoutubeSubs.YOUTUBE_PKGS.associateWith { YoutubeSubs.cards(it) }.filterValues { it.isNotEmpty() }
         return synchronized(lock) {
             val out = HashMap<String, List<ShelfCard>>(showsByPkg)
             for ((pkg, cards) in subs) out[pkg] = cards + (out[pkg] ?: emptyList())

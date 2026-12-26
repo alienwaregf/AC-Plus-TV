@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
-import com.acplus.tv.apps.BilibiliSubs
 import com.acplus.tv.apps.YoutubeSubs
 import com.acplus.tv.guard.GuardSetup
 import com.acplus.tv.ratings.Ratings
@@ -56,17 +55,15 @@ class TvHomeApp : Application() {
         TmdbTrending.init(this)
         Ratings.init(this)
         YoutubeSubs.init(this)
-        BilibiliSubs.init(this)
-        startClockTick()
-        startBiliTick()
+        startSlotTick()
     }
 
-    private fun startClockTick() {
+    private fun startSlotTick() {
         appScope.launch {
             while (true) {
                 val now = System.currentTimeMillis()
-                val next = ((now / CLOCK_TICK_MS) + 1) * CLOCK_TICK_MS
-                delay(next - now)
+                val waitMs = (com.acplus.tv.system.RefreshSlots.nextSlotMs(now) - now).coerceAtLeast(1_000L)
+                delay(waitMs)
                 if (TmdbTrending.trendingGateOpen()) {
                     TmdbTrending.refreshClockTick()
                 }
@@ -75,23 +72,5 @@ class TvHomeApp : Application() {
                 }
             }
         }
-    }
-
-    private fun startBiliTick() {
-        appScope.launch {
-            while (true) {
-                val now = System.currentTimeMillis()
-                val next = ((now / BILI_TICK_MS) + 1) * BILI_TICK_MS
-                delay(next - now)
-                if (Wallpapers.selectedId == Wallpapers.AUTO) {
-                    appScope.launch(Dispatchers.IO) { BilibiliSubs.refreshAll() }
-                }
-            }
-        }
-    }
-
-    companion object {
-        private const val CLOCK_TICK_MS = 30 * 60 * 1000L
-        private const val BILI_TICK_MS = 10 * 60 * 1000L
     }
 }

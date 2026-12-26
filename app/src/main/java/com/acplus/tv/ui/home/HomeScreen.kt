@@ -96,7 +96,6 @@ import com.acplus.tv.apps.AppBackgrounds
 import com.acplus.tv.music.MusicNowPlaying
 import com.acplus.tv.music.MusicNowPlayingShelf
 import com.acplus.tv.apps.AppEntry
-import com.acplus.tv.apps.BilibiliSubs
 import com.acplus.tv.apps.TopShelfContent
 import com.acplus.tv.apps.YoutubeSubs
 import com.acplus.tv.apps.ShelfHostView
@@ -345,7 +344,7 @@ fun HomeScreen(
     LaunchedEffect(vm.resumed, Wallpapers.selectedId) {
         if (vm.resumed && Wallpapers.isTrending()) TmdbTrending.refreshIfStale()
     }
-    LaunchedEffect(vm.resumed, YoutubeSubs.version, BilibiliSubs.version) {
+    LaunchedEffect(vm.resumed, YoutubeSubs.version) {
         if (!vm.resumed) return@LaunchedEffect
         MusicNowPlaying.refreshSessions()
         shelfHost.shelf.refresh()
@@ -366,9 +365,6 @@ fun HomeScreen(
         }
         if (YoutubeSubs.isYoutube(key)) {
             YoutubeSubs.refreshAsync(key)
-        }
-        if (BilibiliSubs.isBilibili(key)) {
-            BilibiliSubs.refreshAsync(key)
         }
         if (Wallpapers.moves() || Wallpapers.isTrending() || MusicNowPlaying.isActiveFor(key)) {
             shelfHost.shelf.focus(null, focusedIndex)
@@ -394,13 +390,6 @@ fun HomeScreen(
     // can never add a fetch.
     LaunchedEffect(focusedKey, inDockRow) {
         if (inDockRow && focusedKey == WEATHER_TILE_KEY) Weather.refreshPage()
-    }
-    LaunchedEffect(BilibiliSubs.version) {
-        val key = focusedKey
-        if (!inDockRow || key == null || !BilibiliSubs.isBilibili(key)) return@LaunchedEffect
-        if (Wallpapers.moves() || Wallpapers.isTrending()) return@LaunchedEffect
-        if (TopShelfContent.cardsFor(key).isEmpty()) return@LaunchedEffect
-        shelfHost.shelf.focus(shelfHost.shelfAppFor(appContext, key), focusedIndex)
     }
     val gridEnabled = overlay == Overlay.None
 

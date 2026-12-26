@@ -18,8 +18,6 @@ object Ratings {
     private const val TAG = "Ratings"
     private const val RETRY_MS = 3 * 60 * 1000L
     private const val DAY_MS = 24 * 60 * 60 * 1000L
-    private const val OMDB_TTL_MS = 30 * 60 * 1000L
-    private const val TRAKT_TTL_MS = 10 * 60 * 1000L
 
     private val inFlight = HashSet<String>()
     private val failedAt = HashMap<String, Long>()
@@ -87,8 +85,8 @@ object Ratings {
     suspend fun fetchFor(item: TmdbItem, allowOmdb: Boolean = false, force: Boolean = false) {
         if (!Wallpapers.isTrending() && Wallpapers.screensaver != ScreensaverMode.Trending) return
         val now = System.currentTimeMillis()
-        val omdbDue = allowOmdb && (force || now - item.omdbFetchedAt >= OMDB_TTL_MS) && OmdbRatings.keySet() && !omdbLimitReachedToday()
-        val traktDue = (force || now - item.traktFetchedAt >= TRAKT_TTL_MS) && TraktRatings.clientIdSet()
+        val omdbDue = allowOmdb && (force || !com.acplus.tv.system.RefreshSlots.isFresh(item.omdbFetchedAt, now)) && OmdbRatings.keySet() && !omdbLimitReachedToday()
+        val traktDue = (force || !com.acplus.tv.system.RefreshSlots.isFresh(item.traktFetchedAt, now)) && TraktRatings.clientIdSet()
         if (!omdbDue && !traktDue) return
         if (omdbDue) diagOmdbDue++
         if (traktDue) diagTraktDue++
@@ -136,8 +134,8 @@ object Ratings {
     private fun fetchNow(item: TmdbItem, allowOmdb: Boolean, force: Boolean = false): TmdbItem {
         var cur = item
         val now = System.currentTimeMillis()
-        val omdbDue = allowOmdb && (force || (now - cur.omdbFetchedAt >= OMDB_TTL_MS && !recentlyFailed(cur, "omdb"))) && OmdbRatings.keySet() && !omdbLimitReachedToday()
-        val traktDue = (force || (now - cur.traktFetchedAt >= TRAKT_TTL_MS && !recentlyFailed(cur, "trakt"))) && TraktRatings.clientIdSet()
+        val omdbDue = allowOmdb && (force || (!com.acplus.tv.system.RefreshSlots.isFresh(cur.omdbFetchedAt, now) && !recentlyFailed(cur, "omdb"))) && OmdbRatings.keySet() && !omdbLimitReachedToday()
+        val traktDue = (force || (!com.acplus.tv.system.RefreshSlots.isFresh(cur.traktFetchedAt, now) && !recentlyFailed(cur, "trakt"))) && TraktRatings.clientIdSet()
         if (!omdbDue && !traktDue) return cur
         var imdbId = cur.imdbId
         if (imdbId.isBlank()) {

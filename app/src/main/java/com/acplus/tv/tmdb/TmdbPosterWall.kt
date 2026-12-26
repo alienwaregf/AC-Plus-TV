@@ -95,6 +95,11 @@ object TmdbPosterWall {
         val indexFile = File(dir, currentIndexFile())
         val lang = AerialSettings.tmdbLanguage.tmdbTag
         val cached = readIndex(indexFile)
+        if (cached != null && cached.lang == lang && cached.urls.isNotEmpty() &&
+            com.acplus.tv.system.RefreshSlots.isFresh(cached.fetchedAt)
+        ) {
+            return@withContext cached.urls.take(MAX_POSTERS)
+        }
 
         val fresh = if (AerialSettings.isChinaMode) {
             DoubanChinaSource.fetchPosterUrls()
@@ -246,25 +251,27 @@ object TmdbPosterWall {
         }
     }
 
-    private data class CachedIndex(val lang: String, val urls: List<String>)
+    private data class CachedIndex(val lang: String, val urls: List<String>, val fetchedAt: Long)
 
     private fun readIndex(file: File): CachedIndex? = runCatching {
         if (!file.exists()) return null
         val root = JSONObject(file.readText(Charsets.UTF_8))
         val lang = root.optString("lang", "")
+        val fetchedAt = root.optLong("fetched_at", 0L)
         val arr = root.optJSONArray("urls") ?: return null
         val urls = ArrayList<String>(arr.length())
         for (i in 0 until arr.length()) {
             val u = arr.optString(i)
             if (u.isNotBlank()) urls.add(u)
         }
-        CachedIndex(lang, urls)
+        CachedIndex(lang, urls, fetchedAt)
     }.getOrNull()
 
     private fun writeIndex(file: File, lang: String, urls: List<String>) {
         runCatching {
             val root = JSONObject().apply {
                 put("lang", lang)
+                put("fetched_at", System.currentTimeMillis())
                 put("urls", JSONArray(urls))
             }
             val tmp = File(file.parentFile, "$INDEX_FILE.${System.nanoTime()}.tmp")

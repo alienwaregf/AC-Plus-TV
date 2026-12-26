@@ -62,7 +62,6 @@ object YoutubeSubs {
     private const val TAG = "YoutubeSubs"
     private const val SHARED_KEY = "shared"
     private const val LAUNCHER_PREFS = "launcher_settings"
-    private const val TTL_MS = 30 * 60_000L
     private const val RETRY_MS = 3 * 60 * 1000L
     private const val MAX_CHANNELS = 30
     private const val MAX_ITEMS = 30
@@ -305,7 +304,7 @@ object YoutubeSubs {
         val key = SHARED_KEY
         val now = System.currentTimeMillis()
         val cached = synchronized(lock) { videosByPkg[key] ?: emptyList() }
-        if (now - fetchedAt(key) < TTL_MS && cached.isNotEmpty()) return
+        if (com.acplus.tv.system.RefreshSlots.isFresh(fetchedAt(key), now) && cached.isNotEmpty()) return
         if (blocked()) return
         if (failedRecently(key, "subs")) return
         fetchMutex(key).withLock {
@@ -313,7 +312,7 @@ object YoutubeSubs {
             // refreshed while this one was waiting for the mutex.
             val at = System.currentTimeMillis()
             val fresh = synchronized(lock) { videosByPkg[key] ?: emptyList() }
-            if (at - fetchedAt(key) < TTL_MS && fresh.isNotEmpty()) return
+            if (com.acplus.tv.system.RefreshSlots.isFresh(fetchedAt(key), at) && fresh.isNotEmpty()) return
             if (blocked()) return
             if (failedRecently(key, "subs")) return
             val perChannel = runCatching {
@@ -357,7 +356,7 @@ object YoutubeSubs {
         val key = SHARED_KEY
         val now = System.currentTimeMillis()
         val cached = synchronized(lock) { kwVideosByPkg[key] ?: emptyList() }
-        if (now - fetchedAt(key, "yt_kw_cards") < TTL_MS && cached.isNotEmpty()) return
+        if (com.acplus.tv.system.RefreshSlots.isFresh(fetchedAt(key, "yt_kw_cards"), now) && cached.isNotEmpty()) return
         if (blocked()) return
         if (failedRecently(key, "keywords")) return
         fetchMutex(key).withLock {
@@ -365,7 +364,7 @@ object YoutubeSubs {
             // refreshed while this one was waiting for the mutex.
             val at = System.currentTimeMillis()
             val fresh = synchronized(lock) { kwVideosByPkg[key] ?: emptyList() }
-            if (at - fetchedAt(key, "yt_kw_cards") < TTL_MS && fresh.isNotEmpty()) return
+            if (com.acplus.tv.system.RefreshSlots.isFresh(fetchedAt(key, "yt_kw_cards"), at) && fresh.isNotEmpty()) return
             if (blocked()) return
             if (failedRecently(key, "keywords")) return
             val perKeyword = runCatching {
