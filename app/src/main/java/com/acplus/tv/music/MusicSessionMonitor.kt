@@ -2,6 +2,8 @@ package com.acplus.tv.music
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -9,6 +11,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.Rating
+import android.media.browse.MediaBrowser
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
@@ -26,6 +29,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.acplus.tv.apps.TopShelfContent
+import com.acplus.tv.apps.YoutubeSubs
 import com.acplus.tv.guard.RevivalListener
 import com.acplus.tv.wallpaper.Images
 import java.net.HttpURLConnection
@@ -64,6 +69,8 @@ data class NowPlayingState(
     val lyricsLoading: Boolean = false,
     val supportsFavorite: Boolean = false,
     val isFavorited: Boolean = false,
+    val isStandby: Boolean = false,
+    val isLaunching: Boolean = false,
     val trackKey: String = "$packageName|$title|$artist",
 ) {
     fun currentPositionMs(): Long {
@@ -94,6 +101,28 @@ object MusicNowPlaying {
     /** The package currently bound to [nowPlaying] (follows the focused Dock app when active). */
     var activePackage by mutableStateOf<String?>(null)
         private set
+
+    /** Installed music apps eligible for a standby Music Stage before they are launched. */
+    var standbyPackages by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Currently focused standby music app (only set when it has no active session yet). */
+    var standbyPackage by mutableStateOf<String?>(null)
+        private set
+
+    /** Package currently undergoing background wake/launch from the standby stage. */
+    private var standbyLaunchingPkg by mutableStateOf<String?>(null)
+    private var standbyFallbackRunnable: Runnable? = null
+    private var standbyPollRunnable: Runnable? = null
+    private var postLaunchPlayRunnable: Runnable? = null
+    private var activeMediaBrowser: MediaBrowser? = null
+
+    private const val PREFS_MUSIC_STAGE = "music_stage"
+    private const val KEY_REMEMBERED_PKGS = "remembered_music_pkgs"
+    private const val ACTION_MEDIA_BROWSER = "android.media.browse.MediaBrowserService"
+    private const val ACTION_MEDIA3_SESSION = "androidx.media3.session.MediaSessionService"
+
+    private var standbyFrostedBackdropCache: ImageBitmap? = null
 
     private var preferredFocusPkg: String? = null
     private var controllersByPkg: Map<String, MediaController> = emptyMap()
@@ -229,19 +258,83 @@ object MusicNowPlaying {
         return pkg in activePackages
     }
 
+    fun isStageAvailableFor(pkg: String?): Boolean {
+        if (pkg == null) return false
+        return pkg in activePackages || pkg in standbyPackages
+    }
+
+    fun hasDurationFor(pkg: String?): Boolean {
+        if (pkg == null) return false
+        return pkg in activePackages && activePackage == pkg && hasDuration
+    }
+
+    /** Returns the frosted backdrop for the currently visible Music Stage (active or standby). */
+    fun stageFrostedBackdropFor(pkg: String?): ImageBitmap? {
+        if (pkg == null) return null
+        if (pkg in activePackages && activePackage == pkg) return frostedBackdrop
+        if (pkg in standbyPackages) {
+            return standbyFrostedBackdropCache ?: buildFrostedPaletteBitmap(AlbumPalette()).also {
+                standbyFrostedBackdropCache = it
+            }
+        }
+        return null
+    }
+
+    /**
+     * Resolves the state for [MusicNowPlayingShelf]:
+     * - Active session state when [pkg] has a live session.
+     * - Clean standby state ("未在播放 · 点击播放") when [pkg] is an unlaunched music app.
+     */
+    fun stageStateFor(pkg: String?): NowPlayingState? {
+        if (pkg == null) return null
+        if (pkg in activePackages && activePackage == pkg) {
+            return nowPlaying
+        }
+        if (pkg in standbyPackages) {
+            val launching = standbyLaunchingPkg == pkg
+            return NowPlayingState(
+                packageName = pkg,
+                title = "",
+                artist = "",
+                album = "",
+                durationMs = 0L,
+                isPlaying = false,
+                positionMs = 0L,
+                positionUpdateRealtimeMs = 0L,
+                playbackSpeed = 1f,
+                artwork = null,
+                palette = AlbumPalette(),
+                lyrics = emptyList(),
+                isInstrumental = false,
+                liveLyricLine = null,
+                lyricsLoading = false,
+                supportsFavorite = false,
+                isFavorited = false,
+                isStandby = true,
+                isLaunching = launching,
+                trackKey = "$pkg|standby",
+            )
+        }
+        return null
+    }
+
     /** Tells the monitor which Dock app is currently focused so multi-app sessions never fight each other. */
     fun focusPackage(pkg: String?) {
         if (preferredFocusPkg == pkg) return
         preferredFocusPkg = pkg
         GhcpMusicBridge.onFocusPackage(pkg)
         if (pkg != null && pkg in controllersByPkg) {
+            standbyPackage = null
             bindController(controllersByPkg[pkg])
         } else {
             val ghcp = GhcpMusicBridge.currentState
             if (pkg != null && ghcp != null && ghcp.packageName == pkg &&
                 (ghcp.isActiveTrack || GhcpMusicBridge.isServiceAliveFor(pkg))
             ) {
+                standbyPackage = null
                 applyGhcpState(ghcp)
+            } else {
+                standbyPackage = if (pkg != null && pkg in standbyPackages && pkg !in activePackages) pkg else null
             }
         }
     }
@@ -288,6 +381,12 @@ object MusicNowPlaying {
     fun togglePlayPause() {
         mainHandler.removeCallbacks(resumeAfterSkipRunnable)
         clearPendingSeek()
+        // Standby mode: focused music app has no live session yet -> launch & play
+        val focusedPkg = preferredFocusPkg
+        if (focusedPkg != null && focusedPkg !in activePackages && focusedPkg in standbyPackages) {
+            launchStandbyPlay(focusedPkg)
+            return
+        }
         val ctrl = activeController
         if (ctrl == null) {
             val ghcp = GhcpMusicBridge.currentState
@@ -302,14 +401,30 @@ object MusicNowPlaying {
             return
         }
         val tc = ctrl.transportControls
-        val playing = isPlayingState(ctrl.playbackState)
+        val pb = ctrl.playbackState
+        val playing = isPlayingState(pb)
         val media3 = isMedia3Session(ctrl)
-        Log.i(TAG, "togglePlayPause -> pkg=${ctrl.packageName} playing=$playing media3=$media3 actions=${ctrl.playbackState?.actions}")
+        val emptyStopped = !playing && nowPlaying?.title.isNullOrBlank() &&
+            (pb == null || pb.state == PlaybackState.STATE_STOPPED || pb.state == PlaybackState.STATE_NONE)
+        Log.i(TAG, "togglePlayPause -> pkg=${ctrl.packageName} playing=$playing media3=$media3 emptyStopped=$emptyStopped actions=${pb?.actions}")
         if (media3) {
             dispatchMediaKey(ctrl, if (playing) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY)
         } else {
             runCatching {
                 if (playing) tc?.pause() else tc?.play()
+            }
+        }
+        if (emptyStopped) {
+            val pkg = ctrl.packageName
+            val ctx = appContext
+            if (pkg != null && ctx != null) {
+                mainHandler.postDelayed({
+                    val latest = activeController?.takeIf { it.packageName == pkg }
+                    if (latest == null || !isPlayingState(latest.playbackState)) {
+                        Log.i(TAG, "empty stopped session did not start playing for $pkg, launching Activity")
+                        launchMusicAppActivity(ctx, pkg)
+                    }
+                }, 1_200L)
             }
         }
     }
@@ -498,6 +613,7 @@ object MusicNowPlaying {
     fun start(context: Context) {
         if (started) {
             refreshSessions()
+            refreshStandbyPackages(context)
             return
         }
         started = true
@@ -505,6 +621,7 @@ object MusicNowPlaying {
         mediaSessionManager = appContext?.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         appContext?.let { ctx ->
             GhcpMusicBridge.init(ctx) { state -> onGhcpMusicState(state) }
+            refreshStandbyPackages(ctx)
         }
         registerSessionListener()
         refreshSessions()
@@ -518,6 +635,7 @@ object MusicNowPlaying {
         mainHandler.removeCallbacks(resumeAfterSkipRunnable)
         pendingSecondPrevRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingSecondPrevRunnable = null
+        cancelStandbyLaunch()
         clearPendingSeek()
         resetGhcpLyricStitcher()
         GhcpMusicBridge.unbind()
@@ -526,6 +644,323 @@ object MusicNowPlaying {
             runCatching { mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener) }
             sessionListenerRegistered = false
         }
+    }
+
+    /** Persists a package that has been verified as a background music app so it gets a standby stage after reboot. */
+    private fun rememberMusicPackage(pkg: String) {
+        val ctx = appContext ?: return
+        if (pkg == ctx.packageName || isIgnoredPackageName(pkg) || isContentCardVideoApp(pkg)) return
+        val prefs = ctx.getSharedPreferences(PREFS_MUSIC_STAGE, Context.MODE_PRIVATE)
+        val existing = prefs.getStringSet(KEY_REMEMBERED_PKGS, emptySet()).orEmpty()
+        if (pkg !in existing) {
+            prefs.edit().putStringSet(KEY_REMEMBERED_PKGS, existing + pkg).apply()
+        }
+        if (pkg !in standbyPackages) {
+            standbyPackages = standbyPackages + pkg
+        }
+    }
+
+    private fun isIgnoredPackageName(pkg: String): Boolean {
+        if (pkg == appContext?.packageName) return true
+        return pkg.startsWith("com.sony.dtv.") || pkg.contains(".tvinput") || pkg == "com.android.tv"
+    }
+
+    private fun isContentCardVideoApp(pkg: String): Boolean {
+        if (YoutubeSubs.isYoutube(pkg)) return true
+        if (TopShelfContent.cardsFor(pkg).isNotEmpty()) return true
+        return false
+    }
+
+    private fun hasMusicNameHint(pm: android.content.pm.PackageManager, pkg: String, ai: ApplicationInfo?): Boolean {
+        val lowerPkg = pkg.lowercase()
+        val label = ai?.let { runCatching { pm.getApplicationLabel(it).toString().lowercase() }.getOrDefault("") }.orEmpty()
+        val tokens = listOf(
+            "music", "audio", "radio", "spotify", "kugou", "kuwo", "qishui",
+            "tidal", "deezer", "plexamp", "symfonium", "poweramp", "hiby",
+            "音乐", "汽水", "听歌", "电台", "酷狗", "酷我",
+        )
+        return tokens.any { lowerPkg.contains(it) || label.contains(it) }
+    }
+
+    /**
+     * Discovers installed music apps without waking or binding any remote process:
+     * 1) Previously confirmed music apps persisted in SharedPreferences.
+     * 2) Apps with Android CATEGORY_AUDIO (API 26+).
+     * 3) Apps exposing MediaBrowserService, Media3 MediaSessionService, or ACTION_MEDIA_BUTTON Service.
+     * 4) Apps with a static ACTION_MEDIA_BUTTON Receiver or GHCP 1 endpoint and music/audio naming.
+     */
+    fun refreshStandbyPackages(context: Context? = appContext) {
+        val ctx = context?.applicationContext ?: return
+        ioExecutor.execute {
+            val discovered = runCatching {
+                val pm = ctx.packageManager
+                val launchable = HashSet<String>()
+                val launcherIntents = listOf(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                )
+                for (intent in launcherIntents) {
+                    pm.queryIntentActivities(intent, 0).forEach { ri ->
+                        ri.activityInfo?.packageName?.let { launchable.add(it) }
+                    }
+                }
+
+                val result = LinkedHashSet<String>()
+                val prefs = ctx.getSharedPreferences(PREFS_MUSIC_STAGE, Context.MODE_PRIVATE)
+                prefs.getStringSet(KEY_REMEMBERED_PKGS, emptySet()).orEmpty().forEach { pkg ->
+                    if (pkg in launchable) result.add(pkg)
+                }
+
+                // MediaBrowserService / Media3 MediaSessionService / ACTION_MEDIA_BUTTON music services
+                for (action in listOf(ACTION_MEDIA_BROWSER, ACTION_MEDIA3_SESSION, Intent.ACTION_MEDIA_BUTTON)) {
+                    pm.queryIntentServices(Intent(action), 0).forEach { ri ->
+                        val pkg = ri.serviceInfo?.packageName ?: return@forEach
+                        if (pkg in launchable) result.add(pkg)
+                    }
+                }
+
+                // Static ACTION_MEDIA_BUTTON BroadcastReceivers (e.g. NetEase Cloud Music TV, QQ Music TV)
+                pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON), 0).forEach { ri ->
+                    val pkg = ri.activityInfo?.packageName ?: return@forEach
+                    if (pkg in launchable && pkg !in result) {
+                        val ai = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+                        if (hasMusicNameHint(pm, pkg, ai)) result.add(pkg)
+                    }
+                }
+
+                // Android 8.0+ CATEGORY_AUDIO + GHCP 1 music apps
+                for (pkg in launchable) {
+                    if (pkg in result) continue
+                    val ai = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: continue
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        ai.category == ApplicationInfo.CATEGORY_AUDIO
+                    ) {
+                        result.add(pkg)
+                        continue
+                    }
+                    if (GhcpMusicBridge.hasEndpoint(ctx, pkg) && hasMusicNameHint(pm, pkg, ai)) {
+                        result.add(pkg)
+                    }
+                }
+
+                result.filterNot { pkg ->
+                    isIgnoredPackageName(pkg) || isContentCardVideoApp(pkg)
+                }.toSet()
+            }.getOrDefault(emptySet())
+
+            mainHandler.post {
+                if (standbyPackages != discovered) {
+                    standbyPackages = discovered
+                    val focused = preferredFocusPkg
+                    standbyPackage = if (focused != null && focused in discovered && focused !in activePackages) {
+                        focused
+                    } else null
+                }
+            }
+        }
+    }
+
+    private fun cancelStandbyLaunch() {
+        standbyFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+        standbyFallbackRunnable = null
+        standbyPollRunnable?.let { mainHandler.removeCallbacks(it) }
+        standbyPollRunnable = null
+        postLaunchPlayRunnable?.let { mainHandler.removeCallbacks(it) }
+        postLaunchPlayRunnable = null
+        runCatching { activeMediaBrowser?.disconnect() }
+        activeMediaBrowser = null
+        standbyLaunchingPkg = null
+    }
+
+    /**
+     * 3-tier launch & play for an unlaunched music app from the standby stage:
+     * - Tier 1: GHCP 1 background bind + "start" (stays on Home if playback starts within 2.5s).
+     * - Tier 2: Static ACTION_MEDIA_BUTTON receiver or MediaBrowserService play() (stays on Home if playback starts within 2s).
+     * - Tier 3: Launch the music app's Activity and stay in the app (optionally sends play() if a paused session appears).
+     */
+    private fun launchStandbyPlay(pkg: String) {
+        val ctx = appContext ?: return
+        if (standbyLaunchingPkg == pkg) return
+        cancelStandbyLaunch()
+        Log.i(TAG, "launchStandbyPlay -> pkg=$pkg")
+
+        // Tier 1: GHCP 1 background start
+        if (GhcpMusicBridge.hasEndpoint(ctx, pkg)) {
+            standbyLaunchingPkg = pkg
+            val bound = GhcpMusicBridge.launchAndPlay(ctx, pkg)
+            if (bound) {
+                val fallback = Runnable {
+                    if (standbyLaunchingPkg == pkg && pkg !in activePackages) {
+                        Log.i(TAG, "GHCP standby launch timed out for $pkg, falling back to Activity launch")
+                        cancelStandbyLaunch()
+                        launchMusicAppActivity(ctx, pkg)
+                    }
+                }
+                standbyFallbackRunnable = fallback
+                mainHandler.postDelayed(fallback, 2_500L)
+                return
+            }
+        }
+
+        // Tier 2: Standard background wake (MediaBrowserService / static MEDIA_BUTTON)
+        standbyLaunchingPkg = pkg
+        ioExecutor.execute {
+            val pm = ctx.packageManager
+            val mediaBtnReceivers = runCatching {
+                pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg), 0)
+            }.getOrDefault(emptyList())
+            val browserServices = runCatching {
+                pm.queryIntentServices(Intent(ACTION_MEDIA_BROWSER).setPackage(pkg), 0)
+            }.getOrDefault(emptyList())
+
+            val hasMediaBtn = mediaBtnReceivers.isNotEmpty()
+            val browserComp = browserServices.firstOrNull()?.serviceInfo?.let {
+                ComponentName(it.packageName, it.name)
+            }
+
+            if (!hasMediaBtn && browserComp == null) {
+                mainHandler.post {
+                    if (standbyLaunchingPkg == pkg) {
+                        cancelStandbyLaunch()
+                        launchMusicAppActivity(ctx, pkg)
+                    }
+                }
+                return@execute
+            }
+
+            if (hasMediaBtn) {
+                val ri = mediaBtnReceivers.first()
+                val comp = ComponentName(ri.activityInfo.packageName, ri.activityInfo.name)
+                val now = SystemClock.uptimeMillis()
+                runCatching {
+                    val down = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                        component = comp
+                        putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0))
+                    }
+                    val up = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                        component = comp
+                        putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0))
+                    }
+                    ctx.sendBroadcast(down)
+                    ctx.sendBroadcast(up)
+                    Log.i(TAG, "sent targeted ACTION_MEDIA_BUTTON(PLAY) to ${comp.flattenToShortString()}")
+                }
+            }
+
+            mainHandler.post {
+                if (standbyLaunchingPkg != pkg) return@post
+                if (browserComp != null) {
+                    connectMediaBrowserAndPlay(ctx, pkg, browserComp)
+                }
+                scheduleStandbyWakePoll(ctx, pkg, deadlineMs = SystemClock.elapsedRealtime() + 2_000L)
+            }
+        }
+    }
+
+    private fun connectMediaBrowserAndPlay(ctx: Context, pkg: String, serviceComp: ComponentName) {
+        runCatching { activeMediaBrowser?.disconnect() }
+        var browser: MediaBrowser? = null
+        val cb = object : MediaBrowser.ConnectionCallback() {
+            override fun onConnected() {
+                val b = browser ?: return
+                runCatching {
+                    val ctrl = MediaController(ctx, b.sessionToken)
+                    ctrl.transportControls.play()
+                    Log.i(TAG, "MediaBrowser connected & play() dispatched for $pkg")
+                }
+                mainHandler.postDelayed({
+                    runCatching { b.disconnect() }
+                    if (activeMediaBrowser === b) activeMediaBrowser = null
+                }, 800L)
+            }
+
+            override fun onConnectionFailed() {
+                if (activeMediaBrowser === browser) activeMediaBrowser = null
+            }
+        }
+        browser = runCatching { MediaBrowser(ctx, serviceComp, cb, null) }.getOrNull()
+        activeMediaBrowser = browser
+        runCatching { browser?.connect() }
+    }
+
+    private fun scheduleStandbyWakePoll(ctx: Context, pkg: String, deadlineMs: Long) {
+        val poll = object : Runnable {
+            override fun run() {
+                if (standbyLaunchingPkg != pkg) return
+                val comp = resolveListenerComponent(ctx)
+                val controllers = comp?.let { c -> runCatching { mediaSessionManager?.getActiveSessions(c) }.getOrNull() }.orEmpty()
+                val match = controllers.firstOrNull { it.packageName == pkg }
+                if (match != null && isPlayingState(match.playbackState)) {
+                    Log.i(TAG, "background wake succeeded for $pkg")
+                    confirmedBackgroundPkgs.add(pkg)
+                    cancelStandbyLaunch()
+                    refreshSessions()
+                    return
+                }
+                if (match != null && isPausedState(match.playbackState)) {
+                    runCatching { match.transportControls?.play() }
+                }
+                if (SystemClock.elapsedRealtime() < deadlineMs) {
+                    mainHandler.postDelayed(this, 300L)
+                } else {
+                    Log.i(TAG, "background wake timed out for $pkg, falling back to Activity launch")
+                    cancelStandbyLaunch()
+                    launchMusicAppActivity(ctx, pkg)
+                }
+            }
+        }
+        standbyPollRunnable = poll
+        mainHandler.postDelayed(poll, 350L)
+    }
+
+    /** Tier 3 fallback: launch the music app Activity and stay in the app. */
+    private fun launchMusicAppActivity(ctx: Context, pkg: String) {
+        val pm = ctx.packageManager
+        val launchIntent = pm.getLeanbackLaunchIntentForPackage(pkg)
+            ?: pm.getLaunchIntentForPackage(pkg)
+        if (launchIntent == null) {
+            Log.w(TAG, "no launch intent for $pkg")
+            return
+        }
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val ok = runCatching {
+            ctx.startActivity(launchIntent)
+            true
+        }.onFailure { e ->
+            Log.w(TAG, "startActivity failed for $pkg: ${e.message}")
+        }.getOrDefault(false)
+        if (!ok) return
+
+        // Gently trigger play() if the app registers a paused MediaSession shortly after opening
+        // (stays inside the launched music app, never forces back to Home).
+        val deadline = SystemClock.elapsedRealtime() + 5_000L
+        val watcher = object : Runnable {
+            override fun run() {
+                val comp = resolveListenerComponent(ctx) ?: return
+                val controllers = runCatching { mediaSessionManager?.getActiveSessions(comp) }.getOrNull().orEmpty()
+                val match = controllers.firstOrNull { it.packageName == pkg }
+                if (match != null) {
+                    if (!isPlayingState(match.playbackState)) {
+                        Log.i(TAG, "post-launch play() -> pkg=$pkg")
+                        if (isMedia3Session(match)) {
+                            dispatchMediaKey(match, KeyEvent.KEYCODE_MEDIA_PLAY)
+                        } else {
+                            runCatching { match.transportControls?.play() }
+                        }
+                    }
+                    postLaunchPlayRunnable = null
+                    return
+                }
+                if (SystemClock.elapsedRealtime() < deadline) {
+                    mainHandler.postDelayed(this, 500L)
+                } else {
+                    postLaunchPlayRunnable = null
+                }
+            }
+        }
+        postLaunchPlayRunnable?.let { mainHandler.removeCallbacks(it) }
+        postLaunchPlayRunnable = watcher
+        mainHandler.postDelayed(watcher, 800L)
     }
 
     /** Called by NotificationListenerService when any app posts a notification (captures status-bar lyrics & media largeIcon). */
@@ -675,6 +1110,8 @@ object MusicNowPlaying {
                 val pkg = c.packageName ?: continue
                 if (isPlayingState(c.playbackState)) {
                     confirmedBackgroundPkgs.add(pkg)
+                    if (isMusicSession(c)) rememberMusicPackage(pkg)
+                    if (standbyLaunchingPkg == pkg) cancelStandbyLaunch()
                 }
             }
         } else if (homeResumed) {
@@ -707,6 +1144,8 @@ object MusicNowPlaying {
             addAll(byPkg.keys)
             if (ghcp != null) add(ghcp.packageName)
         }
+        val focused = preferredFocusPkg
+        standbyPackage = if (focused != null && focused in standbyPackages && focused !in activePackages) focused else null
 
         // Strict 3-tier priority:
         // Tier 1 (highest): Standard Android MediaSession (focused Dock app first, then any eligible session).
@@ -765,6 +1204,8 @@ object MusicNowPlaying {
             ghcpSeenTrackPkgs.clear()
         } else if (gs.isActiveTrack) {
             ghcpSeenTrackPkgs.add(gs.packageName)
+            rememberMusicPackage(gs.packageName)
+            if (standbyLaunchingPkg == gs.packageName) cancelStandbyLaunch()
         }
         val stageAlreadyMountedForPkg = gs != null && activePackage == gs.packageName && activeController == null
         val serviceAliveForPkg = gs != null && GhcpMusicBridge.isServiceAliveFor(gs.packageName) &&
@@ -776,6 +1217,8 @@ object MusicNowPlaying {
             addAll(controllersByPkg.keys)
             if (activeGhcp != null) add(activeGhcp.packageName)
         }
+        val focused = preferredFocusPkg
+        standbyPackage = if (focused != null && focused in standbyPackages && focused !in activePackages) focused else null
         if (activeGhcp == null) {
             resetGhcpLyricStitcher()
             if (activeController == null && activePackage != null && activePackage !in controllersByPkg) {

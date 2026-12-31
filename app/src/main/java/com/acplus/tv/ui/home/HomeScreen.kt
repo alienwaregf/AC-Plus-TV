@@ -359,8 +359,18 @@ fun HomeScreen(
         shelfHost.shelf.content(TopShelfContent.allShows())
         shelfDataVersion++
     }
-    LaunchedEffect(apps.map { it.key }) { TopShelfContent.clearAppCache() }
-    LaunchedEffect(focusedKey, inDockRow, focusBg, Wallpapers.selectedId, MusicNowPlaying.activePackages) {
+    LaunchedEffect(apps.map { it.key }) {
+        TopShelfContent.clearAppCache()
+        MusicNowPlaying.refreshStandbyPackages(appContext)
+    }
+    LaunchedEffect(
+        focusedKey,
+        inDockRow,
+        focusBg,
+        Wallpapers.selectedId,
+        MusicNowPlaying.activePackages,
+        MusicNowPlaying.standbyPackages,
+    ) {
         val key = focusedKey
         MusicNowPlaying.focusPackage(if (inDockRow) key else null)
         if (!inDockRow || key == null) {
@@ -370,7 +380,7 @@ fun HomeScreen(
         if (YoutubeSubs.isYoutube(key)) {
             YoutubeSubs.refreshAsync(key)
         }
-        if (Wallpapers.moves() || Wallpapers.isTrending() || MusicNowPlaying.isActiveFor(key) ||
+        if (Wallpapers.moves() || Wallpapers.isTrending() || MusicNowPlaying.isStageAvailableFor(key) ||
             apps.getOrNull(focusedIndex)?.folder != null
         ) {
             shelfHost.shelf.focus(null, focusedIndex)
@@ -718,7 +728,7 @@ fun HomeScreen(
             !shelfOverlayHidden && !vm.screensaverVisible && moving == null && !inGrid &&
             Weather.hasPageData && !Weather.pageKeyMissing
         val musicStageActive = TopShelfContent.shelfEnabled(appContext) &&
-            inDockRow && focusedKey != null && MusicNowPlaying.isActiveFor(focusedKey) &&
+            inDockRow && focusedKey != null && MusicNowPlaying.isStageAvailableFor(focusedKey) &&
             !Wallpapers.moves() && !Wallpapers.isTrending() &&
             !shelfOverlayHidden && moving == null && !inGrid
         val musicShelfVisible = musicStageActive && !vm.screensaverVisible
@@ -938,9 +948,10 @@ fun HomeScreen(
             val clip = if (Wallpapers.selectedId == Wallpapers.LIVE) liveFilm.film?.id ?: pictureClip else null
             LaunchedEffect(clip) { Wallpapers.showClipGlass(clip) }
             val clipGlass = Wallpapers.clipGlass?.takeIf { it.first == clip }?.second
+            val musicStageFrosted = if (musicStageActive) MusicNowPlaying.stageFrostedBackdropFor(focusedKey) else null
             HomeBackground(
                 backdrop = when {
-                    musicStageActive -> MusicNowPlaying.frostedBackdrop
+                    musicStageActive -> musicStageFrosted
                     inDockRow && !shelfCardsData -> focusBgShown
                         ?: if (focusedKey?.let { AppBackgrounds.has(it) } == true) null
                         else (Wallpapers.backdrop ?: ambientApp?.art?.backdrop)
@@ -975,6 +986,7 @@ fun HomeScreen(
                         exit = androidx.compose.animation.fadeOut(tween(260)),
                     ) {
                         MusicNowPlayingShelf(
+                            focusedPackage = focusedKey,
                             plateTop = metrics.topRowY - PlatePadV,
                             playPauseRequester = musicPlayPauseRequester,
                             seekRequester = musicSeekRequester,
@@ -1069,7 +1081,7 @@ fun HomeScreen(
                     }
                 },
                 frosted = when {
-                    musicStageActive && MusicNowPlaying.frostedBackdrop != null -> MusicNowPlaying.frostedBackdrop
+                    musicStageActive && musicStageFrosted != null -> musicStageFrosted
                     inDockRow && !shelfCardsData -> focusBgFrostedShown ?: Wallpapers.frosted.takeIf { Wallpapers.backdrop != null }
                     else -> Wallpapers.frosted.takeIf { Wallpapers.backdrop != null }
                 },
@@ -1084,7 +1096,7 @@ fun HomeScreen(
                 filmGlass = (Wallpapers.filmFrost ?: Wallpapers.frosted).takeIf { !musicShelfVisible && Wallpapers.moves() && Wallpapers.backdrop != null },
                 lift = { lift },
                 wallpaper = when {
-                    musicShelfVisible -> "music:${MusicNowPlaying.activePackage}"
+                    musicShelfVisible -> "music:${focusedKey ?: MusicNowPlaying.activePackage}"
                     inDockRow && focusBgShown != null && !shelfCardsData -> "appbg:${focusBgShownKey ?: focusedKey}"
                     else -> Wallpapers.selectedId
                 },
@@ -1347,7 +1359,7 @@ fun HomeScreen(
                         if (!gridEnabled) return@focusProperties
                         val key = focusedKey
                         if (musicShelfVisible) {
-                            down = if (MusicNowPlaying.hasDuration) musicSeekRequester else musicPlayPauseRequester
+                            down = if (MusicNowPlaying.hasDurationFor(key)) musicSeekRequester else musicPlayPauseRequester
                         } else if (folderShelfVisible) {
                             down = folderCarouselRequester
                         } else if (smartHomeShelfVisible) {

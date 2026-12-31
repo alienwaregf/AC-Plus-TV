@@ -117,6 +117,7 @@ private val LocalMusicControlsEnabled = compositionLocalOf { true }
  */
 @Composable
 internal fun MusicNowPlayingShelf(
+    focusedPackage: String?,
     plateTop: Dp,
     playPauseRequester: FocusRequester,
     seekRequester: FocusRequester,
@@ -125,7 +126,7 @@ internal fun MusicNowPlayingShelf(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val state = MusicNowPlaying.nowPlaying ?: return
+    val state = MusicNowPlaying.stageStateFor(focusedPackage) ?: return
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
 
@@ -397,6 +398,7 @@ internal fun MusicNowPlayingShelf(
                 ) {
                     BasicText(
                         text = when {
+                            state.isStandby -> if (state.isLaunching) "正在启动播放…" else "未在播放"
                             state.title.isBlank() -> if (state.isPlaying) "正在准备播放" else "未在播放"
                             state.lyricsLoading -> "正在匹配歌词…"
                             state.isInstrumental -> "纯音乐 · 沉浸聆听"
@@ -415,11 +417,15 @@ internal fun MusicNowPlayingShelf(
 
                 MorphAlignedBox(morph = morph) {
                     BasicText(
-                        text = state.title.ifBlank { if (state.isPlaying) "正在加载曲目…" else "等待播放" },
+                        text = when {
+                            state.isStandby -> if (state.isLaunching) "正在唤醒播放器…" else "点击播放"
+                            state.title.isBlank() -> if (state.isPlaying) "正在加载曲目…" else "等待播放"
+                            else -> state.title
+                        },
                         style = TextStyle(
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = if (state.title.isBlank()) 0.72f else 0.96f),
+                            color = Color.White.copy(alpha = if (state.title.isBlank()) 0.78f else 0.96f),
                             letterSpacing = (-0.25).sp,
                         ),
                         maxLines = 1,
@@ -471,6 +477,7 @@ internal fun MusicNowPlayingShelf(
                         isPlaying = state.isPlaying,
                         supportsFavorite = state.supportsFavorite,
                         isFavorited = state.isFavorited,
+                        standby = state.isStandby,
                         prevRequester = prevRequester,
                         playPauseRequester = playPauseRequester,
                         nextRequester = nextRequester,
@@ -718,52 +725,57 @@ internal fun TransportControlRow(
     favRequester: FocusRequester,
     onExitUp: () -> Unit,
     onExitDown: () -> Unit,
+    standby: Boolean = false,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TransportGlassButton(
-            kind = TransportIcon.Prev,
-            primary = false,
-            focusRequester = prevRequester,
-            leftRequester = prevRequester,
-            rightRequester = playPauseRequester,
-            onUp = onExitUp,
-            onDown = onExitDown,
-            onClick = { MusicNowPlaying.skipToPrevious() },
-        )
+        if (!standby) {
+            TransportGlassButton(
+                kind = TransportIcon.Prev,
+                primary = false,
+                focusRequester = prevRequester,
+                leftRequester = prevRequester,
+                rightRequester = playPauseRequester,
+                onUp = onExitUp,
+                onDown = onExitDown,
+                onClick = { MusicNowPlaying.skipToPrevious() },
+            )
+        }
         TransportGlassButton(
             kind = if (isPlaying) TransportIcon.Pause else TransportIcon.Play,
             primary = true,
             focusRequester = playPauseRequester,
-            leftRequester = prevRequester,
-            rightRequester = nextRequester,
+            leftRequester = if (standby) playPauseRequester else prevRequester,
+            rightRequester = if (standby) playPauseRequester else nextRequester,
             onUp = onExitUp,
             onDown = onExitDown,
             onClick = { MusicNowPlaying.togglePlayPause() },
         )
-        TransportGlassButton(
-            kind = TransportIcon.Next,
-            primary = false,
-            focusRequester = nextRequester,
-            leftRequester = playPauseRequester,
-            rightRequester = if (supportsFavorite) favRequester else nextRequester,
-            onUp = onExitUp,
-            onDown = onExitDown,
-            onClick = { MusicNowPlaying.skipToNext() },
-        )
-        if (supportsFavorite) {
+        if (!standby) {
             TransportGlassButton(
-                kind = if (isFavorited) TransportIcon.HeartFilled else TransportIcon.HeartOutline,
+                kind = TransportIcon.Next,
                 primary = false,
-                focusRequester = favRequester,
-                leftRequester = nextRequester,
-                rightRequester = favRequester,
+                focusRequester = nextRequester,
+                leftRequester = playPauseRequester,
+                rightRequester = if (supportsFavorite) favRequester else nextRequester,
                 onUp = onExitUp,
                 onDown = onExitDown,
-                onClick = { MusicNowPlaying.toggleFavorite() },
+                onClick = { MusicNowPlaying.skipToNext() },
             )
+            if (supportsFavorite) {
+                TransportGlassButton(
+                    kind = if (isFavorited) TransportIcon.HeartFilled else TransportIcon.HeartOutline,
+                    primary = false,
+                    focusRequester = favRequester,
+                    leftRequester = nextRequester,
+                    rightRequester = favRequester,
+                    onUp = onExitUp,
+                    onDown = onExitDown,
+                    onClick = { MusicNowPlaying.toggleFavorite() },
+                )
+            }
         }
     }
 }

@@ -13,6 +13,7 @@ import android.os.Message
 import android.os.Messenger
 import android.util.Log
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -62,6 +63,7 @@ object GhcpMusicBridge {
     private val tokenGen = AtomicInteger(1)
     // HashMap (NOT ConcurrentHashMap — ConcurrentHashMap throws NullPointerException on null values!)
     private val endpointCache = HashMap<String, Endpoint?>()
+    private val nonMusicPkgs = ConcurrentHashMap.newKeySet<String>()
 
     private var appContext: Context? = null
     private var boundPkg: String? = null
@@ -71,6 +73,7 @@ object GhcpMusicBridge {
     private var confirmedMusicTemplate: Boolean = false
     private var hasHadActiveTrack: Boolean = false
     private var leftHomeSinceLastBind: Boolean = false
+    private var explicitLaunchActive: Boolean = false
     private var connection: ServiceConnection? = null
     private var pendingCommand: Pair<String, Int?>? = null
 
@@ -96,6 +99,29 @@ object GhcpMusicBridge {
 
     fun isServiceAliveFor(pkg: String?): Boolean =
         pkg != null && pkg == boundPkg && confirmedMusicTemplate && isBinderAlive()
+
+    /** Checks via PackageManager metadata only (never wakes or binds the remote process). */
+    fun hasEndpoint(ctx: Context, pkg: String): Boolean {
+        if (pkg in nonMusicPkgs) return false
+        return resolveEndpoint(ctx, pkg) != null
+    }
+
+    /**
+     * Explicitly binds a GHCP 1 music app in response to a user click on the standby stage
+     * and dispatches "start" once connected.
+     */
+    fun launchAndPlay(ctx: Context, pkg: String): Boolean {
+        if (pkg in nonMusicPkgs) return false
+        val ep = resolveEndpoint(ctx, pkg) ?: return false
+        if (pkg == boundPkg && isBinderAlive()) {
+            explicitLaunchActive = true
+            return sendCommand("start")
+        }
+        explicitLaunchActive = true
+        pendingCommand = "start" to null
+        bind(ctx, ep)
+        return connection != null
+    }
 
     /**
      * Called when Dock focus changes to [pkg] (or null).
@@ -219,6 +245,7 @@ object GhcpMusicBridge {
         activeToken = 0
         confirmedMusicTemplate = false
         hasHadActiveTrack = false
+        explicitLaunchActive = false
         pendingCommand = null
         if (ctx != null && conn != null) {
             runCatching { ctx.unbindService(conn) }
@@ -231,8 +258,10 @@ object GhcpMusicBridge {
 
     private fun bind(ctx: Context, ep: Endpoint) {
         val replay = pendingCommand
+        val keepExplicit = explicitLaunchActive
         unbind()
         pendingCommand = replay
+        explicitLaunchActive = keepExplicit
         boundPkg = ep.packageName
         boundEndpoint = ep
         val token = tokenGen.incrementAndGet()
@@ -324,6 +353,7 @@ object GhcpMusicBridge {
                 } else {
                     // Not a music player (e.g. a store grid) — unbind cleanly so we don't hold resources
                     Log.i(TAG, "GHCP template='$template' for $pkg (not music_player), unbinding")
+                    nonMusicPkgs.add(pkg)
                     unbind()
                 }
             }
@@ -342,7 +372,8 @@ object GhcpMusicBridge {
                 confirmedMusicTemplate = true
                 if (parsed.isActiveTrack) {
                     hasHadActiveTrack = true
-                } else if (!hasHadActiveTrack && parsed.title.isNotBlank()) {
+                    explicitLaunchActive = false
+                } else if (!hasHadActiveTrack && !explicitLaunchActive && parsed.title.isNotBlank()) {
                     // App was never playing (only returned idle/history state on probe) — unbind
                     // immediately so we do not keep its background service alive or pop up the stage.
                     Log.i(TAG, "GHCP $pkg is idle with no active playback, unbinding")
