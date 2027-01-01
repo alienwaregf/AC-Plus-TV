@@ -2042,14 +2042,6 @@ function renderWallpapers() {
     list.forEach(w => g.appendChild(card(w)));
     root.appendChild(g);
     if (sub) root.appendChild(el('p', 'foot', sub));
-    if (kind === 'live' && /^videos?:/.test(state.selected)) {
-      const l = el('div', 'list'); l.style.marginTop = '10px';
-      const row = el('label', 'item');
-      const txt = el('span', 'txt', t('sw_always')); txt.appendChild(el('span', 'sub', t('sw_always_sub')));
-      const sw = el('input', 'switch'); sw.type = 'checkbox'; sw.checked = !!state.wallpaperAlwaysMoves; sw.dataset.setting = 'wallpaperAlwaysMoves';
-      sw.onchange = () => setting(sw);
-      row.append(txt, sw); l.appendChild(row); root.appendChild(l);
-    }
     if (kind === 'live' && state.selected === 'trending:tmdb') {
       const l = el('div', 'list'); l.style.marginTop = '10px';
       const row = el('label', 'item');

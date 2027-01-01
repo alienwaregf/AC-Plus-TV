@@ -101,7 +101,7 @@ fun VideoWallpaper(
     val behindAppNow by rememberUpdatedState(behindApp)
     val standInNow by rememberUpdatedState(standIn)
     val lastInputNow by rememberUpdatedState(lastInputAt)
-    val soundOn = AerialSettings.wallpaperSound && com.acplus.tv.music.MusicNowPlaying.activePackage == null
+    val soundOn = AerialSettings.wallpaperSound && com.acplus.tv.music.MusicNowPlaying.nowPlaying?.isPlaying != true
     val soundOnNow by rememberUpdatedState(soundOn)
     val scope = rememberCoroutineScope()
     LaunchedEffect(player, soundOn) {
@@ -366,6 +366,7 @@ private val filmShapes = java.util.concurrent.ConcurrentHashMap<String, FilmShap
 private const val SHAPE_SLACK = 0.02f
 
 internal suspend fun keyFrameOfVideo(context: android.content.Context, id: String, atMs: Long, w: Int, h: Int): Pair<Bitmap, Long>? {
+    if (com.acplus.tv.wallpaper.HdrStills.shut(context)) return null
     val film = withContext(Dispatchers.IO) { ScreensaverVideos.all(context).firstOrNull { it.id == id } } ?: return null
     val started = android.os.SystemClock.elapsedRealtime()
     val frame = try {
@@ -417,4 +418,3 @@ private const val RETRIEVER_WAIT_MS = 3_000L
 private const val CATCH_UP_WAIT_MS = 1_500L
 
 private const val SAME_SPOT_MS = 1_500L
-private const val LEAVE_HELD_MS = 700L

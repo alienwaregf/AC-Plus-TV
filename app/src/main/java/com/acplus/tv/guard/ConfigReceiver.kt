@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.Intent
 import com.acplus.tv.apps.TileSheet
 import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.Restricted
 import com.acplus.tv.settings.Effects
 import com.acplus.tv.system.DeviceProfile
 import com.acplus.tv.system.DiagLog
 import com.acplus.tv.system.DroidlogicTvControl
 import com.acplus.tv.system.HisenseSources
+import com.acplus.tv.system.MstarSources
 import com.acplus.tv.system.SystemProbe
 import com.acplus.tv.update.Updates
 import com.acplus.tv.ui.components.DiagLayers
@@ -25,12 +27,17 @@ import kotlinx.coroutines.launch
  *   ... --ez own_screensaver true   (keep Aerial as the system screensaver; see GuardSetup)
  *   ... --ez guard_off_in_standby true  (Home Guard leaves at screen off, back at screen on;
  *                                   for TVs that do not wake with it enabled, issue #371)
- *   ... --ez clear_pin true         (turn the parental PIN off, for an owner who forgot it)
+ *   ... --ez clear_pin true         (turn the parental PIN off, for an owner who forgot it; Kids
+ *                                   and Elders mode goes off with it, as it cannot be left without)
+ *   ... --ez kids_off true          (turn Kids and Elders mode off, PIN kept)
+ *   ... --ei kids_used_minutes 55   (count that many minutes as watched today, for trying the
+ *                                   limits and their warnings without waiting)
+ *   ... --ei kids_continuous_minutes 28  (that many minutes watched since the last break)
  *   ... --ez large_clock true --ez clock_right false --ez one_row_home true
  *       --ez peek_next_row false --ez home_plate true --ez show_all_names false --ei home_columns 6
  *                                   (Home's layout, as in Personalize; for screenshots of each)
- *   ... --ez screensaver_clock false
- *                                   (the time over the aerial and photo
+ *   ... --ez screensaver_clock false --ez screensaver_caption false
+ *                                   (the time and the place name over the aerial and photo
  *                                   screensavers, as in Personalize; past the parental PIN, as ADB is)
  *   ... --ei preview_apps 3         (Home shows only its first 3 tiles until Aerial restarts, or 0;
  *                                   nothing is saved, for trying a nearly empty Home)
@@ -47,14 +54,6 @@ import kotlinx.coroutines.launch
  */
 class ConfigReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != "com.acplus.tv.CONFIG") return
-        val pending = goAsync()
-        Thread {
-            try { handle(context, intent) } finally { pending.finish() }
-        }.start()
-    }
-
-    private fun handle(context: Context, intent: Intent) {
         // ... --es export_tiles <name>   (every tile on one picture; see TileSheet)
         // Runs on past the broadcast's time limit; Home keeps the process alive. Look for the file.
         intent.getStringExtra("export_tiles")?.takeIf { Regex("^[A-Za-z0-9_-]+$").matches(it) }?.let { name ->
@@ -80,9 +79,8 @@ class ConfigReceiver : BroadcastReceiver() {
         // ... --ez list_sources true      (the inputs as JSON: what Home shows, and the hidden ones
         //                                 the profile can bring back, with the Xiaomi source ids)
         if (intent.getBooleanExtra("list_sources", false)) {
-            val allSources = SystemProbe.sources(context)
-            val shown = allSources.map { it.id }.toSet()
-            val all = (allSources + SystemProbe.inputsToCheck(context).filter { it.hidden }).distinctBy { it.id }
+            val shown = SystemProbe.sources(context).map { it.id }.toSet()
+            val all = (SystemProbe.sources(context) + SystemProbe.inputsToCheck(context).filter { it.hidden }).distinctBy { it.id }
             resultData = org.json.JSONArray(all.map { s ->
                 org.json.JSONObject().put("id", s.id).put("label", s.label).put("kind", s.kind.name)
                     .put("shown", s.id in shown).apply {
@@ -99,8 +97,11 @@ class ConfigReceiver : BroadcastReceiver() {
         intent.getStringExtra("open_source")?.let { id ->
             val source = (SystemProbe.inputsToCheck(context) + SystemProbe.sources(context)).firstOrNull { it.id == id }
             resultData = if (source == null) "open_source: no input $id" else runCatching {
-                // Hisense's inputs switch by broadcast (HisenseSources.open), the rest by activity.
-                if (!HisenseSources.open(context, source.intent)) context.startActivity(source.intent)
+                // Hisense's inputs switch by broadcast (HisenseSources.open), Coocaa 5S21's through
+                // MStar's manager (MstarSources.open), the rest by activity.
+                if (!HisenseSources.open(context, source.intent) && !MstarSources.open(context, source.intent)) {
+                    context.startActivity(source.intent)
+                }
                 "open_source: ${source.label} -> ${source.intent.component?.flattenToShortString() ?: source.intent.data}" +
                     (source.xiaomiInput?.let { " input=$it" } ?: "")
             }.getOrElse {
@@ -132,11 +133,25 @@ class ConfigReceiver : BroadcastReceiver() {
         if (intent.getBooleanExtra("clear_pin", false)) {
             AerialSettings.init(context)
             AerialSettings.choosePin(null)
+            Restricted.init(context)
+            Restricted.turnOff()
         }
+        if (intent.getBooleanExtra("kids_off", false)) {
+            Restricted.init(context)
+            Restricted.turnOff()
+        }
+        if (intent.hasExtra("kids_used_minutes")) {
+            Restricted.init(context)
+            Restricted.saveUsage(Restricted.usage.copy(usedMs = intent.getIntExtra("kids_used_minutes", 0) * 60_000L, continuousMs = 0, breakUntil = 0, allowUntil = 0))
+        }
+        if (intent.hasExtra("kids_continuous_minutes")) {
+            Restricted.init(context)
+            Restricted.saveUsage(Restricted.usage.copy(continuousMs = intent.getIntExtra("kids_continuous_minutes", 0) * 60_000L, breakUntil = 0, allowUntil = 0))
+        }
+        if (listOf("kids_off", "kids_used_minutes", "kids_continuous_minutes", "clear_pin").any(intent::hasExtra)) KidsWatch.poke()
         val layout = mapOf<String, (Boolean) -> Unit>(
             "large_clock" to AerialSettings::chooseLargeClock,
             "clock_right" to AerialSettings::chooseClockRight,
-            "home_locked" to AerialSettings::chooseHomeLocked,
             "peek_next_row" to AerialSettings::choosePeekNextRow,
             "home_plate" to AerialSettings::chooseHomePlate,
             "show_all_names" to AerialSettings::chooseShowAllNames,
@@ -162,6 +177,7 @@ class ConfigReceiver : BroadcastReceiver() {
         //                                 auto goes back to deciding by the video decoder; applies
         //                                 the next time Aerial starts)
         if (intent.extras?.get("film_in_app") is String) DiagLog.clearOption(context, "film_in_app")
+        // ... --ez hw_bitmaps false   (issue #1958, see DiagLog.hardwareBitmaps; the next time Home starts)
         for (key in listOf("mode_switch", "soft_layer", "hw_bitmaps", "saver_fade_offscreen", "soft_clock", "film_in_app")) {
             if (intent.extras?.get(key) is String) continue
             if (intent.hasExtra(key)) DiagLog.setOption(context, key, intent.getBooleanExtra(key, false))
@@ -173,7 +189,7 @@ class ConfigReceiver : BroadcastReceiver() {
         }
         if (intent.hasExtra("update_test")) {
             Updates.testApk = if (intent.getBooleanExtra("update_test", false)) {
-                java.io.File(context.getExternalFilesDir(null) ?: context.cacheDir, "update-test.apk")
+                java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "update-test.apk")
             } else null
         }
         if (intent.getBooleanExtra("update_test_self", false)) Updates.testApk = java.io.File(context.applicationInfo.sourceDir)

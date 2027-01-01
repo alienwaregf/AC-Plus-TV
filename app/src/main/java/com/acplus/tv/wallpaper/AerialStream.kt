@@ -202,11 +202,11 @@ object AerialStream {
         }
     }
 
-    internal suspend fun keyFrame(context: Context, film: Aerial, atMs: Long, w: Int, h: Int): FilmKeyFrame.Frame =
+    internal suspend fun keyFrame(context: Context, film: Aerial, atMs: Long, w: Int, h: Int, soon: Boolean = false): FilmKeyFrame.Frame =
         runInterruptible(keyFrames) {
             val tid = android.os.Process.myTid()
             val before = android.os.Process.getThreadPriority(tid)
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            android.os.Process.setThreadPriority(if (soon) android.os.Process.THREAD_PRIORITY_DEFAULT else android.os.Process.THREAD_PRIORITY_BACKGROUND)
             try {
                 val reader = CacheDataSource.Factory().setCache(cache(context)).setUpstreamDataSourceFactory(http(context)).setCacheWriteDataSinkFactory(null)
                 val uri = android.net.Uri.parse(film.url(AerialQuality.Hd))

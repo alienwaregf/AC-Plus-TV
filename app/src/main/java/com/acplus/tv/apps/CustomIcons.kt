@@ -67,7 +67,7 @@ object CustomIcons {
         return try {
             tmp.outputStream().use { input.copyTo(it) }
             val bmp = Images.decodeCover(tmp, W, H) ?: return false
-            // Reuse the upload file so a partial PNG never replaces the previous icon (#2115).
+            // Reuse the upload file so a partial PNG never replaces the previous icon.
             try {
                 tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } &&
                     tmp.length() > 0 && tmp.renameTo(fileFor(pkg))

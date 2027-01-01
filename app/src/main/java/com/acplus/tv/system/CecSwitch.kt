@@ -7,7 +7,9 @@ import android.content.IntentFilter
 import android.media.tv.TvInputInfo
 import android.os.Bundle
 import androidx.core.content.ContextCompat
+import com.acplus.tv.apps.SOURCE_KEY_PREFIX
 import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.Restricted
 
 /**
  * A device switched on over HDMI-CEC (One Touch Play: a Switch put in its dock, an Apple TV woken)
@@ -34,10 +36,13 @@ object CecSwitch {
             // The settings are in credential storage, and Compose state: read in here, on the main thread.
             if (!com.acplus.tv.guard.GuardSetup.isUserUnlocked(context)) return
             AerialSettings.init(context)
+            Restricted.init(context)
             val enabled = AerialSettings.cecSwitch
+            val restricted = Restricted.active
+            val allowed = if (restricted) Restricted.allowed.toSet() else emptySet()
             val pending = goAsync()
             Thread {
-                try { onOneTouchPlay(context, intent, enabled) } finally { pending.finish() }
+                try { onOneTouchPlay(context, intent, enabled, restricted, allowed) } finally { pending.finish() }
             }.start()
         }
     }
@@ -50,7 +55,13 @@ object CecSwitch {
         }.onFailure { registered = false }
     }
 
-    private fun onOneTouchPlay(context: Context, intent: Intent, enabled: Boolean) {
+    private fun onOneTouchPlay(
+        context: Context,
+        intent: Intent,
+        enabled: Boolean,
+        restricted: Boolean,
+        allowed: Set<String>,
+    ) {
         val extras = intent.extras
         // What it carries, for the diagnostics: only one firmware's has been seen, without its extras.
         DiagLog.i("cec: one touch play ${describe(extras)}")
@@ -62,16 +73,22 @@ object CecSwitch {
             DiagLog.i("cec: no input matches")
             return
         }
+        // Kids and Elders mode switches only to the inputs it shows.
+        if (restricted && SOURCE_KEY_PREFIX + source.id !in allowed) {
+            DiagLog.i("cec: ${source.label} not opened (kids)")
+            return
+        }
         DiagLog.i("cec: opening ${source.label}")
         runCatching {
-            if (!HisenseSources.open(context, source.intent)) context.startActivity(source.intent)
+            if (!HisenseSources.open(context, source.intent) && !MstarSources.open(context, source.intent)) {
+                context.startActivity(source.intent)
+            }
         }.onFailure { DiagLog.i("cec: open failed ${it.javaClass.simpleName}") }
     }
 
     /**
      * Which of [ids] the broadcast names: an input's id among its text extras (Android's
      * TvInputInfo.EXTRA_INPUT_ID first), or a CEC device's input under one ([parentOf]).
-     *
      */
     fun pick(ids: List<String>, texts: List<String>, parentOf: (String) -> String? = { null }): String? {
         for (t in texts) {

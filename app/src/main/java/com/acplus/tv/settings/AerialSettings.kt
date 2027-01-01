@@ -141,7 +141,7 @@ object AerialSettings {
 
     var clockHours by mutableStateOf(ClockHours.System); private set
 
-    var wallpaperAlwaysMoves by mutableStateOf(false); private set
+    val wallpaperAlwaysMoves: Boolean = true
 
     var showWeather by mutableStateOf(true); private set
 
@@ -212,7 +212,7 @@ object AerialSettings {
         clockHours = ClockHours.of(str("clock_hours"))
         homePlate = bool("home_plate", true)
         chosenAllNames = bool("show_all_names", false)
-        wallpaperAlwaysMoves = bool("wallpaper_always_moves", false)
+        // Live/video wallpapers always play continuously.
         showWeather = bool("show_weather", true)
         screensaverClock = bool("screensaver_clock", true)
         trailerCaptions = bool("trailer_captions", true)
@@ -362,10 +362,7 @@ object AerialSettings {
         save { putBoolean("show_all_names", on) }
     }
 
-    fun chooseWallpaperAlwaysMoves(on: Boolean) {
-        wallpaperAlwaysMoves = on
-        save { putBoolean("wallpaper_always_moves", on) }
-    }
+    fun chooseWallpaperAlwaysMoves(@Suppress("UNUSED_PARAMETER") on: Boolean) = Unit
 
     fun chooseShowWeather(on: Boolean) {
         showWeather = on

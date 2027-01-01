@@ -89,6 +89,9 @@ import com.acplus.tv.Overlay
 import com.acplus.tv.R
 import com.acplus.tv.apps.SourceLooks
 import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.Restricted
+import com.acplus.tv.settings.RestrictedKind
+import com.acplus.tv.ui.home.kidsTimeLine
 import com.acplus.tv.system.Brightness
 import com.acplus.tv.system.HomeStatus
 import com.acplus.tv.system.LaunchFallback
@@ -177,7 +180,11 @@ fun ControlCenter(
                 ) { p ->
                     Box(Modifier.padding(16.dp)) {
                         when (p) {
-                            CcPage.Main -> MainPage(vm, now, takeFocus = visible, focus = focus, poll = visible, onOpen = onOpen)
+                            CcPage.Main -> if (Restricted.active) {
+                                KidsPage(vm, now, visible)
+                            } else {
+                                MainPage(vm, now, takeFocus = visible, focus = focus, poll = visible, onOpen = onOpen)
+                            }
                             CcPage.Inputs -> InputsPage(vm, visible && page == p, focusInputSettings, onOpen)
                             CcPage.InputSettings -> InputSettingsPage(vm, visible && page == p)
                             CcPage.Setup -> SetupPage(vm, visible, onOpen)
@@ -190,6 +197,42 @@ fun ControlCenter(
     }
 }
 
+
+@Composable
+private fun KidsPage(vm: HomeViewModel, now: LocalDateTime, takeFocus: Boolean) {
+    val first = remember { FocusRequester() }
+    val context = LocalContext.current
+    val notches = remember { Brightness.notches(context) }
+    val showsVolume = remember { OutputDevice.showsVolume(context) }
+    val showsBrightness = remember { OutputDevice.showsBrightness() && !SystemProbe.hidesBrightness(context) }
+    PollBrightness(vm, notches != null, enabled = takeFocus)
+    LaunchedEffect(Unit) {
+        if (!takeFocus) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
+    Column {
+        BasicText(timeText(now), style = Type.SmallClock.copy(fontSize = Type.LargeTitle.copy().fontSize * 1.05f))
+        BasicText(dateText(now), style = Type.Callout)
+        kidsTimeLine()?.let {
+            Spacer(Modifier.height(6.dp))
+            BasicText(it, style = Type.Callout.copy(color = Palette.SecondaryLabel))
+        }
+        Spacer(Modifier.height(12.dp))
+        if (showsVolume) {
+            VolumeRow(vm, first)
+            Spacer(Modifier.height(6.dp))
+        }
+        if (showsBrightness) BrightnessRow(vm, notches)
+        Spacer(Modifier.height(6.dp))
+        MenuRow(
+            Glyph.Shield,
+            stringResource(if (Restricted.kind == RestrictedKind.Kids) R.string.cc_kids_leave else R.string.cc_elders_leave),
+            focusRequester = first,
+            onClick = vm::leaveKidsMode,
+        )
+    }
+}
 
 @Composable
 private fun MainPage(
@@ -318,6 +361,13 @@ private fun MainPage(
                 stringResource(R.string.cc_boot),
                 onClick = { vm.overlay = Overlay.ControlCenter(CcPage.InputSettings) },
                 trailing = "$name ›",
+            )
+        }
+        if (Restricted.enabled && Restricted.suspended) {
+            MenuRow(
+                Glyph.Kids,
+                stringResource(if (Restricted.kind == RestrictedKind.Kids) R.string.cc_kids_back else R.string.cc_elders_back),
+                onClick = { Restricted.start(); vm.overlay = Overlay.None },
             )
         }
         if (vm.homeStatus == HomeStatus.NotDefault) {

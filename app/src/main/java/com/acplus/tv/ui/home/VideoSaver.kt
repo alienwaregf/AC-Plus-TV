@@ -64,7 +64,7 @@ private fun LocalFilms(
     onEmpty: () -> Unit,
 ) {
     val context = LocalContext.current
-    val soundOn = com.acplus.tv.settings.AerialSettings.wallpaperSound && com.acplus.tv.music.MusicNowPlaying.activePackage == null
+    val soundOn = com.acplus.tv.settings.AerialSettings.wallpaperSound && com.acplus.tv.music.MusicNowPlaying.nowPlaying?.isPlaying != true
     val player = remember {
         LiveFilm.onHome?.letDecoderGo()
         ExoPlayer.Builder(context).setLoadControl(

@@ -37,6 +37,7 @@ import androidx.core.content.getSystemService
 import com.acplus.tv.MainActivity
 import com.acplus.tv.dream.AerialDream
 import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.Restricted
 import com.acplus.tv.system.BootOpen
 import com.acplus.tv.system.CecSwitch
 import com.acplus.tv.system.CoocaaHome
@@ -95,6 +96,13 @@ class HomeGuardService : AccessibilityService() {
 
     /** The last window that came to the front, as package to class; null until one does. */
     @Volatile private var lastWindow: Pair<String, String>? = null
+        set(value) {
+            field = value
+            lastWindowAt = SystemClock.uptimeMillis()
+        }
+
+    /** When [lastWindow] came up (uptime): one from before Home left says nothing of what is over it now. */
+    @Volatile private var lastWindowAt = Long.MIN_VALUE / 2
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -989,7 +997,9 @@ class HomeGuardService : AccessibilityService() {
         // ADB stayed off after every wake until switched on by hand (2026-12-04); every standby
         // stops Aerial there, so how the guard's state went wrong was lost with the process.
         val awakeFor = systemAwakeFor()?.let { minOf(it, own) } ?: own
-        if (GuardSetup.adbSwitchedOffInUse(this, awakeFor, lastWindow?.first)) return@Runnable
+        // Nor with Aerial's Home in front all along: no settings page was open to switch it off in (#2167).
+        val onHome = aerialResumed && SystemClock.uptimeMillis() - aerialResumedAt > ADB_DECIDE_DELAY_MS + ADB_LEFT_SETTINGS_MS
+        if (!onHome && GuardSetup.adbSwitchedOffInUse(this, awakeFor, lastWindow?.first)) return@Runnable
         GuardSetup.ensureAdb(this)
     }
 
@@ -1109,6 +1119,7 @@ class HomeGuardService : AccessibilityService() {
         // receiver starts them instead.
         if (GuardSetup.isUserUnlocked(this)) {
             BootOpen.noteStartedInStandby(this)
+            KidsWatch.start(this)
         }
         checkMotionWithFilter(this)
         watchUiBoost()
@@ -2297,8 +2308,10 @@ class HomeGuardService : AccessibilityService() {
         // TCL's voice assistant (com.tcl.walleve) does at boot on TCL 75S365C, and taking it for
         // an app the viewer chose kept the guard from taking over (PR #45).
         val before = lastWindow?.first
+        val cameUpAt = SystemClock.uptimeMillis().let { now -> event.eventTime.takeIf { it in 1..now } ?: now }
         if (isActivity(pkg, cls)) {
             lastWindow = pkg to cls
+            lastWindowAt = cameUpAt
             if (!CecHome.active(this, pkg)) {
                 lastCecHomeUp = Long.MIN_VALUE / 2
                 handler.removeCallbacks(cecHomeHold)
@@ -2388,6 +2401,16 @@ class HomeGuardService : AccessibilityService() {
         }
         if (firmwarePushedAtBoot(pkg) && isActivity(pkg, cls) && !screenOff) {
             DiagLog.i("guard: $pkg/$cls came up at boot with no key pressed; bringing Aerial back")
+            goHome()
+            return
+        }
+        // Kids and Elders mode: an app not chosen for it (or any, once locked) goes straight back
+        // to Home (#2120, #2195).
+        if (isActivity(pkg, cls) && pkg !in SOURCE_SWITCHERS && stockHomes[pkg]?.contains(cls) != true &&
+            !KidsWatch.homeSince(cameUpAt) && KidsWatch.keepsAway(this, pkg, cls)
+        ) {
+            Log.i(TAG, "$pkg kept away by Kids mode; bringing Aerial back")
+            KidsWatch.noteKeptAway(this, pkg)
             goHome()
             return
         }
@@ -2553,6 +2576,46 @@ class HomeGuardService : AccessibilityService() {
             activityCache.clear()
             handler.removeCallbacks(refreshHomesAfterPackageChange)
             handler.postDelayed(refreshHomesAfterPackageChange, PACKAGE_SETTLE_MS)
+            KidsWatch.clearAppCache()
+        }
+    }
+
+    private var bannerView: android.view.View? = null
+    private val removeBanner = Runnable {
+        val v = bannerView ?: return@Runnable
+        bannerView = null
+        runCatching { getSystemService<android.view.WindowManager>()?.removeView(v) }
+    }
+
+    private fun banner(text: String) {
+        val wm = getSystemService<android.view.WindowManager>() ?: return
+        handler.removeCallbacks(removeBanner)
+        removeBanner.run()
+        val dp = resources.displayMetrics.widthPixels / 960f
+        val view = android.widget.TextView(this).apply {
+            this.text = text
+            setTextColor(android.graphics.Color.WHITE)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 17 * dp)
+            setPadding((22 * dp).toInt(), (12 * dp).toInt(), (22 * dp).toInt(), (12 * dp).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xE61C1C1E.toInt())
+                cornerRadius = 22 * dp
+            }
+        }
+        @Suppress("InlinedApi")
+        val lp = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            android.graphics.PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+            y = (28 * dp).toInt()
+        }
+        if (runCatching { wm.addView(view, lp) }.isSuccess) {
+            bannerView = view
+            handler.postDelayed(removeBanner, 4_000L)
         }
     }
 
@@ -3284,6 +3347,28 @@ class HomeGuardService : AccessibilityService() {
 
         val isRunning: Boolean get() = instance != null
 
+        private const val ADB_LEFT_SETTINGS_MS = 3_000L
+
+        /**
+         * The activity last seen in front (package, class), when it came up at or after [uptime]; null
+         * when none has since, or the guard is not running.
+         */
+        fun frontWindowSince(uptime: Long): Pair<String, String>? =
+            instance?.let { s -> s.lastWindow?.takeIf { s.lastWindowAt >= uptime } }
+
+        fun bringAerialBack(): Boolean {
+            val s = instance ?: return false
+            s.handler.post { s.goHome() }
+            return true
+        }
+
+        fun showBanner(text: String): Boolean {
+            val s = instance ?: return false
+            if (Build.VERSION.SDK_INT < 22) return false
+            s.handler.post { s.banner(text) }
+            return true
+        }
+
         fun diagnosticState(): String {
             val s = instance ?: return "Home Guard bound=false resumed=$aerialResumed"
             val flag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
@@ -3476,16 +3561,29 @@ class HomeGuardService : AccessibilityService() {
          */
         fun onAerialHomeRemoved() {
             val s = instance ?: return
-            val before = s.lastWindow
+            val at = SystemClock.uptimeMillis()
             s.handler.postDelayed({
                 if (aerialResumed || s.screenOff || SystemClock.uptimeMillis() < allowStockUntil) return@postDelayed
                 val now = s.lastWindow
-                if (now != before && now != null && now.first != s.packageName && now.first !in s.stockHomes &&
-                    now.first !in TASK_CENTRE_PACKAGES) return@postDelayed
+                val usage = if (usageStatsAllowed(s)) s.usageFront(UNKNOWN_FRONT_LOOKBACK_MS) else null
+                if (appStillInFront(now?.first, at - s.lastWindowAt, usage, s.packageName, s.stockHomes.keys)) {
+                    DiagLog.i("guard: Aerial's Home was closed from outside with ${usage?.pkg ?: now?.first} in front; leaving it there")
+                    return@postDelayed
+                }
                 DiagLog.i("guard: Aerial's Home was closed from outside (window ${now?.first}); bringing Aerial back")
                 s.goHome()
             }, HOME_REMOVED_MS)
         }
+
+        internal fun appStillInFront(
+            last: String?, lastFor: Long, usage: UsageFront.Front?, own: String, stockHomes: Set<String>,
+        ): Boolean {
+            fun isApp(pkg: String) = pkg != own && pkg !in stockHomes && pkg !in TASK_CENTRE_PACKAGES
+            if (usage != null) return !usage.closed && isApp(usage.pkg)
+            return last != null && isApp(last) && lastFor < APP_JUST_OPENED_MS
+        }
+
+        private const val APP_JUST_OPENED_MS = 5_000L
 
         /**
          * Three presses in a row reached Home about 500 ms late: a service that filters keys no

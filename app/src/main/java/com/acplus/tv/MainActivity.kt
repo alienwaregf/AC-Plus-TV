@@ -77,7 +77,9 @@ import com.acplus.tv.ui.theme.canvasDensity
 import com.acplus.tv.update.SelfCompile
 import com.acplus.tv.update.Updates
 import com.acplus.tv.ui.components.UhdCanvas
+import com.acplus.tv.guard.KidsWatch
 import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.Restricted
 import com.acplus.tv.wallpaper.PhoneServer
 import com.acplus.tv.wallpaper.Wallpapers
 import com.acplus.tv.wallpaper.Aerials
@@ -95,6 +97,8 @@ import com.acplus.tv.system.Receivers
 import com.acplus.tv.system.SystemProbe
 import com.acplus.tv.system.HisenseSources
 import com.acplus.tv.system.HisiliconTpvSources
+import com.acplus.tv.system.MstarSources
+import com.acplus.tv.system.offFromApp
 import com.acplus.tv.system.KonkaSources
 import com.acplus.tv.system.WhaleyBoot
 import com.acplus.tv.system.WhaleyCecSwitch
@@ -356,6 +360,8 @@ class MainActivity : ComponentActivity() {
         SourceLooks.init(this)
         AppNames.init(this)
         AerialSettings.init(this)
+        Restricted.init(this)
+        KidsWatch.start(this)
         SystemProbe.noteXgimiFirmware(this)
         TileArtFactory.useCanvasDensity(canvasDensity(resources.displayMetrics) * uhd)
         Sounds.init(this)
@@ -507,15 +513,17 @@ class MainActivity : ComponentActivity() {
 
 
     private var bootSourceOpenedAt = Long.MIN_VALUE / 2
+    private var backFromAppAt = Long.MIN_VALUE / 2
 
     private val screenOnReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 screenOffAt = SystemClock.uptimeMillis()
                 BootOpen.noteScreenOff(context)
+                Restricted.rearm()
                 if (realStarted) {
                     vm.screenOff = true
-                    if (openedAppSinceHome) vm.homeResetPending = true
+                    if (offFromApp(openedAppSinceHome, backFromAppAt, screenOffAt)) vm.homeResetPending = true
                 }
                 return
             }
@@ -754,6 +762,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startScreensaver(asked: Boolean) {
         AerialSettings.relock()
+        Restricted.rearm()
         val carry = saverCarriesWallpaper(this)
         if (!carry && !dreamFails(this) && SystemScreensaver.isAerials(this)) {
             LiveFilm.onHome?.letDecoderGo()
@@ -1237,6 +1246,7 @@ class MainActivity : ComponentActivity() {
     private fun open(intent: Intent) {
         FilmAfterInput.noteOpened(this, intent)
         if (HisiliconTpvSources.open(this, intent)) return
+        if (MstarSources.open(this, intent)) return
         if (KonkaSources.needsSwitch(intent)) {
             val app = applicationContext
             kotlin.concurrent.thread(name = "AerialKonkaInput") {

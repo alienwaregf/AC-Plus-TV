@@ -677,6 +677,15 @@ object SystemProbe {
         // LeTV eUI (X3-55, MStar, Android 5.0.1) has no tv_input service at all; its signal source
         // app switches to the input last used, and takes no port (issues #818 #998: both reporters
         // opened it with adb, sourceId ignored). The remote's input key picks another from there.
+        // Cultraview's own source list, the panel the remote's input key shows (Guomei TV, HiSilicon
+        // huanglong, Android 15, issue #1910; LeTV Hi3751V560, Android 12, issue #2166/#2197).
+        val cultraviewList = Intent(Intent.ACTION_MAIN).setComponent(CULTRAVIEW_SOURCE_LIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { pm.getActivityInfo(CULTRAVIEW_SOURCE_LIST, 0) }.getOrNull()?.exported == true &&
+            runCatching { context.startActivity(cultraviewList) }.onFailure { DiagLog.i("input picker: Cultraview's source list: $it") }.isSuccess
+        ) {
+            DiagLog.i("input picker: Cultraview's source list")
+            return true
+        }
         // Prime the desktop tags first (see primeDesktopTags) so enableSignalDesktop()
         // does not NPE, then launch it the way Dangbei does — no action,
         // NEW_TASK | CLEAR_TASK — so each launch is a fresh task, not a leftover
@@ -686,7 +695,10 @@ object SystemProbe {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         if (runCatching { pm.getActivityInfo(LETV_SOURCES, 0) }.getOrNull()?.exported == true &&
             runCatching { context.startActivity(letv) }.isSuccess
-        ) return true
+        ) {
+            DiagLog.i("input picker: LeTV's signal source app")
+            return true
+        }
         val sharp = Intent(Intent.ACTION_MAIN).setComponent(FOXCONN_SOURCES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { pm.getActivityInfo(FOXCONN_SOURCES, 0) }.getOrNull()?.exported == true &&
             runCatching { context.startActivity(sharp) }.isSuccess
@@ -727,13 +739,6 @@ object SystemProbe {
                 .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_TV_INPUT))
             if (runCatching { context.startService(key) }.getOrNull() != null) return true
         }
-        // Cultraview's own source list, the panel the remote's input key shows (Guomei TV, HiSilicon
-        // huanglong, Android 15, issue #1910: the reporter found it in the activity history, and
-        // the player's action below did nothing there). Opened by component, only an exported one.
-        val cultraviewList = Intent(Intent.ACTION_MAIN).setComponent(CULTRAVIEW_SOURCE_LIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { pm.getActivityInfo(CULTRAVIEW_SOURCE_LIST, 0) }.getOrNull()?.exported == true &&
-            runCatching { context.startActivity(cultraviewList) }.isSuccess
-        ) return true
         // Cultraview's TV player (com.cultraview.livetv), what the firmware's source menu and the
         // remote's input key open on boards that register no inputs with Android: its MainActivity
         // answers this action (Guomei TV, issue #1712; the reporter read it from the APK, the TV
@@ -880,7 +885,8 @@ object SystemProbe {
         .ifEmpty { tclSources(context) }
         .ifEmpty { whaleySources(context) }
         .ifEmpty { dangbeiHuanglongSources(context) }
-        .ifEmpty { skyworthSources(context) } + listOfNotNull(usbSource(context))
+        .ifEmpty { skyworthSources(context) }
+        .ifEmpty { MstarSources.load(context) } + listOfNotNull(usbSource(context))
 
     private fun usbSource(context: Context): TvSource? {
         val player = USB_PLAYERS.firstOrNull { runCatching { context.packageManager.getActivityInfo(it, 0) }.isSuccess } ?: return null

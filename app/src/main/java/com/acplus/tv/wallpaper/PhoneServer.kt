@@ -762,15 +762,9 @@ class PhoneServer private constructor(private val context: Context, private val 
     private fun video(session: IHTTPSession): Response {
         val length = session.headers["content-length"]?.toLongOrNull() ?: 0L
         val name = session.parameters["name"]?.firstOrNull().orEmpty()
-        return when (val result = ScreensaverVideos.receive(context, session.inputStream, length, name)) {
-            is ScreensaverVideos.ReceiveResult.Saved -> {
-                onMain { Wallpapers.videosChanged() }
-                json(state().put("saved", true))
-            }
-            is ScreensaverVideos.ReceiveResult.Rejected -> {
-                json(state().put("saved", false).put("videoError", result.reason)).apply { closeConnection(true) }
-            }
-        }
+        val saved = ScreensaverVideos.receive(context, session.inputStream, length, name) != null
+        if (saved) onMain { Wallpapers.videosChanged() }
+        return json(state().put("saved", saved)).apply { if (!saved) closeConnection(true) }
     }
 
     private fun tooLarge(session: IHTTPSession, limit: Long = MAX_UPLOAD): Boolean =

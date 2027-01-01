@@ -121,6 +121,14 @@ object Weather {
     private var lastAttempt = 0L
     private var job: Job? = null
 
+    /** Called when the TV's clock is adjusted from the network after boot (#2153). */
+    fun clockSet() {
+        if (!started) return
+        if (now == null || System.currentTimeMillis() - prefs.getLong("fetched_at", 0) >= STALE_MS) {
+            refreshIfStale()
+        }
+    }
+
     fun init(context: Context) {
         if (started) return
         started = true

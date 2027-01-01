@@ -31,6 +31,7 @@ import com.acplus.tv.apps.TileArtFactory
 import com.acplus.tv.apps.folderEntry
 import com.acplus.tv.apps.sourceEntry
 import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.Restricted
 import com.acplus.tv.system.XgimiBoost
 import com.acplus.tv.system.Brightness
 import com.acplus.tv.system.DiagLog
@@ -76,6 +77,7 @@ sealed interface Overlay {
     data object QuickStore : Overlay
     data object SmartHome : Overlay
     data object AppSwitcher : Overlay
+    data object Kids : Overlay
     data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
 }
 
@@ -105,6 +107,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     var apps by mutableStateOf<List<AppEntry>>(emptyList()); private set
     var hiddenApps by mutableStateOf<List<AppEntry>>(emptyList()); private set
+    var kidsCandidates by mutableStateOf<List<AppEntry>>(emptyList()); private set
 
     var folderApps by mutableStateOf<Map<String, List<AppEntry>>>(emptyMap()); private set
 
@@ -195,6 +198,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             snapshotFlow { AerialSettings.homeColumns }.drop(1).collect {
                 if (TileArtFactory.fitColumns()) reload() else if (loaded) prepareFaces()
+            }
+        }
+        viewModelScope.launch {
+            snapshotFlow { listOf(Restricted.active, Restricted.enabled, Restricted.allowed, overlay == Overlay.Kids, AerialSettings.pinSet) }.drop(1).collect {
+                if (loaded) arrange()
+            }
+        }
+        viewModelScope.launch {
+            snapshotFlow { Restricted.blocked }.drop(1).collect { b ->
+                if (b != null) notify(context.getString(R.string.kids_blocked, b.first), Glyph.Kids)
+            }
+        }
+        viewModelScope.launch {
+            snapshotFlow { Restricted.warning }.drop(1).collect { w ->
+                if (w != null) notify(w.first, Glyph.Kids)
             }
         }
     }
@@ -336,7 +354,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 ?: TileArtFactory.forFolder(shown).also { folderArt[folder.id] = shown to it }
             folderEntry(folder, art)
         }
-        val home = AerialSettings.previewApps.takeIf { it > 0 }?.let { arrangement.home.take(it) } ?: arrangement.home
+        val kids = Restricted.enabled || overlay == Overlay.Kids || AerialSettings.pinSet
+        val candidates = if (!kids) emptyList() else buildList {
+            for (e in arrangement.home) {
+                val f = e.folder
+                if (f != null) addAll(arrangement.folders[f.id].orEmpty()) else add(e)
+            }
+            addAll(arrangement.hidden)
+        }
+        kidsCandidates = candidates
+        if (kids) noteKidsPackages()
+        val home = when {
+            Restricted.active -> Restricted.allowed.mapNotNull { key -> candidates.firstOrNull { it.key == key } }
+            else -> AerialSettings.previewApps.takeIf { it > 0 }?.let { arrangement.home.take(it) } ?: arrangement.home
+        }
         apps = home
         AppCatalog.home = arrangement.home
         AppCatalog.folderApps = arrangement.folders
@@ -344,6 +375,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         AppCatalog.folders = arrangement.home.filter { it.folder != null }
         folderApps = arrangement.folders
         hiddenApps = arrangement.hidden
+    }
+
+    private fun playerOf(source: TvSource): String? =
+        source.intent.component?.packageName ?: source.intent.`package`
+
+    private fun noteKidsPackages() {
+        val allowed = kidsCandidates.filter { it.key in Restricted.allowed }
+        val pkgs = allowed.mapNotNullTo(HashSet()) { it.source?.let(::playerOf) ?: it.packageName }
+        Restricted.notePackages(pkgs, sources.mapNotNullTo(HashSet(), ::playerOf))
+    }
+
+    fun leaveKidsMode() {
+        whenUnlocked {
+            Restricted.suspend()
+            overlay = Overlay.None
+        }
+    }
+
+    fun setUpKidsMode() {
+        if (!AerialSettings.pinSet) overlay = Overlay.Pin(PinMode.Create) { overlay = Overlay.Kids }
+        else whenUnlocked { overlay = Overlay.Kids }
     }
 
     // The Weather page tile. Rebuilt when the tile size changes with the

@@ -95,6 +95,8 @@ import com.acplus.tv.settings.AerialSettings
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import com.acplus.tv.apps.AppBackgrounds
+import com.acplus.tv.guard.KidsWatch
+import com.acplus.tv.settings.Restricted
 import com.acplus.tv.music.MusicNowPlaying
 import com.acplus.tv.music.MusicNowPlayingShelf
 import com.acplus.tv.apps.AppEntry
@@ -554,6 +556,7 @@ fun HomeScreen(
                         true
                     }
                     NativeKeyEvent.KEYCODE_SETTINGS -> {
+                        if (Restricted.active) return@onPreviewKeyEvent true
                         vm.whenUnlocked {
                             LaunchFallback.arm(SystemProbe.settingsFallbacks(appContext))
                             onOpen(SystemProbe.settingsIntent(appContext))
@@ -561,6 +564,7 @@ fun HomeScreen(
                         true
                     }
                     NativeKeyEvent.KEYCODE_TV_INPUT -> {
+                        if (Restricted.active && !firmwareInputPanel) return@onPreviewKeyEvent true
                         if (firmwareInputPanel) return@onPreviewKeyEvent false
                         vm.overlay = Overlay.ControlCenter(CcPage.Inputs)
                         true
@@ -1608,9 +1612,10 @@ fun HomeScreen(
                 vm.overlay = Overlay.None
                 onStartScreensaver()
             },
+            onKids = vm::setUpKidsMode,
             onPin = { on ->
                 if (on) vm.overlay = Overlay.Pin(PinMode.Create) { vm.overlay = Overlay.Wallpaper() }
-                else vm.whenUnlocked { AerialSettings.choosePin(null); vm.overlay = Overlay.Wallpaper() }
+                else vm.whenUnlocked { AerialSettings.choosePin(null); Restricted.chooseEnabled(false); vm.overlay = Overlay.Wallpaper() }
             },
             homeStatus = vm.homeStatus,
             onUpdate = { vm.overlay = Overlay.ControlCenter(CcPage.Update) },
@@ -1657,6 +1662,26 @@ fun HomeScreen(
                 onDismiss = { vm.overlay = Overlay.None },
             )
         }
+
+        KidsSetupSheet(
+            visible = overlay is Overlay.Kids,
+            candidates = vm.kidsCandidates,
+            onStart = {
+                if (!Restricted.enabled) Restricted.chooseEnabled(true)
+                Restricted.start()
+                vm.overlay = Overlay.None
+                KidsWatch.poke()
+            },
+            onDismiss = { vm.overlay = Overlay.Wallpaper() },
+        )
+
+        val kidsLock = if (Restricted.active) Restricted.lock else null
+        KidsLockScreen(
+            lock = kidsLock,
+            pinOpen = overlay is Overlay.Pin,
+            onParent = { onRight -> vm.whenUnlocked(onRight) },
+            onLeave = { Restricted.suspend(); KidsWatch.poke() },
+        )
 
         val pin = overlay as? Overlay.Pin
         PinPad(

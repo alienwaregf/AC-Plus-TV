@@ -819,6 +819,10 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                     return new FetchResult(null, FETCH_RATE_LIMITED, code);
                 }
                 if (code != 200) return new FetchResult(null, FETCH_HTTP, code);
+                String contentType = conn.getContentType();
+                if (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).contains("text/html")) {
+                    return new FetchResult(null, FETCH_BAD_DATA, code);
+                }
                 try (InputStream in = conn.getInputStream()) {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     byte[] buf = new byte[8192];
@@ -829,7 +833,11 @@ public final class SystemSlimmingActivity extends ComponentActivity {
                         if (total > maxBytes) return new FetchResult(null, FETCH_TOO_LARGE, code);
                         out.write(buf, 0, n);
                     }
-                    return new FetchResult(out.toByteArray(), FETCH_OK, code);
+                    byte[] data = out.toByteArray();
+                    if (looksLikeHtml(data)) {
+                        return new FetchResult(null, FETCH_BAD_DATA, code);
+                    }
+                    return new FetchResult(data, FETCH_OK, code);
                 }
             } finally {
                 conn.disconnect();
@@ -882,33 +890,66 @@ public final class SystemSlimmingActivity extends ComponentActivity {
         }
     }
 
+    private static boolean looksLikeHtml(byte[] data) {
+        if (data == null || data.length == 0) return false;
+        int limit = Math.min(data.length, 256);
+        String head = new String(data, 0, limit, StandardCharsets.UTF_8)
+                .trim().toLowerCase(java.util.Locale.ROOT);
+        return head.startsWith("<!doctype html") || head.startsWith("<html");
+    }
+
     static Debloat parseDebloat(String text) {
         LinkedHashSet<String> rec = new LinkedHashSet<>();
         LinkedHashSet<String> opt = new LinkedHashSet<>();
+        boolean inDoNotDisableBlock = false;
         for (String line : text.split("\n")) {
             String s = line.trim();
-            if (s.isEmpty()) continue;
-            if (s.startsWith("#")) {
-                String t = s.substring(1).trim();
-                int space = t.indexOf(' ');
-                if (space > 0) t = t.substring(0, space);
-                int tab = t.indexOf('\t');
-                if (tab > 0) t = t.substring(0, tab);
-                if (isPackageName(t)) opt.add(t);
+            if (s.isEmpty()) {
+                inDoNotDisableBlock = false;
                 continue;
             }
-            int space = s.indexOf(' ');
-            if (space > 0) s = s.substring(0, space);
-            int tab = s.indexOf('\t');
-            if (tab > 0) s = s.substring(0, tab);
-            if (isPackageName(s)) rec.add(s);
+            if (s.startsWith("#")) {
+                String body = s.substring(1).trim();
+                String lower = body.toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("do not disable")
+                        || lower.contains("kept on purpose")
+                        || lower.contains("must not be disabled")
+                        || lower.contains("never disable")
+                        || lower.contains("load-bearing")) {
+                    inDoNotDisableBlock = true;
+                    continue;
+                }
+                if (inDoNotDisableBlock) continue;
+
+                // Only treat as a commented-out package if the line is "# pkg" or "# pkg # comment".
+                // Skip English prose comments that happen to begin with a package name.
+                String[] parts = splitFirstToken(body);
+                String pkg = parts[0];
+                String rest = parts[1];
+                if (isPackageName(pkg) && (rest.isEmpty() || rest.startsWith("#"))) {
+                    opt.add(pkg);
+                }
+                continue;
+            }
+            inDoNotDisableBlock = false;
+            String pkg = splitFirstToken(s)[0];
+            if (isPackageName(pkg)) rec.add(pkg);
         }
         opt.removeAll(rec);
         return new Debloat(new ArrayList<>(rec), new ArrayList<>(opt));
     }
 
+    private static String[] splitFirstToken(String s) {
+        int i = 0;
+        while (i < s.length() && !Character.isWhitespace(s.charAt(i))) i++;
+        String first = s.substring(0, i);
+        String rest = i < s.length() ? s.substring(i).trim() : "";
+        return new String[]{first, rest};
+    }
+
     static boolean isPackageName(String s) {
         if (s == null || s.isEmpty() || s.indexOf('.') < 0) return false;
+        if (s.charAt(0) == '.' || s.charAt(s.length() - 1) == '.' || s.contains("..")) return false;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')

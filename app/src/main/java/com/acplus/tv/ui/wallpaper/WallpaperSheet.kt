@@ -73,6 +73,8 @@ import com.acplus.tv.settings.AerialSettings
 import com.acplus.tv.system.HomeStatus
 import com.acplus.tv.settings.ClockHours
 import com.acplus.tv.settings.FocusStyle
+import com.acplus.tv.settings.Restricted
+import com.acplus.tv.settings.RestrictedKind
 import com.acplus.tv.settings.UiSounds
 import com.acplus.tv.settings.Effects
 import com.acplus.tv.system.Sounds
@@ -121,6 +123,7 @@ fun WallpaperSheet(
     onHiddenApps: () -> Unit,
     onHomeLock: (on: Boolean) -> Unit,
     onStartScreensaver: () -> Unit,
+    onKids: () -> Unit,
     onPin: (on: Boolean) -> Unit,
     homeStatus: HomeStatus,
     onUpdate: () -> Unit,
@@ -186,17 +189,10 @@ fun WallpaperSheet(
                     )
                 }
                 if (Wallpapers.moves()) Group { note ->
-                    if (Wallpapers.isVideo()) {
-                        Choices(
-                            R.string.st_play, stringResource(R.string.st_play_hint), note,
-                            listOf(false to R.string.st_play_still, true to R.string.st_play_always),
-                            AerialSettings.wallpaperAlwaysMoves, AerialSettings::chooseWallpaperAlwaysMoves, first = true,
-                        )
-                    }
                     Choices(
                         R.string.st_wallpaper_sound, stringResource(R.string.st_wallpaper_sound_hint), note,
                         listOf(false to R.string.st_off, true to R.string.st_on),
-                        AerialSettings.wallpaperSound, AerialSettings::chooseWallpaperSound, first = !Wallpapers.isVideo(),
+                        AerialSettings.wallpaperSound, AerialSettings::chooseWallpaperSound, first = true,
                     )
                 }
 
@@ -354,6 +350,17 @@ fun WallpaperSheet(
                 Group(stringResource(R.string.st_pin_hint)) { note ->
                     SettingRow(R.string.st_pin, null, note, first = true) {
                         PinChoice(onPin)
+                    }
+                    SettingRow(R.string.st_kids, stringResource(R.string.st_kids_hint), note) {
+                        ActionChip(
+                            when {
+                                !Restricted.enabled -> stringResource(R.string.st_off)
+                                Restricted.kind == RestrictedKind.Kids -> stringResource(R.string.kids_kind_kids)
+                                else -> stringResource(R.string.kids_kind_elders)
+                            },
+                            Glyph.ChevronRight,
+                            onClick = onKids,
+                        )
                     }
                 }
                 Spacer(Modifier.height(10.dp))

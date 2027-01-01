@@ -346,8 +346,8 @@
     <string name="slimming_open">開啟</string>
     <string name="slimming_device">裝置：%1$s</string>
     <string name="slimming_list">清單：%1$s · 建議停用 %2$d 個 · 自選 %3$d 個</string>
-    <string name="slimming_recommended">建議停用</string>
-    <string name="slimming_optional">根據使用情況選擇停用</string>
+    <string name="slimming_recommended">✅ 停用無風險</string>
+    <string name="slimming_optional">⚠️ 停用有風險</string>
     <string name="slimming_list_none">清單：未選擇</string>
     <string name="slimming_match_high">匹配度：高（型號完全一致）</string>
     <string name="slimming_loading">正在拉取清單…</string>
@@ -369,8 +369,8 @@
     <string name="slimming_daily_state">♻️ 自動更新清單：%1$s</string>
     <string name="slimming_disable_recommended">⚙️ 一鍵停用建議清單</string>
     <string name="slimming_restore">💊 後悔藥</string>
-    <string name="slimming_confirm_recommended">推薦清單</string>
-    <string name="slimming_confirm_both">推薦清單+可選清單</string>
+    <string name="slimming_confirm_recommended">✅ 停用無風險</string>
+    <string name="slimming_confirm_both">⚠️ 停用無風險 + 停用有風險</string>
     <string name="slimming_disable_waiting">正在等你在電視上確認：請勾選「一律允許」並點允許。</string>
     <string name="slimming_disable_running">正在停用 %1$d/%2$d：%3$s</string>
     <string name="slimming_disable_done">✅ 瘦身完成：已停用 %1$d 個，略過 %2$d 個，失敗 %3$d 個</string>
