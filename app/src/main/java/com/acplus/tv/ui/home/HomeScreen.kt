@@ -274,7 +274,7 @@ fun HomeScreen(
     val focusBgHit = remember(focusedKey, inDockRow, AppBackgrounds.version, Wallpapers.selectedId, focusBg, focusBgFrosted, focusBgKey, Weather.hasPageData, Weather.pageKeyMissing) {
         val key = focusedKey
         val suppressDefaultWeatherBg = key == WEATHER_TILE_KEY && Weather.hasPageData && !Weather.pageKeyMissing && !AppBackgrounds.hasCustomUrl(key)
-        if (!inDockRow || key == null || Wallpapers.moves() || Wallpapers.isTrending() || suppressDefaultWeatherBg) null
+        if (!inDockRow || key == null || Wallpapers.moves() || Wallpapers.isTrending() || Wallpapers.isSource() || suppressDefaultWeatherBg) null
         else AppBackgrounds.peekCached(key)?.let { (bmp, frost) -> Triple(bmp.asImageBitmap(), frost.asImageBitmap(), key) }
             ?: if (AppBackgrounds.has(key) && focusBg != null && focusBgFrosted != null) {
                 Triple(focusBg!!, focusBgFrosted!!, focusBgKey ?: key)
@@ -285,7 +285,7 @@ fun HomeScreen(
     val focusBgShownKey = focusBgHit?.third
     LaunchedEffect(focusedKey, inDockRow, AppBackgrounds.version, Wallpapers.selectedId) {
         val key = focusedKey
-        if (!inDockRow || key == null || Wallpapers.moves() || Wallpapers.isTrending()) {
+        if (!inDockRow || key == null || Wallpapers.moves() || Wallpapers.isTrending() || Wallpapers.isSource()) {
             focusBg = null
             focusBgFrosted = null
             focusBgKey = null
@@ -310,7 +310,7 @@ fun HomeScreen(
                 val loaded = withContext(Dispatchers.IO) {
                     AppBackgrounds.loadCached(key, Wallpapers.screenW, Wallpapers.screenH)
                 }
-                if (focusedKey != key || !inDockRow || Wallpapers.moves() || Wallpapers.isTrending()) return@LaunchedEffect
+                if (focusedKey != key || !inDockRow || Wallpapers.moves() || Wallpapers.isTrending() || Wallpapers.isSource()) return@LaunchedEffect
                 if (loaded != null) {
                     focusBg = loaded.first.asImageBitmap()
                     focusBgFrosted = loaded.second.asImageBitmap()
@@ -372,7 +372,7 @@ fun HomeScreen(
         if (YoutubeSubs.isYoutube(key)) {
             YoutubeSubs.refreshAsync(key)
         }
-        if (Wallpapers.moves() || Wallpapers.isTrending() || MusicNowPlaying.isActiveFor(key) ||
+        if (Wallpapers.moves() || Wallpapers.isTrending() || Wallpapers.isSource() || MusicNowPlaying.isActiveFor(key) ||
             apps.getOrNull(focusedIndex)?.folder != null
         ) {
             shelfHost.shelf.focus(null, focusedIndex)
@@ -389,7 +389,7 @@ fun HomeScreen(
             if (cards.isEmpty() && (focusBg != null || AppBackgrounds.has(key))) null
             else shelfHost.shelfAppFor(appContext, key)
         }
-        if (focusedKey != key || !inDockRow || Wallpapers.moves() || Wallpapers.isTrending()) return@LaunchedEffect
+        if (focusedKey != key || !inDockRow || Wallpapers.moves() || Wallpapers.isTrending() || Wallpapers.isSource()) return@LaunchedEffect
         shelfHost.shelf.focus(app, focusedIndex)
     }
     // The shelf preview reads the shared page cache; if it is empty (fresh
@@ -700,7 +700,7 @@ fun HomeScreen(
         // in place, no re-focus needed.
         val trailerPaused = inGrid || overlay != Overlay.None || !vm.resumed || previewActive || vm.screensaverVisible
         val shelfHasCards = TopShelfContent.shelfEnabled(appContext) && shelfCardsData &&
-            !Wallpapers.moves() && !Wallpapers.isTrending() &&
+            !Wallpapers.moves() && !Wallpapers.isTrending() && !Wallpapers.isSource() &&
             !shelfOverlayHidden && !vm.screensaverVisible && moving == null && !inGrid
         // Top Shelf weather preview: the weather tile has no Top Shelf cards,
         // so the area above the Dock would stay empty. Show the top half of
@@ -718,12 +718,12 @@ fun HomeScreen(
         // internally, re-runs. Visibility conditions are unchanged.
         val weatherShelfVisible = TopShelfContent.shelfEnabled(appContext) &&
             inDockRow && focusedKey == WEATHER_TILE_KEY &&
-            !Wallpapers.moves() && !Wallpapers.isTrending() &&
+            !Wallpapers.moves() && !Wallpapers.isTrending() && !Wallpapers.isSource() &&
             !shelfOverlayHidden && !vm.screensaverVisible && moving == null && !inGrid &&
             Weather.hasPageData && !Weather.pageKeyMissing
         val musicStageActive = TopShelfContent.shelfEnabled(appContext) &&
             inDockRow && focusedKey != null && MusicNowPlaying.isActiveFor(focusedKey) &&
-            !Wallpapers.moves() && !Wallpapers.isTrending() &&
+            !Wallpapers.moves() && !Wallpapers.isTrending() && !Wallpapers.isSource() &&
             !shelfOverlayHidden && moving == null && !inGrid
         val musicShelfVisible = musicStageActive && !vm.screensaverVisible
         val focusedFolderId = if (inDockRow) apps.getOrNull(focusedIndex)?.folder?.id else null
@@ -732,12 +732,12 @@ fun HomeScreen(
         }
         val folderShelfVisible = TopShelfContent.shelfEnabled(appContext) &&
             focusedFolderId != null && focusedFolderApps.isNotEmpty() &&
-            !Wallpapers.moves() && !Wallpapers.isTrending() &&
+            !Wallpapers.moves() && !Wallpapers.isTrending() && !Wallpapers.isSource() &&
             !shelfOverlayHidden && !vm.screensaverVisible && moving == null && !inGrid &&
             !musicShelfVisible
         val smartHomeShelfVisible = TopShelfContent.shelfEnabled(appContext) &&
             inDockRow && focusedKey == SMART_HOME_TILE_KEY &&
-            !Wallpapers.moves() && !Wallpapers.isTrending() &&
+            !Wallpapers.moves() && !Wallpapers.isTrending() && !Wallpapers.isSource() &&
             !shelfOverlayHidden && !vm.screensaverVisible && moving == null && !inGrid &&
             !musicShelfVisible
         // Focus for the weather shelf (user 2026-12-06: the panel is
@@ -950,7 +950,7 @@ fun HomeScreen(
                         else (Wallpapers.backdrop ?: ambientApp?.art?.backdrop)
                     else -> Wallpapers.backdrop ?: ambientApp?.art?.backdrop
                 },
-                middle = if (Wallpapers.moves()) { {} } else { {
+                middle = if (Wallpapers.moves() || Wallpapers.isSource()) { {} } else { {
                     val shelfPlateTop = if (AerialSettings.homePlate) metrics.topRowY - PlatePadV else metrics.topRowY - 8.dp
                     LaunchedEffect(shelfPlateTop) { shelfHost.shelf.setPlateTop(shelfPlateTop.value) }
                     ShelfHostView(shelfHost, enabled = gridEnabled)

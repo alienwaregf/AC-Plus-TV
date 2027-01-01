@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -285,12 +286,22 @@ fun SlimmingScreen(ui: SlimmingUiState, cb: SlimmingCallbacks) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Box(Modifier.weight(1f)) {
                             ui.recommended.getOrNull(i)?.let { row ->
-                                SlimmingRow(row, onClick = { if (!ui.busy) cb.onRow(row.pkg) }, enabled = canAct)
+                                SlimmingRow(
+                                    row,
+                                    onClick = { if (!ui.busy) cb.onRow(row.pkg) },
+                                    enabled = canAct,
+                                    stopDown = i == ui.recommended.lastIndex,
+                                )
                             }
                         }
                         Box(Modifier.weight(1f)) {
                             ui.optional.getOrNull(i)?.let { row ->
-                                SlimmingRow(row, onClick = { if (!ui.busy) cb.onRow(row.pkg) }, enabled = canAct)
+                                SlimmingRow(
+                                    row,
+                                    onClick = { if (!ui.busy) cb.onRow(row.pkg) },
+                                    enabled = canAct,
+                                    stopDown = i == ui.optional.lastIndex,
+                                )
                             }
                         }
                     }
@@ -353,10 +364,13 @@ private fun SlimmingRow(
     row: SystemSlimmingActivity.Row,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    stopDown: Boolean = false,
 ) {
     Pressable(
         onClick = { if (enabled) onClick() },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().focusProperties {
+            if (stopDown) down = FocusRequester.Cancel
+        },
         enabled = enabled,
         focusedScale = if (enabled) 1.03f else 1f,
     ) { state ->
