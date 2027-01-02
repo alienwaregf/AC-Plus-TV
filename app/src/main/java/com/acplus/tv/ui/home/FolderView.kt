@@ -2,11 +2,14 @@ package com.acplus.tv.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -37,6 +41,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +55,7 @@ import com.acplus.tv.ui.components.consumeTaps
 import com.acplus.tv.ui.components.dismissOnTap
 import com.acplus.tv.ui.theme.Motion
 import com.acplus.tv.ui.theme.Type
+import kotlinx.coroutines.launch
 
 /**
  * tvOS-style floating frosted glass folder modal:
@@ -78,6 +86,33 @@ fun FolderView(
     fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
     var focusedKey by remember(shownName) { mutableStateOf<String?>(null) }
     var menuKey by remember(shownName) { mutableStateOf<String?>(null) }
+
+    val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    val rows = remember(shownName) { HashMap<Int, LayoutCoordinates>() }
+    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val ringRoom = with(LocalDensity.current) { 24.dp.toPx() }
+    // Scroll the focused row whole into sight, including the 50dp title & zoom room under it
+    // (upstream issue #1748: Compose focus scroll alone clips the last row's title at the bottom).
+    fun showRow(r: Int) {
+        val w = viewport?.takeIf { it.isAttached } ?: return
+        val row = rows[r]?.takeIf { it.isAttached } ?: return
+        val box = w.localBoundingBoxOf(row, clipBounds = false)
+        val needed = when {
+            r == 0 && scroll.value > 0 -> -scroll.value.toFloat()
+            box.top - ringRoom < 0f -> box.top - ringRoom
+            box.bottom > w.size.height -> box.bottom - w.size.height
+            else -> return
+        }
+        scope.launch {
+            scroll.scroll(MutatePriority.UserInput) {
+                var done = 0f
+                animate(0f, needed, animationSpec = spring(dampingRatio = 1f, stiffness = 280f)) { v, _ ->
+                    done += scrollBy(v - done)
+                }
+            }
+        }
+    }
 
     BackHandler(enabled = visible && enabled, onBack = onDismiss)
     LaunchedEffect(visible, enabled, shownApps) {
@@ -119,7 +154,7 @@ fun FolderView(
             )
             val fittedTileH = fittedTileW * 9f / 16f
             val panelW = panelPadH * 2 + fittedTileW * folderCols + tileGap * (folderCols - 1)
-            val maxPanelH = (maxHeight * 0.68f).coerceAtLeast(240.dp)
+            val maxPanelH = (maxHeight * 0.76f).coerceAtLeast(240.dp)
             val shape = RoundedCornerShape(36.dp)
 
             Column(
@@ -143,6 +178,7 @@ fun FolderView(
                     modifier = Modifier
                         .width(panelW)
                         .heightIn(max = maxPanelH)
+                        .onPlaced { viewport = it }
                         .clip(shape)
                         .background(
                             Brush.verticalGradient(
@@ -166,12 +202,16 @@ fun FolderView(
                 ) {
                     Column(
                         modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(start = panelPadH, end = panelPadH, top = 36.dp, bottom = 58.dp),
-                        verticalArrangement = Arrangement.spacedBy(50.dp),
+                            .verticalScroll(scroll)
+                            .padding(start = panelPadH, end = panelPadH, top = 36.dp, bottom = 12.dp),
                     ) {
-                        shownApps.chunked(folderCols).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(tileGap)) {
+                        shownApps.chunked(folderCols).forEachIndexed { r, row ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(tileGap),
+                                modifier = Modifier
+                                    .onPlaced { rows[r] = it }
+                                    .padding(bottom = 50.dp),
+                            ) {
                                 row.forEachIndexed { idx, app ->
                                     AppTile(
                                         app = app,
@@ -182,7 +222,10 @@ fun FolderView(
                                         moving = movingKey == app.key,
                                         rowStart = idx == 0,
                                         rowEnd = idx == row.lastIndex,
-                                        onFocused = { focusedKey = app.key },
+                                        onFocused = {
+                                            focusedKey = app.key
+                                            showRow(r)
+                                        },
                                         onClick = { bounds ->
                                             val mover = movingKey
                                             if (mover == null) onLaunch(app, bounds)

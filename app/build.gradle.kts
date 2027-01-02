@@ -14,12 +14,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val buildVersionName = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+val buildVersionName = ZonedDateTime.now(ZoneId.of("UTC"))
     .format(DateTimeFormatter.ofPattern("yy.MMddHHmm"))
 
 val buildVersionCode = Duration.between(
-    ZonedDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneId.of("Asia/Shanghai")),
-    ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+    ZonedDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneId.of("UTC")),
+    ZonedDateTime.now(ZoneId.of("UTC"))
 ).toMinutes().toInt()
 
 android {

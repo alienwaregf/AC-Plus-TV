@@ -732,6 +732,7 @@ fun HomeScreen(
         }
         val folderShelfVisible = TopShelfContent.shelfEnabled(appContext) &&
             focusedFolderId != null && focusedFolderApps.isNotEmpty() &&
+            openFolder == null &&
             !Wallpapers.moves() && !Wallpapers.isTrending() && !Wallpapers.isSource() &&
             !shelfOverlayHidden && !vm.screensaverVisible && moving == null && !inGrid &&
             !musicShelfVisible
