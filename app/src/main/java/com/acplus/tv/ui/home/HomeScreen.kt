@@ -399,7 +399,8 @@ fun HomeScreen(
     LaunchedEffect(focusedKey, inDockRow) {
         if (inDockRow && focusedKey == WEATHER_TILE_KEY) Weather.refreshPage()
     }
-    val gridEnabled = overlay == Overlay.None
+    val kidsLock = if (Restricted.active) Restricted.lock else null
+    val gridEnabled = overlay == Overlay.None && kidsLock == null
 
     val filmCover = remember { Animatable(0f) }
     val liveFilm = remember { LiveFilm() }
@@ -470,8 +471,8 @@ fun HomeScreen(
         runCatching { requester(app.key).requestFocus() }
     }
 
-    LaunchedEffect(vm.loaded, overlay, vm.screensaverVisible) {
-        if (!vm.loaded || overlay != Overlay.None || vm.screensaverVisible) return@LaunchedEffect
+    LaunchedEffect(vm.loaded, overlay, vm.screensaverVisible, kidsLock) {
+        if (!vm.loaded || overlay != Overlay.None || vm.screensaverVisible || kidsLock != null) return@LaunchedEffect
         withFrameNanos { }
         val wanted = focusAfterOverlay
         focusAfterOverlay = null
@@ -1676,7 +1677,6 @@ fun HomeScreen(
             onDismiss = { vm.overlay = Overlay.Wallpaper() },
         )
 
-        val kidsLock = if (Restricted.active) Restricted.lock else null
         KidsLockScreen(
             lock = kidsLock,
             pinOpen = overlay is Overlay.Pin,

@@ -299,6 +299,18 @@
     .agrid.sorting .atile:not(.lift) { transition: none; }
     .toast { transform: translate(-50%, 0); }
   }
+  .kids-arrows { justify-content: space-between; }
+  .kids-arrows .dots { letter-spacing: 6px; font-size: 20px; color: var(--secondary); }
+  .kids-arrows .link { font-size: 22px; font-weight: 600; min-width: 36px; }
+  .kids-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .kids-actions .wide { grid-column: span 2; }
+  .ks-in { width: 76px; font: inherit; font-size: 17px; text-align: right; color: var(--label); background: none; border: 0; outline: none; padding: 0; }
+  .ks-in[type="time"] { width: 132px; }
+  .sheet .ks-save { position: sticky; bottom: 0; box-shadow: 0 -12px 16px var(--sheet); }
+  .ks-in::placeholder { color: var(--tertiary); }
+  .ks-unit { color: var(--secondary); }
+  .sheet h4 { font-size: 13px; font-weight: 400; color: var(--secondary); margin: 18px 16px 7px; }
+  .sheet .item .num { color: var(--tint); font-weight: 600; min-width: 18px; text-align: right; }
 </style>
 </head>
 <body>
@@ -311,6 +323,19 @@
 
 
 <section data-tab="home">
+  <div id="kidsBox" hidden>
+    <h2 id="kidsH"></h2>
+    <div class="list">
+      <div class="item"><span class="txt" id="kidsLine"></span></div>
+      <form class="item field" id="kidsPinForm">
+        <input id="kidsPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="输入 4 位家长密码">
+        <button class="link" id="kidsUnlockBtn">解锁</button>
+      </form>
+      <div class="item kids-arrows" id="kidsArrows"></div>
+    </div>
+    <div class="kids-actions" id="kidsActions"></div>
+    <p class="foot" id="kidsFoot"></p>
+  </div>
   <div id="homeBody"></div>
   <div id="inputsBox" hidden>
     <h2 data-i18n="inputs_h"></h2>
@@ -350,6 +375,7 @@
 
 
 <section data-tab="more" hidden>
+  <div id="moreKids"></div>
   <h2 data-i18n="focus"></h2>
   <div class="list" id="focus" role="radiogroup" data-i18n-aria-label="focus">
     <button class="item" role="radio" data-style="high_contrast"><span class="txt"><span data-i18n="focus_high"></span><span class="sub" data-i18n="focus_hint_high"></span></span><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
@@ -535,7 +561,7 @@
       <span class="val" id="voiceUsageVal">今日 0 次</span>
     </div>
   </div>
-  <p class="foot"><b>阿里云百炼 / 火山方舟豆包 / DeepSeek</b> 均自带全局识屏（可看颜色、图标与视频画面）；<b>自定义</b>支持任意 OpenAI 兼容接口；海外版 <b>Google Gemini Live</b> 一个 Key 全内置（含语音与识屏）。<br>Key 申请：<a class="link" href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener">阿里云百炼 ↗</a> · <a class="link" href="https://console.volcengine.com/ark" target="_blank" rel="noopener">火山方舟豆包 ↗</a> · <a class="link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">DeepSeek ↗</a> · <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google Gemini ↗</a></p>
+  <p class="foot"><b>阿里云百炼（Qwen-Omni）</b> 与海外版 <b>Google Gemini Live</b> 均支持单 Key 端到端原生实时语音（免配讯飞）；<b>DeepSeek / 豆包 / 自定义</b> 配置讯飞后优先流式逐字识别，未配讯飞时自动回退原生或系统识别。<br>Key 申请：<a class="link" href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener">阿里云百炼 ↗</a> · <a class="link" href="https://console.volcengine.com/ark" target="_blank" rel="noopener">火山方舟豆包 ↗</a> · <a class="link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">DeepSeek ↗</a> · <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google Gemini ↗</a> · <a class="link" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI ↗</a></p>
 
   <h2 id="voiceSpeechHead">语音识别与播报</h2>
   <div class="list" id="voiceSpeechList">
@@ -1918,11 +1944,20 @@ function toast(msg) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => box.classList.remove('on'), 1800);
 }
 
+let kidsPin = '';
+function pinHeaders(more) { return Object.assign({}, more || {}, kidsPin ? { 'X-Aerial-Pin': kidsPin } : {}); }
+function kidsRefused(next) {
+  if (!next || !next.kidsLocked) return;
+  kidsPin = '';
+  toast(kt('kids_need_pin'));
+  state = next; stateJson = ''; render();
+}
 async function api(path, body) {
-  const opts = body ? { method: 'POST', body: new URLSearchParams(body) } : {};
+  const opts = body ? { method: 'POST', body: new URLSearchParams(body), headers: pinHeaders() } : {};
   const r = await fetch(base + path, opts);
   if (!r.ok) throw new Error(r.status);
   const next = await r.json();
+  kidsRefused(next);
   return next;
 }
 function take(next) { state = next; stateJson = ''; render(); }
@@ -3202,11 +3237,243 @@ function sortableGrid(grid, keys, onMove, onTap) {
 }
 
 
+const KIDS_ZH = {
+  kids_h: '儿童模式', elders_h: '长辈模式', kids_both: '儿童与长辈模式',
+  kids_off_line: '未开启', kids_lock_day: '今日观看时长已用完',
+  kids_lock_late: '当前不在可看时段（{from} – {to}）', kids_lock_break: '正在休息倒计时',
+  kids_nolimit: '今日不限时长', kids_allowed: '已放行至 {time}',
+  kids_left: '今日剩余 {left}', kids_used: '今日已看 {used}',
+  kids_min: '{n} 分钟', kids_hr: '{h} 小时', kids_hm: '{h} 小时 {m} 分钟',
+  kids_pin_ph: '输入 4 位家长密码', kids_unlock: '解锁', kids_erase: '退格',
+  kids_wrong: '密码错误（连续错 5 次将锁定 1 分钟）',
+  kids_need_pin: '模式已开启：请先输入家长密码解锁',
+  kids_resume: '重新进入限制模式', kids_paused: '当前已临时退出限制模式，点击上方可立即恢复。',
+  kids_no_pin: '请先在电视端「个性化 → 家长密码」中设置 4 位密码，再在手机上管理。',
+  kids_locked_foot: '输入家长密码后可增加时长、临时退出或修改配置。',
+  kids_pin_foot: '输入家长密码后可配置儿童/长辈模式。',
+  kids_add: '+{n} 分钟', kids_day: '今日不限', kids_leave_k: '退出儿童模式', kids_leave_e: '退出长辈模式',
+  kids_settings: '配置规则与应用',
+  ks_meta: '在手机上可精确设置时长、观看时段、护眼休息以及允许使用的应用。',
+  ks_for: '模式类型', ks_on: '开启模式', ks_on_sub: '保存后立即在电视上生效',
+  ks_block: '拦截未允许的应用', ks_block_sub: '通过桌面守护拦截其他应用和投屏',
+  ks_block_noguard: '需开启「桌面守护」才能拦截其他应用',
+  ks_time_h: '观看时长与时段', ks_weekday: '工作日限额', ks_weekend: '周末限额',
+  ks_nolimit: '不限', ks_minutes: '分钟', ks_window: '限制可看时段', ks_from: '开始时间', ks_to: '结束时间',
+  ks_break: '护眼定时休息', ks_break_every: '每看', ks_break_len: '休息',
+  ks_time_foot: '留空或填 0 表示不限制时长。',
+  ks_apps: '允许使用的应用与信号源', ks_input: '信号源',
+  ks_apps_sub: '勾选顺序即为电视上的排列顺序；开启模式至少需勾选 1 项。',
+  ks_save: '保存并生效', ks_saved: '儿童/长辈模式已更新', ks_invalid: '设置无效（开启模式时至少选择 1 个应用）',
+};
+const KIDS_EN = {
+  kids_h: 'Kids Mode', elders_h: 'Elders Mode', kids_both: 'Kids & Elders Mode',
+  kids_off_line: 'Off', kids_lock_day: 'Daily limit reached',
+  kids_lock_late: 'Outside viewing hours ({from} – {to})', kids_lock_break: 'Taking a break',
+  kids_nolimit: 'No limit today', kids_allowed: 'Allowed until {time}',
+  kids_left: '{left} left today', kids_used: 'Watched {used} today',
+  kids_min: '{n}m', kids_hr: '{h}h', kids_hm: '{h}h {m}m',
+  kids_pin_ph: '4-digit parental PIN', kids_unlock: 'Unlock', kids_erase: 'Delete',
+  kids_wrong: 'Wrong PIN (5 misses lock for 1 min)',
+  kids_need_pin: 'Mode is on: enter the parental PIN first',
+  kids_resume: 'Resume restricted mode', kids_paused: 'Mode is paused; tap above to resume now.',
+  kids_no_pin: 'Set a 4-digit parental PIN on the TV (Personalize) first to manage this here.',
+  kids_locked_foot: 'Enter the parental PIN to add time, pause, or edit settings.',
+  kids_pin_foot: 'Enter the parental PIN to configure Kids & Elders Mode.',
+  kids_add: '+{n}m', kids_day: 'No limit today', kids_leave_k: 'Leave Kids Mode', kids_leave_e: 'Leave Elders Mode',
+  kids_settings: 'Configure rules & apps',
+  ks_meta: 'Set daily limits, viewing hours, break intervals, and allowed apps.',
+  ks_for: 'Mode', ks_on: 'Enable mode', ks_on_sub: 'Takes effect on the TV when saved',
+  ks_block: 'Block other apps', ks_block_sub: 'Uses Home Guard to block unlisted apps',
+  ks_block_noguard: 'Requires Home Guard to block unlisted apps',
+  ks_time_h: 'Time & Hours', ks_weekday: 'Weekday limit', ks_weekend: 'Weekend limit',
+  ks_nolimit: 'No limit', ks_minutes: 'min', ks_window: 'Viewing hours', ks_from: 'From', ks_to: 'To',
+  ks_break: 'Eye-care breaks', ks_break_every: 'Every', ks_break_len: 'Break for',
+  ks_time_foot: 'Leave blank or 0 for no daily limit.',
+  ks_apps: 'Allowed apps & inputs', ks_input: 'Input',
+  ks_apps_sub: 'Checked order is the TV order; select at least 1 when enabling.',
+  ks_save: 'Save & Apply', ks_saved: 'Kids & Elders Mode updated', ks_invalid: 'Invalid settings (pick at least 1 app when enabling)',
+};
+function kt(key, vars) {
+  const isZh = (typeof lang === 'string' && lang.startsWith('zh')) || /^zh/i.test(navigator.language || '');
+  let s = (isZh ? KIDS_ZH : KIDS_EN)[key] || KIDS_ZH[key] || key;
+  if (vars) for (const k in vars) s = s.replace('{' + k + '}', vars[k]);
+  return s;
+}
+function fmtMin(n) { return n < 60 ? kt('kids_min', { n }) : n % 60 ? kt('kids_hm', { h: Math.floor(n / 60), m: n % 60 }) : kt('kids_hr', { h: n / 60 }); }
+function clockOf(ms) { const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function minClock(m) { return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); }
+let kidsArrowPin = '';
+async function kidsUnlock(pin) {
+  try {
+    const next = await api('api/kids/unlock', { pin });
+    if (next.pinRight) { kidsPin = pin; $('#kidsPin').value = ''; take(next); return; }
+    toast(kt('kids_wrong'));
+  } catch (e) { toast(t('toast_set_fail')); }
+  kidsArrowPin = ''; stateJson = ''; render();
+}
+async function kidsDo(path, body) {
+  try {
+    const next = await api(path, body || {});
+    if (!next.saved) throw new Error('not saved');
+    take(next); toast(t('toast_tv_updated'));
+  } catch (e) { toast(t('toast_set_fail')); }
+}
+function renderKids() {
+  const k = state.kids || {};
+  const box = $('#kidsBox');
+  box.hidden = !k.candidates;
+  if (box.hidden) return;
+  const spot = k.enabled ? $('#homeBody') : $('#moreKids');
+  if (box.nextElementSibling !== spot) spot.parentNode.insertBefore(box, spot);
+  $('#kidsH').textContent = k.enabled ? kt(k.kind === 'elders' ? 'elders_h' : 'kids_h') : kt('kids_both');
+  $('#kidsPin').placeholder = kt('kids_pin_ph');
+  $('#kidsUnlockBtn').textContent = kt('kids_unlock');
+  let line;
+  if (!k.enabled) line = kt('kids_off_line');
+  else if (k.lock === 'day') line = kt('kids_lock_day');
+  else if (k.lock === 'late') line = kt('kids_lock_late', { from: minClock(k.startMinute), to: minClock(k.endMinute) });
+  else if (k.lock === 'break') line = kt('kids_lock_break');
+  else if (k.allowToday) line = kt('kids_nolimit');
+  else if (k.allowUntil) line = kt('kids_allowed', { time: clockOf(k.allowUntil) });
+  else if (k.limitMin) line = kt('kids_left', { left: fmtMin(Math.max(0, k.limitMin - (k.usedMin || 0))) });
+  else line = kt('kids_nolimit');
+  $('#kidsLine').textContent = k.enabled ? kt('kids_used', { used: fmtMin(k.usedMin || 0) }) + ' · ' + line : line;
+  const needPin = k.pinSet && !kidsPin;
+  $('#kidsPinForm').hidden = !needPin || k.pinArrows;
+  const arrows = $('#kidsArrows');
+  arrows.hidden = !needPin || !k.pinArrows;
+  arrows.replaceChildren();
+  if (needPin && k.pinArrows) {
+    arrows.appendChild(el('span', 'dots', '●'.repeat(kidsArrowPin.length) + '○'.repeat(4 - kidsArrowPin.length)));
+    [['U', '↑'], ['D', '↓'], ['L', '←'], ['R', '→']].forEach(([c, label]) => {
+      const b = el('button', 'link', label); b.type = 'button';
+      b.onclick = () => { kidsArrowPin += c; if (kidsArrowPin.length === 4) kidsUnlock(kidsArrowPin); else { stateJson = ''; render(); } };
+      arrows.appendChild(b);
+    });
+    const erase = el('button', 'link', '⌫'); erase.type = 'button'; erase.setAttribute('aria-label', kt('kids_erase'));
+    erase.onclick = () => { kidsArrowPin = kidsArrowPin.slice(0, -1); stateJson = ''; render(); };
+    arrows.appendChild(erase);
+  }
+  const acts = $('#kidsActions'); acts.replaceChildren();
+  const btn = (text, fn, cls) => { const b = el('button', 'btn plain' + (cls ? ' ' + cls : ''), text); b.onclick = fn; acts.appendChild(b); };
+  let foot = '';
+  if (k.enabled && !k.active) { btn(kt('kids_resume'), () => kidsDo('api/kids/start'), 'wide'); foot = kt('kids_paused'); }
+  if (!k.pinSet) foot = kt('kids_no_pin');
+  else if (kidsPin) {
+    if (k.active) {
+      [15, 30, 60].forEach(n => btn(kt('kids_add', { n }), () => kidsDo('api/kids/allow', { minutes: String(n) })));
+      btn(kt('kids_day'), () => kidsDo('api/kids/allow', { minutes: '0' }));
+      btn(kt(k.kind === 'elders' ? 'kids_leave_e' : 'kids_leave_k'), () => kidsDo('api/kids/leave'), 'wide');
+    }
+    btn(kt('kids_settings'), kidsSettings, 'wide');
+  } else if (!foot) foot = kt(k.active ? 'kids_locked_foot' : 'kids_pin_foot');
+  $('#kidsFoot').textContent = foot;
+}
+function kidsSettings() {
+  const k = state.kids || {};
+  let kind = k.kind || 'kids';
+  const picked = (k.allowed || []).slice();
+  openSheet(body => {
+    body.appendChild(el('h3', '', kt('kids_both')));
+    body.appendChild(el('p', 'meta', kt('ks_meta')));
+    const list = () => { const l = el('div', 'list'); body.appendChild(l); return l; };
+    const head = key => body.appendChild(el('h4', '', kt(key)));
+    const sw = (l, text, sub, on) => {
+      const row = el('label', 'item'); const tx = el('span', 'txt', text);
+      if (sub) tx.appendChild(el('span', 'sub', sub));
+      const c = el('input', 'switch'); c.type = 'checkbox'; c.checked = !!on; c.setAttribute('aria-label', text);
+      row.append(tx, c); l.appendChild(row); return c;
+    };
+    const field = (l, text, type, value, unit) => {
+      const row = el('label', 'item'); row.appendChild(el('span', 'txt', text));
+      const i = el('input', 'ks-in'); i.type = type; i.value = value;
+      if (type === 'number') { i.min = '0'; i.max = '1440'; i.step = '1'; i.inputMode = 'numeric'; i.placeholder = kt('ks_nolimit'); }
+      i.setAttribute('aria-label', text); row.appendChild(i);
+      if (unit) row.appendChild(el('span', 'ks-unit', unit));
+      l.appendChild(row); return i;
+    };
+    head('ks_for');
+    const kl = list();
+    const kinds = {};
+    const syncKind = () => { for (const v in kinds) kinds[v].setAttribute('aria-checked', v === kind ? 'true' : 'false'); };
+    ['kids', 'elders'].forEach(v => {
+      const b = el('button', 'item'); b.type = 'button'; b.setAttribute('role', 'radio');
+      b.appendChild(el('span', 'txt', kt(v === 'kids' ? 'kids_h' : 'elders_h')));
+      b.insertAdjacentHTML('beforeend', ICON.tick);
+      b.onclick = () => { kind = v; syncKind(); };
+      kinds[v] = b; kl.appendChild(b);
+    });
+    syncKind();
+    const gl = list();
+    const on = sw(gl, kt('ks_on'), kt('ks_on_sub'), k.enabled);
+    const block = sw(gl, kt('ks_block'), kt(k.guard ? 'ks_block_sub' : 'ks_block_noguard'), k.blockOthers);
+    head('ks_time_h');
+    const tl = list();
+    const weekday = field(tl, kt('ks_weekday'), 'number', k.weekdayMinutes || '', kt('ks_minutes'));
+    const weekend = field(tl, kt('ks_weekend'), 'number', k.weekendMinutes || '', kt('ks_minutes'));
+    const wl = list(); wl.style.marginTop = '10px';
+    const windowOn = sw(wl, kt('ks_window'), '', k.endMinute > 0);
+    const from = field(wl, kt('ks_from'), 'time', minClock(k.startMinute ?? 360).padStart(5, '0'));
+    const to = field(wl, kt('ks_to'), 'time', minClock(k.endMinute || 21 * 60).padStart(5, '0'));
+    const syncWindow = () => { from.closest('.item').hidden = to.closest('.item').hidden = !windowOn.checked; };
+    windowOn.onchange = syncWindow; syncWindow();
+    const bl = list(); bl.style.marginTop = '10px';
+    const breakOn = sw(bl, kt('ks_break'), '', k.breakEvery > 0);
+    const every = field(bl, kt('ks_break_every'), 'number', k.breakEvery || 30, kt('ks_minutes'));
+    const len = field(bl, kt('ks_break_len'), 'number', k.breakMinutes || 5, kt('ks_minutes'));
+    const syncBreak = () => { every.closest('.item').hidden = len.closest('.item').hidden = !breakOn.checked; };
+    breakOn.onchange = syncBreak; syncBreak();
+    body.appendChild(el('p', 'foot', kt('ks_time_foot')));
+    head('ks_apps');
+    const al = list();
+    const nums = {};
+    const syncNums = () => { for (const key in nums) { const n = picked.indexOf(key); nums[key].textContent = n >= 0 ? String(n + 1) : ''; } };
+    for (const c of k.candidates || []) {
+      const row = el('label', 'item');
+      const img = el('img', 'thumb'); img.alt = ''; img.loading = 'lazy'; img.src = `${base}tile/${encodeURIComponent(c.key)}`;
+      img.onerror = () => { img.style.visibility = 'hidden'; };
+      const tx = el('span', 'txt', c.label); if (c.source) tx.appendChild(el('span', 'sub', kt('ks_input')));
+      const n = el('span', 'num'); nums[c.key] = n;
+      const box = el('input', 'switch'); box.type = 'checkbox'; box.checked = picked.includes(c.key); box.setAttribute('aria-label', c.label);
+      box.onchange = () => {
+        const at = picked.indexOf(c.key);
+        if (box.checked && at < 0) picked.push(c.key); else if (!box.checked && at >= 0) picked.splice(at, 1);
+        syncNums();
+      };
+      row.append(img, tx, n, box); al.appendChild(row);
+    }
+    syncNums();
+    body.appendChild(el('p', 'foot', kt('ks_apps_sub')));
+    const save = el('button', 'btn ks-save', kt('ks_save')); save.style.marginTop = '16px';
+    const mins = i => { const v = i.value.trim(); return v === '' ? '0' : String(Math.round(Number(v))); };
+    const ofTime = i => { const [h, m] = (i.value || '0:0').split(':').map(Number); return String(h * 60 + m); };
+    save.onclick = async () => {
+      save.disabled = true;
+      try {
+        const next = await api('api/kids/config', {
+          kind, enabled: on.checked ? '1' : '0', block: block.checked ? '1' : '0',
+          weekday: mins(weekday), weekend: mins(weekend),
+          start: windowOn.checked ? ofTime(from) : String(k.startMinute ?? 360), end: windowOn.checked ? ofTime(to) : '0',
+          breakEvery: breakOn.checked ? mins(every) : '0', breakMinutes: breakOn.checked ? mins(len) : String(k.breakMinutes || 5),
+          allowed: picked.join('\n'),
+        });
+        if (next.kidsLocked) { closeSheet(); return; }
+        if (!next.saved) { toast(kt('ks_invalid')); return; }
+        take(next); closeSheet(); toast(kt('ks_saved'));
+      } catch (e) { toast(t('toast_set_fail')); } finally { save.disabled = false; }
+    };
+    body.appendChild(save);
+  });
+}
+$('#kidsPinForm').onsubmit = e => { e.preventDefault(); const v = $('#kidsPin').value.trim(); if (v.length === 4) kidsUnlock(v); else $('#kidsPin').focus(); };
+$('#kidsPin').oninput = e => { const v = e.target.value.trim(); if (v.length === 4) kidsUnlock(v); };
+
 function render() {
   if (!state) return;
   const json = JSON.stringify(state);
   if (json === stateJson) return;
   stateJson = json;
+  renderKids();
   renderWallpapers();
   renderScreensaver();
   renderMore();

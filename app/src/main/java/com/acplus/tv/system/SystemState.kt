@@ -289,6 +289,8 @@ object SystemProbe {
             // CTS stub that sends Home to Amazon's launcher; MainSettingsActivity is the real page (#1947).
             Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_SETTINGS")
                 .setComponent(ComponentName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.MainSettingsActivity")),
+            // Honor box Pro (HiTV-M1, Android 5.1.1, issue #2207): Huawei's own settings app.
+            Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.huawei.settings", "com.huawei.settings.SettingsMainActivity")),
             Intent(Settings.ACTION_SETTINGS),
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName("com.konka.systemsetting", "com.konka.systemsetting.MainActivity")),
             Intent(Intent.ACTION_MAIN).setComponent(ComponentName(

@@ -363,6 +363,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             addAll(arrangement.hidden)
         }
         kidsCandidates = candidates
+        AppCatalog.kidsCandidates = candidates
         if (kids) noteKidsPackages()
         val home = when {
             Restricted.active -> Restricted.allowed.mapNotNull { key -> candidates.firstOrNull { it.key == key } }

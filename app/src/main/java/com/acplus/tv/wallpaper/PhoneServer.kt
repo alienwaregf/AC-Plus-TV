@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.getSystemService
 import com.acplus.tv.apps.AppBackgrounds
@@ -22,6 +23,13 @@ import com.acplus.tv.apps.TileArtFactory
 import com.acplus.tv.apps.SystemTile
 import com.acplus.tv.apps.TileArt
 import com.acplus.tv.settings.AerialSettings
+import com.acplus.tv.settings.KidsLock
+import com.acplus.tv.settings.KidsTime
+import com.acplus.tv.settings.Restricted
+import com.acplus.tv.settings.RestrictedKind
+import com.acplus.tv.settings.RestrictedRules
+import com.acplus.tv.guard.HomeGuardService
+import com.acplus.tv.guard.KidsWatch
 import com.acplus.tv.ratings.OmdbRatings
 import com.acplus.tv.ratings.Ratings
 import com.acplus.tv.ratings.TraktRatings
@@ -64,8 +72,30 @@ class PhoneServer private constructor(private val context: Context, private val 
             if (session.method == Method.POST && badOrigin(session)) {
                 return text(Response.Status.FORBIDDEN, "Forbidden")
             }
+            if (session.method == Method.POST && path != "/api/kids/unlock" && path != "/api/power/off" && (Restricted.active || path.startsWith("/api/kids/")) &&
+                path != "/api/kids/start" && !pinOk(session.headers["x-aerial-pin"])
+            ) return json(state().put("saved", false).put("kidsLocked", true))
             when {
                 path == "/" -> newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page())
+                session.method == Method.POST && path == "/api/kids/unlock" -> {
+                    val ok = pinOk(form(session)["pin"])
+                    json(state().put("saved", ok).put("pinRight", ok))
+                }
+                session.method == Method.POST && path == "/api/kids/allow" -> {
+                    val minutes = form(session)["minutes"]?.toIntOrNull()
+                    onMain { Restricted.allow(minutes?.takeIf { it > 0 }); KidsWatch.poke() }
+                    json(state().put("saved", true))
+                }
+                session.method == Method.POST && path == "/api/kids/config" -> kidsConfig(form(session))
+                session.method == Method.POST && path == "/api/kids/leave" -> {
+                    onMain { Restricted.suspend(); KidsWatch.poke() }
+                    json(state().put("saved", true))
+                }
+                session.method == Method.POST && path == "/api/kids/start" -> {
+                    val can = Restricted.enabled && Restricted.allowed.isNotEmpty()
+                    if (can) onMain { Restricted.start(); KidsWatch.poke() }
+                    json(state().put("saved", can))
+                }
                 path == "/youtube.png" -> youtubeIcon()
                 path == "/api/state" -> json(state())
                 path == "/api/diagnostics" -> text(Response.Status.OK, Diagnostics.report(context))
@@ -359,6 +389,7 @@ class PhoneServer private constructor(private val context: Context, private val 
             list.put(JSONObject().put("id", w.id).put("kind", w.kind.name.lowercase()).put("title", w.title).put("caption", w.caption ?: ""))
         }
         return JSONObject()
+            .put("kids", kidsState())
             .put("selected", selected)
             .put("screensaver", Wallpapers.screensaver.key)
             .put("videos", JSONArray().apply {
@@ -784,6 +815,77 @@ class PhoneServer private constructor(private val context: Context, private val 
 
     private fun <T> onMain(block: () -> T): T = runBlocking(Dispatchers.Main) {
         kotlinx.coroutines.withTimeout(MAIN_TIMEOUT_MS) { block() }
+    }
+
+    @Synchronized
+    private fun pinOk(pin: String?): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (pin.isNullOrEmpty() || now < pinRestUntil) return false
+        if (AerialSettings.pinMatches(pin)) { pinMisses = 0; return true }
+        if (++pinMisses >= 5) { pinMisses = 0; pinRestUntil = now + 60_000L }
+        return false
+    }
+    private var pinMisses = 0
+    private var pinRestUntil = 0L
+
+    private fun kidsState(): JSONObject {
+        val r = Restricted
+        val now = System.currentTimeMillis()
+        return JSONObject()
+            .put("enabled", r.enabled)
+            .put("active", r.active)
+            .put("kind", r.kind.key)
+            .put("pinSet", AerialSettings.pinSet)
+            .put("pinArrows", AerialSettings.pinArrows)
+            .put("usedMin", r.usage.usedMs / 60_000L)
+            .put("limitMin", r.limitToday(now))
+            .put("allowUntil", r.usage.allowUntil.takeIf { it > now } ?: 0L)
+            .put("allowToday", r.usage.allowUntil > now && r.usage.allowUntil == KidsTime.endOfToday(now))
+            .put("lock", when (r.lock) { is KidsLock.Break -> "break"; KidsLock.DayUsed -> "day"; KidsLock.Late -> "late"; null -> "" })
+            .put("startMinute", r.rules.startMinute)
+            .put("endMinute", r.rules.endMinute)
+            .put("blockOthers", r.blockOthers)
+            .put("guard", HomeGuardService.isRunning)
+            .put("weekdayMinutes", r.rules.weekdayMinutes)
+            .put("weekendMinutes", r.rules.weekendMinutes)
+            .put("breakEvery", r.rules.breakEvery)
+            .put("breakMinutes", r.rules.breakMinutes)
+            .put("allowed", JSONArray(r.allowed))
+            .put("candidates", JSONArray().apply {
+                AppCatalog.kidsCandidates.forEach { e ->
+                    put(JSONObject().put("key", e.key).put("label", e.label).put("source", e.source != null))
+                }
+            })
+    }
+
+    private fun kidsConfig(f: Map<String, String>): Response {
+        fun int(key: String, default: Int) = f[key]?.trim()?.toIntOrNull() ?: default
+        val current = Restricted.rules
+        val rules = RestrictedRules(
+            weekdayMinutes = int("weekday", current.weekdayMinutes),
+            weekendMinutes = int("weekend", current.weekendMinutes),
+            startMinute = int("start", current.startMinute),
+            endMinute = int("end", current.endMinute),
+            breakEvery = int("breakEvery", current.breakEvery),
+            breakMinutes = int("breakMinutes", current.breakMinutes),
+        )
+        val known = AppCatalog.kidsCandidates.mapTo(HashSet()) { it.key }
+        val allowed = f["allowed"]?.split('\n')?.map { it.trim() }?.filter { it in known }?.distinct() ?: Restricted.allowed
+        val on = f["enabled"]?.let { it == "1" } ?: Restricted.enabled
+        val kind = f["kind"]?.let { RestrictedKind.of(it) } ?: Restricted.kind
+        if (!rules.valid || (on && allowed.isEmpty())) return json(state().put("saved", false))
+        onMain {
+            Restricted.chooseKind(kind)
+            f["block"]?.let { Restricted.chooseBlockOthers(it == "1") }
+            Restricted.chooseRules(rules)
+            Restricted.chooseAllowed(allowed)
+            if (on != Restricted.enabled) {
+                Restricted.chooseEnabled(on)
+                if (on) Restricted.start()
+            }
+            KidsWatch.poke()
+        }
+        return json(state().put("saved", true))
     }
 
     private fun json(o: JSONObject) = newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", o.toString())

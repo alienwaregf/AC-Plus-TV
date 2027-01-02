@@ -124,8 +124,8 @@ object VoiceTools {
         ),
         fn(
             "get_weather",
-            "Get current city, temperature, weather condition, and forecast from AC+.",
-            JSONObject(),
+            "Get current temperature, weather condition, and multi-day forecast for the local city or any specified city.",
+            JSONObject().put("city", prop("string", "Optional city name (e.g. '武汉', '北京', 'Tokyo'). Omit for the TV's local city.")),
         ),
         fn(
             "open_page",
@@ -274,7 +274,7 @@ object VoiceTools {
                 "set_wallpaper" -> handleWallpaper(args.optString("mode"))
                 "set_screensaver" -> handleScreensaver(args.optString("mode"), args.optBoolean("start_now", false))
                 "control_trailer" -> handleTrailer(args.optString("action"))
-                "get_weather" -> handleWeather()
+                "get_weather" -> handleWeather(app, args.optString("city").trim())
                 "open_page" -> handleOpenPage(app, args.optString("page"))
                 "set_acplus_setting" -> handleSetting(args.optString("key"), args.optString("value"))
                 "media_control" -> handleMedia(app, args.optString("action"), args.optInt("seconds", 30))
@@ -416,7 +416,92 @@ object VoiceTools {
         }
     }
 
-    private fun handleWeather(): String {
+    private fun queryOpenMeteoCityWeather(city: String): String? {
+        val enc = java.net.URLEncoder.encode(city, "UTF-8")
+        fun getJson(urlStr: String): JSONObject? {
+            val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 6_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", "ACPlus-TV")
+            }
+            return try {
+                if (conn.responseCode !in 200..299) return null
+                JSONObject(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            } finally {
+                conn.disconnect()
+            }
+        }
+        val geo = getJson("https://geocoding-api.open-meteo.com/v1/search?name=$enc&count=1&language=zh&format=json")
+            ?.optJSONArray("results")?.optJSONObject(0) ?: return null
+        val lat = geo.optDouble("latitude", Double.NaN)
+        val lon = geo.optDouble("longitude", Double.NaN)
+        if (lat.isNaN() || lon.isNaN()) return null
+        val name = geo.optString("name", city).ifBlank { city }
+        val fc = getJson(
+            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                "&current=temperature_2m,relative_humidity_2m,weather_code" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4",
+        ) ?: return null
+
+        fun wmoText(code: Int): String = when (code) {
+            0 -> "晴"
+            1, 2 -> "多云"
+            3 -> "阴"
+            45, 48 -> "雾"
+            51, 53, 55, 56, 57 -> "毛毛雨"
+            61, 63, 65, 66, 67, 80, 81, 82 -> "雨"
+            71, 73, 75, 77, 85, 86 -> "雪"
+            95, 96, 99 -> "雷阵雨"
+            else -> "多云"
+        }
+
+        val sb = StringBuilder()
+        val cur = fc.optJSONObject("current")
+        if (cur != null) {
+            val t = Math.round(cur.optDouble("temperature_2m", 0.0))
+            val hum = Math.round(cur.optDouble("relative_humidity_2m", 0.0))
+            val cond = wmoText(cur.optInt("weather_code", 0))
+            sb.append("$name 当前 ${t}°C，$cond，湿度 ${hum}%。")
+        }
+        val daily = fc.optJSONObject("daily")
+        val dates = daily?.optJSONArray("time")
+        val codes = daily?.optJSONArray("weather_code")
+        val highs = daily?.optJSONArray("temperature_2m_max")
+        val lows = daily?.optJSONArray("temperature_2m_min")
+        val labels = arrayOf("今天", "明天", "后天")
+        if (dates != null && codes != null && highs != null && lows != null) {
+            sb.append("\n未来预报：")
+            for (i in 0 until minOf(dates.length(), 4)) {
+                val label = labels.getOrNull(i) ?: dates.optString(i)
+                val cond = wmoText(codes.optInt(i, 0))
+                val lo = Math.round(lows.optDouble(i, 0.0))
+                val hi = Math.round(highs.optDouble(i, 0.0))
+                sb.append("$label $cond ${lo}°C~${hi}°C；")
+            }
+        }
+        return sb.toString().takeIf { it.isNotBlank() }
+    }
+
+    @Volatile private var cachedChinaIp: Boolean? = null
+
+    private fun isChinaIp(context: Context): Boolean {
+        cachedChinaIp?.let { return it }
+        val cn = runCatching { com.acplus.tv.CityLookup.ipLocatedCity(context) != null }.getOrDefault(false)
+        cachedChinaIp = cn
+        return cn
+    }
+
+    private fun handleWeather(context: Context, cityQuery: String = ""): String {
+        if (cityQuery.isNotBlank()) {
+            val china = isChinaIp(context)
+            val remote = if (china) {
+                runCatching { com.acplus.tv.QWeatherClient.queryCitySummary(context, cityQuery) }.getOrNull()
+                    ?: runCatching { queryOpenMeteoCityWeather(cityQuery) }.getOrNull()
+            } else {
+                runCatching { queryOpenMeteoCityWeather(cityQuery) }.getOrNull()
+            }
+            if (!remote.isNullOrBlank()) return remote
+        }
         // Trigger on-demand 7-day forecast load if QWeather page data isn't cached yet
         if (Weather.pageData == null) {
             runMain { runCatching { Weather.refreshPage(false) } }

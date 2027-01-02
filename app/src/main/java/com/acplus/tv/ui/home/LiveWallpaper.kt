@@ -383,6 +383,11 @@ fun LiveWallpaper(
             val pick = left?.let { SaverFrames.nearest(it) }
             if (pick != null && Wallpapers.applyLiveFrame(pick.prepared, pick.film, pick.atMs)) {
                 DiagLog.i("wallpaper: back from the screensaver onto its picture (${pick.atMs - left.second} ms from where it was); the film goes on from it")
+            } else if (left != null && com.acplus.tv.wallpaper.HdrStills.waitOut(context)) {
+                DiagLog.i("wallpaper: back from the screensaver, which leaves no picture on this TV; the film goes on from where it was")
+                SaverFrames.clear()
+                cover.snapTo(0f)
+                return
             } else {
                 DiagLog.i("wallpaper: back from the screensaver before a picture of it; the film goes on from the picture from before")
             }
@@ -465,6 +470,12 @@ fun LiveWallpaper(
             // MiTV4-ANSM0, Android 6.0.1, issue #2045).
             p.stop()
             withTimeoutOrNull(LEAVE_STILL_MS) { shot.await() } ?: run {
+                if (com.acplus.tv.wallpaper.HdrStills.shut(context)) {
+                    DiagLog.i("wallpaper film: no frame taken as the screensaver starts; the film keeps its place")
+                    cover.snapTo(0f)
+                    shot.cancel()
+                    return@run null
+                }
                 DiagLog.i("wallpaper film: no frame in time to leave on")
                 cover.snapTo(0f)
                 pictureStale = true

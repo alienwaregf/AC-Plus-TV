@@ -793,6 +793,103 @@ public final class QWeatherClient {
         return valueObj.optDouble("value", Double.NaN);
     }
 
+    /**
+     * Synchronous multi-city weather summary for Voice Assistant (used for China IP queries).
+     * Returns null if QWeather key/host is missing or the city cannot be resolved.
+     */
+    public static String queryCitySummary(Context context, String cityName) {
+        if (context == null || cityName == null || cityName.trim().isEmpty()) return null;
+        sAppContext = context.getApplicationContext();
+        SharedPreferences prefs = Config.prefs(context);
+        final String key = prefs.getString("weather_qweather_key", "").trim();
+        final String host = prefs.getString("weather_qweather_host", "").trim();
+        if (key.isEmpty() || host.isEmpty() || host.contains("/")) return null;
+
+        String resolvedName = cityName.trim();
+        String lat = null;
+        String lon = null;
+        String[] local = CityLookup.cityEntry(context, resolvedName);
+        if (local != null && local.length >= 4) {
+            resolvedName = local[0];
+            lat = String.format(Locale.US, "%.2f", Double.parseDouble(local[2]));
+            lon = String.format(Locale.US, "%.2f", Double.parseDouble(local[3]));
+        } else {
+            try {
+                String enc = java.net.URLEncoder.encode(resolvedName, "UTF-8");
+                JSONObject geo = fetchJson(host, key, "/geo/v2/city/lookup?location=" + enc + "&number=1&lang=zh");
+                JSONArray locs = geo.optJSONArray("location");
+                if (locs != null && locs.length() > 0) {
+                    JSONObject loc = locs.getJSONObject(0);
+                    String n = loc.optString("name", "").trim();
+                    if (!n.isEmpty()) resolvedName = n;
+                    lat = String.format(Locale.US, "%.2f", Double.parseDouble(loc.getString("lat")));
+                    lon = String.format(Locale.US, "%.2f", Double.parseDouble(loc.getString("lon")));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (lat == null || lon == null) return null;
+
+        final String fLat = lat;
+        final String fLon = lon;
+        try {
+            Future<JSONObject> curF = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
+                @Override
+                public JSONObject call() throws Exception {
+                    return fetchJson(host, key, "/weather/v1/current/" + fLat + "/" + fLon + "?localTime=true&lang=zh-hans");
+                }
+            });
+            Future<JSONObject> dayF = FETCH_POOL.submit(new java.util.concurrent.Callable<JSONObject>() {
+                @Override
+                public JSONObject call() throws Exception {
+                    return fetchJson(host, key, "/weather/v1/daily/" + fLat + "/" + fLon + "?days=4&localTime=true&lang=zh-hans");
+                }
+            });
+            JSONObject cur = awaitOptional(curF);
+            JSONObject daily = awaitOptional(dayF);
+            if (cur == null && daily == null) return null;
+
+            StringBuilder sb = new StringBuilder();
+            if (cur != null) {
+                double t = valueOf(cur.optJSONObject("temperature"));
+                String text = textOf(cur.optJSONObject("condition"));
+                double hum = cur.optDouble("humidity", Double.NaN);
+                sb.append(resolvedName).append(" 当前 ");
+                if (!Double.isNaN(t)) sb.append(Math.round(t)).append("°C");
+                if (text != null && !text.isEmpty()) sb.append("，").append(text);
+                if (!Double.isNaN(hum)) {
+                    int pct = (int) Math.round(hum <= 1.0 ? hum * 100.0 : hum);
+                    sb.append("，湿度 ").append(pct).append("%");
+                }
+                sb.append("。");
+            }
+            JSONArray days = daily != null ? daily.optJSONArray("days") : null;
+            if (days != null && days.length() > 0) {
+                String[] labels = {"今天", "明天", "后天"};
+                sb.append("\n未来预报：");
+                for (int i = 0; i < Math.min(days.length(), 4); i++) {
+                    JSONObject d = days.optJSONObject(i);
+                    if (d == null) continue;
+                    String label = i < labels.length ? labels[i] : d.optString("forecastStart", "").substring(0, Math.min(10, d.optString("forecastStart", "").length()));
+                    JSONObject dayPart = d.optJSONObject("daytime");
+                    String cond = dayPart != null ? textOf(dayPart.optJSONObject("condition")) : "";
+                    double lo = valueOf(d.optJSONObject("temperatureMin"));
+                    double hi = valueOf(d.optJSONObject("temperatureMax"));
+                    sb.append(label).append(" ");
+                    if (cond != null && !cond.isEmpty()) sb.append(cond).append(" ");
+                    if (!Double.isNaN(lo) && !Double.isNaN(hi)) {
+                        sb.append(Math.round(lo)).append("°C~").append(Math.round(hi)).append("°C");
+                    }
+                    sb.append("；");
+                }
+            }
+            String out = sb.toString().trim();
+            return out.isEmpty() ? null : out;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static JSONObject fetchJson(String host, String key, String path) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL("https://" + host + path).openConnection();
         Context ctx = sAppContext;

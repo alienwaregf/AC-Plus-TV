@@ -26,10 +26,13 @@ object HdrStills {
 
     @Volatile private var said = false
 
-    fun shut(context: Context): Boolean {
-        val shut = (homeSaver || AerialDream.showing || SystemScreensaver.dreamComing) &&
-            mayBeHdr(Wallpapers.screensaver) { AerialFormats.forScreensaver(context, Wallpapers.selectedId == Wallpapers.LIVE) } &&
+    /** Whether stills wait for the whole of the chosen screensaver on this TV: it leaves no picture of its own. */
+    fun waitOut(context: Context): Boolean =
+        mayBeHdr(Wallpapers.screensaver) { AerialFormats.forScreensaver(context, Wallpapers.selectedId == Wallpapers.LIVE) } &&
             followsLastDecoder
+
+    fun shut(context: Context): Boolean {
+        val shut = (homeSaver || AerialDream.showing || SystemScreensaver.dreamComing) && waitOut(context)
         if (shut && !said) DiagLog.i("wallpaper stills wait while the screensaver may play in HDR")
         said = shut
         return shut

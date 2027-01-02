@@ -78,6 +78,7 @@ object VoiceAssistant {
     private const val DASHSCOPE_CHAT_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
     private const val DOUBAO_CHAT_URL = "https://ark.cn-beijing.volces.com/api/v3/chat/completions"
     private const val DEEPSEEK_CHAT_URL = "https://api.deepseek.com/chat/completions"
+    private const val DEEPSEEK_ASR_URL = "https://api.deepseek.com/v1/tools/asr"
     private const val GEMINI_LIVE_MODEL = "models/gemini-2.5-flash-native-audio-preview-12-2025"
 
     private const val CONTINUOUS_IDLE_TIMEOUT_MS = 18_000L
@@ -447,10 +448,21 @@ object VoiceAssistant {
                 if (prevSession != null) {
                     withTimeoutOrNull(400) { runCatching { prevSession.join() } }
                 }
-                if (VoiceConfig.provider == VoiceProvider.Gemini) {
-                    runGeminiLiveSession()
-                } else {
-                    runPipelineSession(
+                when {
+                    VoiceConfig.provider == VoiceProvider.Gemini -> runGeminiLiveSession()
+                    VoiceConfig.provider == VoiceProvider.DashScope && initialCommand.isNullOrBlank() && preRollPcm == null -> {
+                        val ok = runDashScopeRealtimeSession()
+                        if (!ok && coroutineContextActive()) {
+                            Log.w(TAG, "DashScope Realtime unavailable, falling back to pipeline")
+                            runPipelineSession(
+                                initialPreRoll = preRollPcm,
+                                initialCommand = initialCommand,
+                                greetOnWake = greetOnWake,
+                                useBuiltinMic = useBuiltinMic,
+                            )
+                        }
+                    }
+                    else -> runPipelineSession(
                         initialPreRoll = preRollPcm,
                         initialCommand = initialCommand,
                         greetOnWake = greetOnWake,
@@ -568,8 +580,8 @@ object VoiceAssistant {
                         ring.clear()
                         val wake = VoiceConfig.wakeWord.trim()
                         val pcmBytesAll = clip.toByteArray()
-                        if (wake.isNotBlank() && VoiceConfig.hasIflytekAsr && !VoiceIflytekAsr.isQuotaExhausted()) {
-                            val text = runCatching { VoiceIflytekAsr.transcribe(pcmBytesAll) }.getOrDefault("")
+                        if (wake.isNotBlank() && (hasNativeCloudAsr() || (VoiceConfig.hasIflytekAsr && !VoiceIflytekAsr.isQuotaExhausted()))) {
+                            val text = runCatching { transcribeAudio(pcmBytesAll) }.getOrDefault("")
                             val idx = text.indexOf(wake, ignoreCase = true)
                             if (idx >= 0) {
                                 val afterWake = text.substring(idx + wake.length)
@@ -623,9 +635,10 @@ object VoiceAssistant {
         var passiveFirstTurn = (initialPreRoll != null)
         activeConversation = !passiveFirstTurn
         val hasIflytek = VoiceConfig.hasIflytekAsr && !VoiceIflytekAsr.isQuotaExhausted()
-        var useSystemAsr = !hasIflytek && SpeechRecognizer.isRecognitionAvailable(app)
+        val hasNativeAsr = hasNativeCloudAsr()
+        var useSystemAsr = !hasIflytek && !hasNativeAsr && SpeechRecognizer.isRecognitionAvailable(app)
         var idleStartedAt = SystemClock.elapsedRealtime()
-        Log.i(TAG, "pipeline start: useSystemAsr=$useSystemAsr hasIflytek=$hasIflytek builtin=$useBuiltinMic greet=$greetOnWake")
+        Log.i(TAG, "pipeline start: hasIflytek=$hasIflytek fallbackNativeAsr=$hasNativeAsr useSystemAsr=$useSystemAsr builtin=$useBuiltinMic greet=$greetOnWake")
 
         if (greetOnWake && pendingInitialCommand.isNullOrBlank()) {
             withContext(Dispatchers.Main) {
@@ -1158,7 +1171,7 @@ object VoiceAssistant {
 
         var liveStream: VoiceIflytekAsr.LiveStream? = null
         fun startLiveStream(initialChunks: List<ByteArray>) {
-            if (liveStream != null || !VoiceConfig.hasIflytekAsr) return
+            if (liveStream != null || !VoiceConfig.hasIflytekAsr || VoiceIflytekAsr.isQuotaExhausted()) return
             val s = VoiceIflytekAsr.openStream { partial ->
                 scope.launch(Dispatchers.Main) {
                     if (visible && activeConversation) {
@@ -1327,12 +1340,184 @@ object VoiceAssistant {
         }
     }
 
-    private suspend fun transcribeAudio(pcm: ByteArray): String =
-        VoiceIflytekAsr.transcribe(pcm) { partial ->
+    private fun hasNativeCloudAsr(): Boolean = when (VoiceConfig.provider) {
+        VoiceProvider.DeepSeek -> VoiceConfig.deepseekKey.isNotBlank()
+        VoiceProvider.DashScope -> VoiceConfig.dashscopeKey.isNotBlank()
+        VoiceProvider.Custom -> VoiceConfig.customBaseUrl.isNotBlank() && VoiceConfig.customKey.isNotBlank()
+        VoiceProvider.Doubao, VoiceProvider.Gemini -> false
+    }
+
+    private suspend fun transcribeAudio(pcm: ByteArray): String {
+        // Non-realtime providers prefer iFlytek streaming ASR (faster, real-time partial text);
+        // fall back to provider's single-key native HTTP ASR when iFlytek is not configured or exhausted.
+        if (VoiceConfig.hasIflytekAsr && !VoiceIflytekAsr.isQuotaExhausted()) {
+            val xf = runCatching {
+                VoiceIflytekAsr.transcribe(pcm) { partial ->
+                    scope.launch {
+                        if (visible && !isTvMediaPlaying()) userText = partial
+                    }
+                }
+            }.onFailure { e ->
+                Log.w(TAG, "iFlytek ASR failed: ${e.message}")
+            }.getOrDefault("")
+            if (xf.isNotBlank()) return xf
+        }
+        val native = runCatching {
+            when (VoiceConfig.provider) {
+                VoiceProvider.DeepSeek -> transcribeDeepSeekAsr(pcm)
+                VoiceProvider.DashScope -> transcribeDashScopeAsr(pcm)
+                VoiceProvider.Custom -> transcribeCustomOpenAiAsr(pcm)
+                VoiceProvider.Doubao, VoiceProvider.Gemini -> ""
+            }
+        }.onFailure { e ->
+            Log.w(TAG, "native ASR (${VoiceConfig.provider.key}) failed: ${e.message}")
+        }.getOrDefault("")
+        if (native.isNotBlank()) {
             scope.launch {
-                if (visible && !isTvMediaPlaying()) userText = partial
+                if (visible && !isTvMediaPlaying()) userText = native
             }
         }
+        return native
+    }
+
+    private fun pcmToWav(pcm: ByteArray, sampleRate: Int = SAMPLE_RATE_IN): ByteArray {
+        val dataSize = pcm.size
+        val byteRate = sampleRate * 2 // 16-bit mono
+        val out = ByteArray(44 + dataSize)
+        fun putStr(off: Int, s: String) { for (i in s.indices) out[off + i] = s[i].code.toByte() }
+        fun putIntLE(off: Int, v: Int) {
+            out[off] = (v and 0xFF).toByte()
+            out[off + 1] = ((v ushr 8) and 0xFF).toByte()
+            out[off + 2] = ((v ushr 16) and 0xFF).toByte()
+            out[off + 3] = ((v ushr 24) and 0xFF).toByte()
+        }
+        fun putShortLE(off: Int, v: Int) {
+            out[off] = (v and 0xFF).toByte()
+            out[off + 1] = ((v ushr 8) and 0xFF).toByte()
+        }
+        putStr(0, "RIFF")
+        putIntLE(4, 36 + dataSize)
+        putStr(8, "WAVE")
+        putStr(12, "fmt ")
+        putIntLE(16, 16)
+        putShortLE(20, 1) // PCM
+        putShortLE(22, 1) // mono
+        putIntLE(24, sampleRate)
+        putIntLE(28, byteRate)
+        putShortLE(32, 2) // block align
+        putShortLE(34, 16) // bits per sample
+        putStr(36, "data")
+        putIntLE(40, dataSize)
+        System.arraycopy(pcm, 0, out, 44, dataSize)
+        return out
+    }
+
+    private fun postMultipartAudio(url: String, apiKey: String, wav: ByteArray, model: String? = null): String {
+        val boundary = "----ACPlusAsr${System.nanoTime()}"
+        val body = ByteArrayOutputStream(wav.size + 512)
+        if (!model.isNullOrBlank()) {
+            body.write("--$boundary\r\n".toByteArray(Charsets.UTF_8))
+            body.write("Content-Disposition: form-data; name=\"model\"\r\n\r\n".toByteArray(Charsets.UTF_8))
+            body.write("$model\r\n".toByteArray(Charsets.UTF_8))
+        }
+        body.write("--$boundary\r\n".toByteArray(Charsets.UTF_8))
+        body.write("Content-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\n".toByteArray(Charsets.UTF_8))
+        body.write("Content-Type: audio/wav\r\n\r\n".toByteArray(Charsets.UTF_8))
+        body.write(wav)
+        body.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+        val payload = body.toByteArray()
+
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            setFixedLengthStreamingMode(payload.size)
+        }
+        return try {
+            conn.outputStream.use { it.write(payload) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val resp = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) error("HTTP $code: ${resp.take(180)}")
+            JSONObject(resp).optString("text", "").trim()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private suspend fun transcribeDeepSeekAsr(pcm: ByteArray): String = withContext(Dispatchers.IO) {
+        val key = VoiceConfig.deepseekKey
+        if (key.isBlank() || pcm.isEmpty()) return@withContext ""
+        val text = postMultipartAudio(DEEPSEEK_ASR_URL, key, pcmToWav(pcm))
+        Log.i(TAG, "DeepSeek native ASR -> $text")
+        text
+    }
+
+    private suspend fun transcribeDashScopeAsr(pcm: ByteArray): String = withContext(Dispatchers.IO) {
+        val key = VoiceConfig.dashscopeKey
+        if (key.isBlank() || pcm.isEmpty()) return@withContext ""
+        val b64 = Base64.encodeToString(pcmToWav(pcm), Base64.NO_WRAP)
+        val req = JSONObject()
+            .put("model", "qwen3-asr-flash")
+            .put(
+                "messages",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put(
+                            "content",
+                            JSONArray().put(
+                                JSONObject()
+                                    .put("type", "input_audio")
+                                    .put("input_audio", JSONObject().put("data", "data:audio/wav;base64,$b64")),
+                            ),
+                        ),
+                ),
+            )
+        val conn = (URL(DASHSCOPE_CHAT_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $key")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            conn.outputStream.use { it.write(req.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val resp = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) error("HTTP $code: ${resp.take(180)}")
+            val text = JSONObject(resp)
+                .optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content", "")
+                .orEmpty()
+                .trim()
+            Log.i(TAG, "DashScope native ASR -> $text")
+            text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private suspend fun transcribeCustomOpenAiAsr(pcm: ByteArray): String = withContext(Dispatchers.IO) {
+        val chatUrl = VoiceConfig.resolvedCustomChatUrl()
+        val key = VoiceConfig.customKey
+        if (chatUrl.isBlank() || key.isBlank() || pcm.isEmpty()) return@withContext ""
+        val asrUrl = if (chatUrl.endsWith("/chat/completions")) {
+            chatUrl.removeSuffix("/chat/completions") + "/audio/transcriptions"
+        } else {
+            chatUrl.trimEnd('/') + "/audio/transcriptions"
+        }
+        val text = postMultipartAudio(asrUrl, key, pcmToWav(pcm), model = "whisper-1")
+        Log.i(TAG, "Custom OpenAI ASR -> $text")
+        text
+    }
 
     private data class AgentTurnResult(val reply: String, val silent: Boolean, val ignored: Boolean = false)
 
@@ -1891,7 +2076,248 @@ object VoiceAssistant {
     }
 
     // -------------------------------------------------------------------------
-    // Backend 2: International 0-Cost Google Gemini Live WebSocket (Full-Duplex)
+    // Backend 2A: Alibaba DashScope Qwen-Omni-Realtime WebSocket (Full-Duplex)
+    // -------------------------------------------------------------------------
+    @SuppressLint("MissingPermission")
+    private suspend fun runDashScopeRealtimeSession(): Boolean {
+        val key = VoiceConfig.dashscopeKey
+        if (key.isBlank()) return false
+        val model = "qwen3-omni-flash-realtime"
+        val wsUrl = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=$model"
+
+        val outMinBuf = AudioTrack.getMinBufferSize(
+            SAMPLE_RATE_OUT, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(4800)
+        val track = AudioTrack(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build(),
+            AudioFormat.Builder()
+                .setSampleRate(SAMPLE_RATE_OUT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .build(),
+            outMinBuf * 4,
+            AudioTrack.MODE_STREAM,
+            android.media.AudioManager.AUDIO_SESSION_ID_GENERATE,
+        )
+        track.play()
+
+        val setupDone = AtomicBoolean(false)
+        val wsClosed = AtomicBoolean(false)
+        var closeReason = ""
+        var lastActivityAt = System.currentTimeMillis()
+        var wsRef: MiniWebSocket? = null
+        val replyBuf = StringBuilder()
+
+        fun buildRealtimeTools(): JSONArray {
+            val decls = VoiceTools.geminiDeclarationsJson()
+            val out = JSONArray()
+            for (i in 0 until decls.length()) {
+                val d = decls.optJSONObject(i) ?: continue
+                out.put(
+                    JSONObject()
+                        .put("type", "function")
+                        .put("name", d.optString("name"))
+                        .put("description", d.optString("description"))
+                        .put("parameters", d.optJSONObject("parameters") ?: JSONObject().put("type", "object")),
+                )
+            }
+            return out
+        }
+
+        val handleEvent: (String) -> Unit = { msg ->
+            lastActivityAt = System.currentTimeMillis()
+            runCatching {
+                val root = JSONObject(msg)
+                when (root.optString("type")) {
+                    "session.created" -> {
+                        val update = JSONObject()
+                            .put("type", "session.update")
+                            .put(
+                                "session",
+                                JSONObject()
+                                    .put("modalities", JSONArray().put("text").put("audio"))
+                                    .put("instructions", systemPrompt())
+                                    .put("voice", "Cherry")
+                                    .put("input_audio_format", "pcm16")
+                                    .put("output_audio_format", "pcm16")
+                                    .put(
+                                        "turn_detection",
+                                        JSONObject()
+                                            .put("type", "server_vad")
+                                            .put("threshold", 0.5)
+                                            .put("silence_duration_ms", 800),
+                                    )
+                                    .put("tools", buildRealtimeTools()),
+                            )
+                        wsRef?.sendText(update.toString())
+                    }
+                    "session.updated" -> {
+                        setupDone.set(true)
+                        scope.launch {
+                            state = VoiceState.Listening
+                            statusHint = "通义实时语音已连接，请说话…"
+                        }
+                    }
+                    "input_audio_buffer.speech_started" -> {
+                        replyBuf.setLength(0)
+                        runCatching { track.pause(); track.flush(); track.play() }
+                        scope.launch {
+                            state = VoiceState.Listening
+                            statusHint = "正在聆听…"
+                        }
+                    }
+                    "conversation.item.input_audio_transcription.completed" -> {
+                        val t = root.optString("transcript", "").trim()
+                        if (t.isNotEmpty()) scope.launch { userText = t }
+                    }
+                    "response.audio_transcript.delta", "response.text.delta" -> {
+                        val delta = root.optString("delta", "")
+                        if (delta.isNotEmpty()) {
+                            replyBuf.append(delta)
+                            val snap = replyBuf.toString()
+                            scope.launch { assistantText = snap }
+                        }
+                    }
+                    "response.audio.delta" -> {
+                        val b64 = root.optString("delta", "")
+                        if (b64.isNotEmpty()) {
+                            val audio = Base64.decode(b64, Base64.DEFAULT)
+                            track.write(audio, 0, audio.size)
+                            scope.launch {
+                                if (state != VoiceState.Speaking) {
+                                    state = VoiceState.Speaking
+                                    statusHint = "通义正在回复（随时可插话打断）"
+                                }
+                            }
+                        }
+                    }
+                    "response.function_call_arguments.done" -> {
+                        val callId = root.optString("call_id")
+                        val name = root.optString("name")
+                        val argsStr = root.optString("arguments", "{}")
+                        if (callId.isNotEmpty() && name.isNotEmpty()) {
+                            scope.launch(Dispatchers.IO) {
+                                val args = runCatching { JSONObject(argsStr) }.getOrElse { JSONObject() }
+                                withContext(Dispatchers.Main) {
+                                    state = VoiceState.Thinking
+                                    statusHint = "正在执行：$name…"
+                                }
+                                val res = VoiceTools.execute(app, name, args)
+                                val itemEvent = JSONObject()
+                                    .put("type", "conversation.item.create")
+                                    .put(
+                                        "item",
+                                        JSONObject()
+                                            .put("type", "function_call_output")
+                                            .put("call_id", callId)
+                                            .put("output", res),
+                                    )
+                                wsRef?.sendText(itemEvent.toString())
+                                wsRef?.sendText(JSONObject().put("type", "response.create").toString())
+                            }
+                        }
+                    }
+                    "response.done" -> {
+                        replyBuf.setLength(0)
+                        scope.launch {
+                            state = VoiceState.Listening
+                            statusHint = "正在聆听…（直接说话即可连续对话）"
+                        }
+                    }
+                    "error" -> {
+                        val errMsg = root.optJSONObject("error")?.optString("message").orEmpty()
+                        Log.w(TAG, "DashScope Realtime error: $errMsg")
+                        if (!setupDone.get()) {
+                            closeReason = errMsg
+                            wsClosed.set(true)
+                        }
+                    }
+                }
+            }
+        }
+
+        val ws = MiniWebSocket(
+            url = wsUrl,
+            extraHeaders = mapOf("Authorization" to "Bearer $key"),
+            onOpen = {},
+            onText = handleEvent,
+            onBinary = { bytes -> handleEvent(String(bytes, Charsets.UTF_8)) },
+            onClosed = { reason ->
+                closeReason = reason
+                wsClosed.set(true)
+            },
+        )
+        wsRef = ws
+        activeWs = ws
+        withContext(Dispatchers.Main) { statusHint = "正在连接通义实时语音…" }
+        ws.connectAsync()
+
+        val inMinBuf = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE_IN, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(3200)
+        val recorder = createRecorder(inMinBuf * 2) ?: run {
+            ws.close()
+            activeWs = null
+            runCatching { track.stop(); track.release() }
+            return false
+        }
+        val effects = attachEffects(recorder.audioSessionId)
+        val chunkShorts = 1600 // 100ms chunks
+        val readBuf = ShortArray(chunkShorts)
+
+        try {
+            var wait = 0
+            while (!setupDone.get() && !wsClosed.get() && wait < 60 && coroutineContextActive()) {
+                delay(100)
+                wait++
+            }
+            if (!setupDone.get()) {
+                Log.w(TAG, "DashScope Realtime handshake failed: ${closeReason.ifBlank { "timeout" }}")
+                return false
+            }
+
+            recorder.startRecording()
+            while (coroutineContextActive() && !wsClosed.get()) {
+                val n = recorder.read(readBuf, 0, chunkShorts)
+                if (n <= 0) {
+                    delay(15)
+                    continue
+                }
+                val rms = rmsOf(readBuf, n)
+                if (rms > 450.0) lastActivityAt = System.currentTimeMillis()
+                val norm = ((rms - 120.0) / 2200.0).coerceIn(0.0, 1.0).toFloat()
+                withContext(Dispatchers.Main) { micLevel = micLevel * 0.65f + norm * 0.35f }
+
+                val pcm = shortsToBytes(readBuf, n)
+                val b64 = Base64.encodeToString(pcm, Base64.NO_WRAP)
+                ws.sendText(
+                    JSONObject()
+                        .put("type", "input_audio_buffer.append")
+                        .put("audio", b64)
+                        .toString(),
+                )
+
+                if (System.currentTimeMillis() - lastActivityAt > CONTINUOUS_IDLE_TIMEOUT_MS + 6_000L) {
+                    break
+                }
+            }
+            return true
+        } finally {
+            ws.close()
+            activeWs = null
+            releaseEffects(effects)
+            runCatching { recorder.stop() }
+            runCatching { recorder.release() }
+            runCatching { track.stop() }
+            runCatching { track.release() }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Backend 2B: International 0-Cost Google Gemini Live WebSocket (Full-Duplex)
     // -------------------------------------------------------------------------
     @SuppressLint("MissingPermission")
     private suspend fun runGeminiLiveSession() {

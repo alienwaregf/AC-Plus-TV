@@ -182,6 +182,7 @@ object AppCatalog {
     @Volatile var home: List<AppEntry> = emptyList()
     @Volatile var folderApps: Map<String, List<AppEntry>> = emptyMap()
     @Volatile var hiddenApps: List<AppEntry> = emptyList()
+    @Volatile var kidsCandidates: List<AppEntry> = emptyList()
 
     @Volatile var layout: LayoutOps? = null
 

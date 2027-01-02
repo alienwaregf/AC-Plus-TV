@@ -416,7 +416,22 @@ private fun AerialSaver(
 
     DisposableEffect(player) {
         val opened = SystemClock.elapsedRealtime()
+        var waits = 0
+        var waitedMs = 0L
+        var waitingSince = 0L
         val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                val now = SystemClock.elapsedRealtime()
+                if (waitingSince != 0L) {
+                    waitedMs += now - waitingSince
+                    waitingSince = 0L
+                }
+                if (state == Player.STATE_BUFFERING && playing) {
+                    waits++
+                    waitingSince = now
+                }
+            }
+
             override fun onRenderedFirstFrame() {
                 if (!playing) {
                     DiagLog.i("first frame of ${player.currentMediaItem?.mediaId} after ${SystemClock.elapsedRealtime() - opened} ms")
@@ -471,6 +486,11 @@ private fun AerialSaver(
         AerialStart.running = true
         onDispose {
             AerialStart.running = false
+            if (shownAny) {
+                if (waitingSince != 0L) waitedMs += SystemClock.elapsedRealtime() - waitingSince
+                val frames = player.videoDecoderCounters?.let { ", dropped ${it.droppedBufferCount} of ${it.renderedOutputBufferCount + it.droppedBufferCount} frames" }.orEmpty()
+                DiagLog.i("screensaver film (${quality.key}): waited for data $waits times, $waitedMs ms in all$frames")
+            }
             if (shownAny) player.currentMediaItem?.mediaId?.let { leave(it, player.currentPosition, persist = true) }
             handler.removeCallbacksAndMessages(null)
             player.removeListener(listener)

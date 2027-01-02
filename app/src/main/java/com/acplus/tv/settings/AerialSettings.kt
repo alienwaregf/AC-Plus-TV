@@ -297,6 +297,8 @@ object AerialSettings {
 
     val locked: Boolean get() = pinSet && SystemClock.elapsedRealtime() > unlockedUntil
 
+    fun pinMatches(pin: String): Boolean = pinHash != null && hash(pin) == pinHash
+
     fun unlock(pin: String): Boolean {
         if (hash(pin) != pinHash) return false
         unlockedUntil = SystemClock.elapsedRealtime() + UNLOCK_MS
