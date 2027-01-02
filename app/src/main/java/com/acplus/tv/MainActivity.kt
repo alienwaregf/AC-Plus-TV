@@ -927,7 +927,7 @@ class MainActivity : ComponentActivity() {
             event.keyCode == KeyEvent.KEYCODE_ASSIST
         ) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                com.acplus.tv.voice.VoiceAssistant.toggleSession()
+                com.acplus.tv.voice.VoiceAssistant.onAssistKeyPressed(this)
             }
             return true
         }

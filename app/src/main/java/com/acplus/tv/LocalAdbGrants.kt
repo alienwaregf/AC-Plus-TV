@@ -180,13 +180,27 @@ object LocalAdbGrants {
         val pkg = app.packageName
         val accSvc = "$pkg/com.acplus.tv.voice.VoiceAccessibilityService"
         val nlSvc = "$pkg/com.acplus.tv.voice.VoiceNotificationListener"
+        val assistSvc = "$pkg/com.acplus.tv.voice.VoiceAssistService"
         val needAcc = !com.acplus.tv.voice.VoiceAccessibilityService.isConnected
         val needOverlay = Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(app)
         val needAudio = androidx.core.content.ContextCompat.checkSelfPermission(
             app, android.Manifest.permission.RECORD_AUDIO,
         ) != android.content.pm.PackageManager.PERMISSION_GRANTED
         val needNl = !androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(app).contains(pkg)
-        if (!needAcc && !needOverlay && !needAudio && !needNl) return true
+        var needAssist = Build.VERSION.SDK_INT >= 23 &&
+            Settings.Secure.getString(app.contentResolver, "assistant") != assistSvc
+        if (needAssist && androidx.core.content.ContextCompat.checkSelfPermission(
+                app, android.Manifest.permission.WRITE_SECURE_SETTINGS,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching {
+                Settings.Secure.putString(app.contentResolver, "assistant", assistSvc)
+                Settings.Secure.putString(app.contentResolver, "voice_interaction_service", assistSvc)
+                needAssist = false
+                Log.i(TAG, "set default assistant directly via WRITE_SECURE_SETTINGS: $assistSvc")
+            }
+        }
+        if (!needAcc && !needOverlay && !needAudio && !needNl && !needAssist) return true
         return runCatching {
             Adb.connect(app, 8_000) {}.use { adb ->
                 if (needAcc) {
@@ -210,6 +224,13 @@ object LocalAdbGrants {
                 }
                 if (needAudio) {
                     adb.shell("pm grant $pkg android.permission.RECORD_AUDIO")
+                }
+                if (needAssist) {
+                    adb.shell("settings put secure assistant $assistSvc")
+                    adb.shell("settings put secure voice_interaction_service $assistSvc")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        adb.shell("cmd role add-role-holder android.app.role.ASSISTANT $pkg")
+                    }
                 }
                 true
             }

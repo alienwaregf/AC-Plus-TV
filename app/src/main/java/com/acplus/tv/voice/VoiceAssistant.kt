@@ -285,6 +285,10 @@ object VoiceAssistant {
             if (state == VoiceState.Speaking) {
                 VoiceTts.stop()
                 releaseVoiceAudioFocus()
+                userText = ""
+                assistantText = ""
+                state = VoiceState.Listening
+                statusHint = "请说…"
                 return
             }
             // Sony BT remote hardware stops streaming after ~8s; if AudioRecord was released on MicSleep,
@@ -295,6 +299,8 @@ object VoiceAssistant {
                 micSignalLost = false
                 micReawakenGate = null
                 wakeFlashUntil = now + 3_500L
+                userText = ""
+                assistantText = ""
                 statusHint = "正在聆听…"
                 gate?.complete(Unit)
                 Log.i(TAG, "toggleSession: BT remote re-awakened, reopening AudioRecord for next turn")
@@ -303,6 +309,8 @@ object VoiceAssistant {
             // If the app picker is open, don't accidentally kill it when user presses Voice key to speak their choice
             if (currentAppChoices.isNotEmpty()) {
                 wakeFlashUntil = now + 3_500L
+                userText = ""
+                assistantText = ""
                 statusHint = "请直接说第几个…"
                 return
             }
@@ -329,6 +337,49 @@ object VoiceAssistant {
             return
         }
         startSession()
+    }
+
+    /**
+     * Called by Android's default assistant entrypoints (VoiceAssistService / VoiceAssistActivity)
+     * when the user presses the remote's Microphone / Voice / Assist button in ANY app:
+     * - If AC+ is currently speaking, immediately interrupt TTS so the user can continue talking.
+     * - If AC+ is already listening (or mic was asleep), wake/prompt it without closing the session.
+     * - If no active session is running, start one.
+     */
+    fun onAssistKeyPressed(context: Context) {
+        init(context)
+        scope.launch(Dispatchers.Main) {
+            if (visible && activeConversation) {
+                val now = SystemClock.elapsedRealtime()
+                wakeFlashUntil = now + 3_500L
+                userText = ""
+                assistantText = ""
+                when {
+                    state == VoiceState.Speaking -> {
+                        Log.i(TAG, "onAssistKeyPressed: interrupting TTS for user speech")
+                        VoiceTts.stop()
+                        releaseVoiceAudioFocus()
+                        state = VoiceState.Listening
+                        statusHint = "请说…"
+                    }
+                    micSignalLost || micReawakenGate != null -> {
+                        val gate = micReawakenGate
+                        micSignalLost = false
+                        micReawakenGate = null
+                        statusHint = "正在聆听…"
+                        gate?.complete(Unit)
+                    }
+                    currentAppChoices.isNotEmpty() -> {
+                        statusHint = "请直接说第几个…"
+                    }
+                    else -> {
+                        statusHint = "请说…"
+                    }
+                }
+            } else {
+                toggleSession()
+            }
+        }
     }
 
     fun stopSession() {
@@ -1984,10 +2035,10 @@ object VoiceAssistant {
                     ttsFloor = (calibSum / calibCount).coerceIn(500.0, 2200.0)
                     continue
                 }
-                val bargeThreshold = (ttsFloor * 1.75).coerceIn(1350.0, 3200.0)
+                val bargeThreshold = (ttsFloor * 1.55).coerceIn(850.0, 2600.0)
                 if (rms > bargeThreshold) {
                     hotFrames++
-                    if (hotFrames >= 5) { // ~100ms normal-volume user speech clearly above TV TTS speaker
+                    if (hotFrames >= 4) { // ~80ms normal-volume user speech clearly above TV TTS speaker
                         Log.i(TAG, "stream barge-in triggered! rms=${rms.toInt()} floor=${ttsFloor.toInt()} thr=${bargeThreshold.toInt()}")
                         capturedPreRoll = ByteArrayOutputStream().apply { ring.forEach { write(it) } }.toByteArray()
                         VoiceTts.stop()

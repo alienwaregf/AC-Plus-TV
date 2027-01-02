@@ -200,6 +200,53 @@
             android:foregroundServiceType="microphone" />
 
         <service
+            android:name=".voice.VoiceAssistService"
+            android:label="${voiceName}"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            tools:targetApi="23">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+        </service>
+
+        <service
+            android:name=".voice.VoiceAssistSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            tools:targetApi="23" />
+
+        <service
+            android:name=".voice.VoiceRecognitionService"
+            android:label="${voiceName}"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
+
+        <activity
+            android:name=".voice.VoiceAssistActivity"
+            android:label="${voiceName}"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH_LONG_PRESS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
             android:name=".voice.VoiceAccessibilityService"
             android:label="${voiceName}"
             android:exported="true"

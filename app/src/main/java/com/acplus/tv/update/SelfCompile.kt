@@ -114,9 +114,15 @@ object SelfCompile {
         if (saverStill() && systemWorthIt(context)) Thread({ askSystem(context) }, "self-compile").start()
     }
 
-    private val auto = Runnable {
+    private val auto: Runnable = Runnable {
         val context = app ?: return@Runnable
         if (inFront) return@Runnable
+        // Never self-reinstall (which force-stops com.acplus.tv and freezes the package for ~8s)
+        // while the global Voice Assistant overlay is active in another app.
+        if (com.acplus.tv.voice.VoiceAssistant.visible) {
+            main.postDelayed(auto, AUTO_DELAY_MS)
+            return@Runnable
+        }
         if (Build.VERSION.SDK_INT < 31) {
             if (systemWorthIt(context)) Thread({ askSystem(context) }, "self-compile").start()
             return@Runnable
