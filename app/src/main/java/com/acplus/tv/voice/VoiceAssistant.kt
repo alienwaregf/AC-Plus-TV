@@ -1923,6 +1923,82 @@ object VoiceAssistant {
         var lastActivityAt = System.currentTimeMillis()
         var wsRef: MiniWebSocket? = null
 
+        // Gemini Live BidiGenerateContent sends JSON payloads in WebSocket Binary frames (opcode=2),
+        // so both Text and Binary frames must go through the same UTF-8 JSON handler.
+        val handleGeminiMessage: (String) -> Unit = { msg ->
+            lastActivityAt = System.currentTimeMillis()
+            runCatching {
+                val root = JSONObject(msg)
+                if (root.has("setupComplete")) {
+                    setupDone.set(true)
+                    scope.launch {
+                        state = VoiceState.Listening
+                        statusHint = "Gemini 实时语音已连接，请说话…"
+                    }
+                    return@runCatching
+                }
+                // Handle tool calls from Gemini Live
+                root.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
+                    scope.launch(Dispatchers.IO) {
+                        val responses = JSONArray()
+                        for (i in 0 until calls.length()) {
+                            val c = calls.optJSONObject(i) ?: continue
+                            val id = c.optString("id")
+                            val name = c.optString("name")
+                            val args = c.optJSONObject("args") ?: JSONObject()
+                            withContext(Dispatchers.Main) {
+                                state = VoiceState.Thinking
+                                statusHint = "正在执行：$name…"
+                            }
+                            val res = VoiceTools.execute(app, name, args)
+                            responses.put(
+                                JSONObject()
+                                    .put("id", id)
+                                    .put("name", name)
+                                    .put("response", JSONObject().put("result", res)),
+                            )
+                        }
+                        val reply = JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses))
+                        wsRef?.sendText(reply.toString())
+                    }
+                }
+                // Handle model audio + text + barge-in interruption
+                root.optJSONObject("serverContent")?.let { sc ->
+                    if (sc.optBoolean("interrupted", false)) {
+                        runCatching { track.pause(); track.flush(); track.play() }
+                        scope.launch { state = VoiceState.Listening; statusHint = "正在聆听…" }
+                    }
+                    sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { parts ->
+                        for (i in 0 until parts.length()) {
+                            val p = parts.optJSONObject(i) ?: continue
+                            p.optString("text", "").takeIf { it.isNotBlank() }?.let { txt ->
+                                scope.launch { assistantText = txt }
+                            }
+                            p.optJSONObject("inlineData")?.let { inline ->
+                                val b64 = inline.optString("data")
+                                if (b64.isNotEmpty()) {
+                                    val audio = Base64.decode(b64, Base64.DEFAULT)
+                                    track.write(audio, 0, audio.size)
+                                    scope.launch {
+                                        if (state != VoiceState.Speaking) {
+                                            state = VoiceState.Speaking
+                                            statusHint = "Gemini 正在回复（随时可插话打断）"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (sc.optBoolean("turnComplete", false)) {
+                        scope.launch {
+                            state = VoiceState.Listening
+                            statusHint = "正在聆听…（直接说话即可连续对话）"
+                        }
+                    }
+                }
+            }
+        }
+
         val ws = MiniWebSocket(
             url = wsUrl,
             onOpen = {
@@ -1953,79 +2029,8 @@ object VoiceAssistant {
                 )
                 wsRef?.sendText(setup.toString())
             },
-            onText = { msg ->
-                lastActivityAt = System.currentTimeMillis()
-                runCatching {
-                    val root = JSONObject(msg)
-                    if (root.has("setupComplete")) {
-                        setupDone.set(true)
-                        scope.launch {
-                            state = VoiceState.Listening
-                            statusHint = "Gemini 实时语音已连接，请说话…"
-                        }
-                        return@runCatching
-                    }
-                    // Handle tool calls from Gemini Live
-                    root.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
-                        scope.launch(Dispatchers.IO) {
-                            val responses = JSONArray()
-                            for (i in 0 until calls.length()) {
-                                val c = calls.optJSONObject(i) ?: continue
-                                val id = c.optString("id")
-                                val name = c.optString("name")
-                                val args = c.optJSONObject("args") ?: JSONObject()
-                                withContext(Dispatchers.Main) {
-                                    state = VoiceState.Thinking
-                                    statusHint = "正在执行：$name…"
-                                }
-                                val res = VoiceTools.execute(app, name, args)
-                                responses.put(
-                                    JSONObject()
-                                        .put("id", id)
-                                        .put("name", name)
-                                        .put("response", JSONObject().put("result", res)),
-                                )
-                            }
-                            val reply = JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses))
-                            wsRef?.sendText(reply.toString())
-                        }
-                    }
-                    // Handle model audio + text + barge-in interruption
-                    root.optJSONObject("serverContent")?.let { sc ->
-                        if (sc.optBoolean("interrupted", false)) {
-                            runCatching { track.pause(); track.flush(); track.play() }
-                            scope.launch { state = VoiceState.Listening; statusHint = "正在聆听…" }
-                        }
-                        sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { parts ->
-                            for (i in 0 until parts.length()) {
-                                val p = parts.optJSONObject(i) ?: continue
-                                p.optString("text", "").takeIf { it.isNotBlank() }?.let { txt ->
-                                    scope.launch { assistantText = txt }
-                                }
-                                p.optJSONObject("inlineData")?.let { inline ->
-                                    val b64 = inline.optString("data")
-                                    if (b64.isNotEmpty()) {
-                                        val audio = Base64.decode(b64, Base64.DEFAULT)
-                                        track.write(audio, 0, audio.size)
-                                        scope.launch {
-                                            if (state != VoiceState.Speaking) {
-                                                state = VoiceState.Speaking
-                                                statusHint = "Gemini 正在回复（随时可插话打断）"
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (sc.optBoolean("turnComplete", false)) {
-                            scope.launch {
-                                state = VoiceState.Listening
-                                statusHint = "正在聆听…（直接说话即可连续对话）"
-                            }
-                        }
-                    }
-                }
-            },
+            onText = handleGeminiMessage,
+            onBinary = { bytes -> handleGeminiMessage(String(bytes, Charsets.UTF_8)) },
             onClosed = { reason ->
                 closeReason = reason
                 wsClosed.set(true)

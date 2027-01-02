@@ -178,7 +178,14 @@ internal class MiniWebSocket(
             when (opcode) {
                 0x8 -> {
                     closed = true
-                    onClosed("closed by server")
+                    val reason = if (data.size >= 2) {
+                        val code = ((data[0].toInt() and 0xFF) shl 8) or (data[1].toInt() and 0xFF)
+                        val text = if (data.size > 2) String(data, 2, data.size - 2, Charsets.UTF_8).trim() else ""
+                        if (text.isNotEmpty()) "$code $text" else "closed ($code)"
+                    } else {
+                        "closed by server"
+                    }
+                    onClosed(reason)
                     return
                 }
                 0x9 -> sendFrame(0xA, data) // Ping -> Pong
