@@ -286,14 +286,14 @@ object TopShelfContent {
     fun cardsFor(pkg: String): List<ShelfCard> {
         val subs = YoutubeSubs.cards(pkg)
         val list = synchronized(lock) { showsByPkg[pkg] } ?: return subs
-        return subs + list
+        return list + subs
     }
 
     fun allShows(): Map<String, List<ShelfCard>> {
         val subs = YoutubeSubs.YOUTUBE_PKGS.associateWith { YoutubeSubs.cards(it) }.filterValues { it.isNotEmpty() }
         return synchronized(lock) {
             val out = HashMap<String, List<ShelfCard>>(showsByPkg)
-            for ((pkg, cards) in subs) out[pkg] = cards + (out[pkg] ?: emptyList())
+            for ((pkg, cards) in subs) out[pkg] = (out[pkg] ?: emptyList()) + cards
             out
         }
     }
